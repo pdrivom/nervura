@@ -69,7 +69,7 @@ function siblingWorktrees(root: string): string[] {
 }
 
 /** Whether `repository` names `root` as a worktree of its own, not only the reverse. */
-function isRegisteredWorktree(root: string, repository: string): boolean {
+export function isRegisteredWorktree(root: string, repository: string): boolean {
   const gitDir = fs.realpathSync(
     git(['rev-parse', '--absolute-git-dir'], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }).trim(),
   );

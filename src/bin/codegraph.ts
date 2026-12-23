@@ -3173,6 +3173,60 @@ program
 const CLI_CYCLE_FILES_SHOWN = 12;
 
 /**
+ * nervura note: what someone learned about one symbol, kept in the user's home
+ * folder and never in the project.
+ */
+const note = program.command('note').description('Keep short notes on symbols, outside the project');
+
+async function withNotes(pathArg: string | undefined, run: (cg: import('../index').CodeGraph, notes: typeof import('../notes')) => void): Promise<void> {
+  const projectPath = resolveProjectPath(pathArg);
+  try {
+    if (!isInitialized(projectPath)) throw new Error(`Nervura not initialized in ${projectPath}`);
+    const cg = await openIndexToRead(projectPath);
+    try {
+      run(cg, await import('../notes'));
+    } finally {
+      cg.destroy();
+    }
+  } catch (err) {
+    error(err instanceof Error ? err.message : String(err));
+    process.exitCode = 1;
+  }
+}
+
+note
+  .command('add <symbol> <text>')
+  .description('Write a note on a function, method, class or other symbol')
+  .option('-p, --path <path>', 'Project path')
+  .option('-f, --file <file>', 'The file that defines it, when several symbols share the name')
+  .action((symbol: string, text: string, options: { path?: string; file?: string }) =>
+    withNotes(options.path, (cg, notes) => {
+      const added = notes.addNote(cg, symbol, text, options.file);
+      success(`Note ${added.id} on ${added.qualifiedName} (${added.file})`);
+    }));
+
+note
+  .command('list')
+  .description("The repository's notes, and which to check again")
+  .option('-p, --path <path>', 'Project path')
+  .action((options: { path?: string }) =>
+    withNotes(options.path, (cg, notes) => {
+      const all = notes.readNotes(cg);
+      if (all.length === 0) console.log('No notes.');
+      for (const one of all) console.log(`${one.id} ${notes.describeNotes([one]).slice(2)}`);
+    }));
+
+note
+  .command('remove <id>')
+  .description('Delete a note by the id `note list` shows')
+  .option('-p, --path <path>', 'Project path')
+  .action((id: string, options: { path?: string }) =>
+    withNotes(options.path, (cg, notes) => {
+      if (!notes.removeNote(cg.getProjectRoot(), id)) throw new Error(`No note has the id ${id}.`);
+      success(`Removed note ${id}`);
+    }));
+
+/**
  * codegraph cycles [path]
  *
  * List groups of files that all import each other, directly or through others.
