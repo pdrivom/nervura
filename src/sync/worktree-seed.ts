@@ -65,11 +65,13 @@ function copyIndex(sourceRoot: string, root: string): boolean {
   const from = path.join(getCodeGraphDir(sourceRoot), 'codegraph.db');
   const dir = getCodeGraphDir(root);
   const to = path.join(dir, 'codegraph.db');
-  const draft = path.join(dir, `seed-${process.pid}.db`);
 
   fs.mkdirSync(dir, { recursive: true });
   // A repository can carry the folder as a link to somewhere else.
   if (!fs.lstatSync(dir).isDirectory()) return false;
+  // A new folder, because the repository can also carry links inside this one.
+  const draftDir = fs.mkdtempSync(path.join(dir, 'seed-'));
+  const draft = path.join(draftDir, 'codegraph.db');
   try {
     // Holding the write lock keeps the source's WAL from being reset between the
     // two copies, so together they are one consistent state even while another
@@ -93,13 +95,16 @@ function copyIndex(sourceRoot: string, root: string): boolean {
       copy.close();
     }
 
-    const gitignore = path.join(dir, '.gitignore');
-    if (!fs.existsSync(gitignore)) fs.writeFileSync(gitignore, LOCAL_ONLY_GITIGNORE_CONTENT);
+    try {
+      fs.writeFileSync(path.join(dir, '.gitignore'), LOCAL_ONLY_GITIGNORE_CONTENT, { flag: 'wx' });
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+    }
     // Fails if another process put an index here first, which then stands.
     fs.linkSync(draft, to);
     return true;
   } finally {
-    for (const suffix of ['', '-wal', '-shm']) fs.rmSync(draft + suffix, { force: true });
+    fs.rmSync(draftDir, { recursive: true, force: true });
   }
 }
 

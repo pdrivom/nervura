@@ -79,6 +79,18 @@ describe('seeding a worktree index', () => {
     }
   });
 
+  it.runIf(process.platform !== 'win32')('writes nothing through links the repository carries', async () => {
+    await indexMain();
+    const dir = getCodeGraphDir(tree);
+    const outside = path.join(temp, 'outside');
+    fs.mkdirSync(dir);
+    fs.symlinkSync(outside, path.join(dir, '.gitignore'));
+    fs.symlinkSync(outside, path.join(dir, `seed-${process.pid}.db`));
+    expect(seedWorktreeIndex(tree)).toBe(main);
+    expect(fs.existsSync(outside)).toBe(false);
+    expect(fs.readdirSync(dir).filter((name) => fs.lstatSync(path.join(dir, name)).isDirectory())).toEqual([]);
+  });
+
   it('leaves a repository nobody indexed alone', () => {
     expect(seedWorktreeIndex(tree)).toBeNull();
     expect(fs.existsSync(getCodeGraphDir(tree))).toBe(false);
