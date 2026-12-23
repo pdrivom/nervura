@@ -158,7 +158,7 @@ describe('a large file indexes in the time its size asks for, beyond the kernel\
     })).toBeLessThan(ALLOWED_MS);
     expect(into(named('application/controllers/Big.php', 'x5'), 'references')).toEqual(['references from ANY /big/x5', 'references from ANY /x5']);
     expect(into(named('application/controllers/Big.php', `x${n - 1}`), 'references')).toContain(`references from ANY /x${n - 1}`);
-    cg!.close();
+    cg!.uninitialize();
     cg = null;
     fs.rmSync(dir, { recursive: true, force: true });
     fs.mkdirSync(dir);
@@ -171,7 +171,7 @@ describe('a large file indexes in the time its size asks for, beyond the kernel\
     })).toBeLessThan(ALLOWED_MS);
     expect(into(named('app/controllers/big_controller.rb', 'x5'), 'references')).toEqual(['references from GET /x5']);
     expect(into(named('app/controllers/big_controller.rb', `x${n - 1}`), 'references')).toEqual([`references from GET /x${n - 1}`]);
-    cg!.close();
+    cg!.uninitialize();
     cg = null;
     fs.rmSync(dir, { recursive: true, force: true });
     fs.mkdirSync(dir);

@@ -28,7 +28,10 @@ describe('idle release order (#2087)', () => {
     workspace = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-idle-order-')));
     // Real (empty) indexes, so the roots resolve; the lifecycle below hands
     // out stand-ins and never opens them.
-    for (const name of ['a', 'b']) CodeGraph.initSync(path.join(workspace, name)).close();
+    for (const name of ['a', 'b']) {
+      fs.mkdirSync(path.join(workspace, name));
+      CodeGraph.initSync(path.join(workspace, name)).close();
+    }
     process.env.CODEGRAPH_PROJECT_IDLE_TIMEOUT_MS = String(IDLE_MS);
     process.env.CODEGRAPH_CATCHUP_GATE_TIMEOUT_MS = '10';
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });

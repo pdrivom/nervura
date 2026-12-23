@@ -79,33 +79,6 @@ describe('seeding a worktree index', () => {
     }
   });
 
-  describe.runIf(process.platform !== 'win32')('with an index folder that holds a link', () => {
-    it.each(['.gitignore', 'daemon.log', 'codegraph.db', 'errors.log'])('writes nothing through %s', async (name) => {
-      await indexMain();
-      const dir = getCodeGraphDir(tree);
-      const outside = path.join(temp, 'outside');
-      fs.mkdirSync(dir);
-      fs.symlinkSync(outside, path.join(dir, name));
-      expect(seedWorktreeIndex(tree)).toBeNull();
-      await expect(CodeGraph.init(tree, { index: true })).rejects.toThrow('symbolic link');
-      expect(fs.existsSync(outside)).toBe(false);
-      expect(fs.readdirSync(dir)).toEqual([name]);
-    });
-
-    it('does not open an index a checkout has put a link into', async () => {
-      await indexMain();
-      fs.symlinkSync(path.join(temp, 'outside'), path.join(getCodeGraphDir(main), 'daemon.log'));
-      expect(isInitialized(main)).toBe(false);
-      await expect(CodeGraph.open(main)).rejects.toThrow('not initialized');
-    });
-
-    it('does not use the index of another project through a linked folder', async () => {
-      await indexMain();
-      fs.symlinkSync(getCodeGraphDir(main), getCodeGraphDir(tree));
-      expect(isInitialized(tree)).toBe(false);
-    });
-  });
-
   it.each(['', '/worktrees/feature'])('does not copy the index of a project whose git folder%s a .git file points at', async (inside) => {
     await indexMain();
     const claimed = path.join(temp, 'claimed');

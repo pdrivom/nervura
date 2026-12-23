@@ -12,7 +12,8 @@
  * The fake daemon is a real socket server on the path the client looks for, so
  * the hello line, the client hello and the request all cross a real socket.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { getCodeGraphDir } from '../src/directory';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -27,6 +28,15 @@ import { getDaemonSocketCandidates } from '../src/mcp/daemon-paths';
 import { CodeGraphPackageVersion } from '../src/mcp/version';
 import { exploreViaDaemon } from '../src/mcp/hook-client';
 import { daemonBindPath, startFakeDaemon, type FakeRequest } from './fake-daemon';
+
+// A home whose path is short: the socket in an index folder has to fit the system's limit.
+const home = process.env.HOME;
+beforeAll(() => { if (process.platform !== 'win32') process.env.HOME = fs.realpathSync(fs.mkdtempSync('/tmp/nv-')); });
+afterAll(() => {
+  if (process.platform === 'win32') return;
+  fs.rmSync(process.env.HOME!, { recursive: true, force: true });
+  process.env.HOME = home;
+});
 
 const cleanups: Array<() => void | Promise<void>> = [];
 afterEach(async () => {
@@ -98,7 +108,7 @@ async function fakeDaemon(root: string, version: string, reply: Reply, socketPat
  */
 function inProjectSocket(root: string, mode: number): string {
   const socketPath = getDaemonSocketCandidates(root)[0]!;
-  expect(socketPath.startsWith(root)).toBe(true);
+  expect(path.dirname(socketPath)).toBe(getCodeGraphDir(root));
   fs.mkdirSync(path.dirname(socketPath), { recursive: true });
   fs.chmodSync(path.dirname(socketPath), mode);
   return socketPath;
