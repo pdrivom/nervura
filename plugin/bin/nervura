@@ -57,13 +57,17 @@ download() {
 }
 
 # Whoever can write to these folders chooses the program this script runs. If
-# another account could, close them and download again; chmod fails, and nothing
-# runs, when a folder belongs to someone else.
-if [ -n "$(find -H "$HOME/.nervura" "$store" "$store/$VERSION" "$app" -prune \
-  \( ! -user "$(id -u)" -o -perm -020 -o -perm -002 \) 2>/dev/null)" ]; then
-  mkdir -p "$store/$VERSION"
-  chmod go-w "$HOME/.nervura" "$store" "$store/$VERSION"
-  rm -rf "${store:?}/$VERSION"
+# another account could, start again from an empty store; chmod fails, and nothing
+# runs, when ~/.nervura belongs to someone else. A link is checked as well as
+# what it points to, but not for its mode, which means nothing.
+foreign() {
+  me="$(id -u)"
+  find "$@" -prune ! -user "$me" 2>/dev/null
+  find -H "$@" -prune \( ! -user "$me" -o -perm -020 -o -perm -002 \) 2>/dev/null
+}
+if [ -n "$(foreign "$HOME/.nervura" "$store" "$store/$VERSION" "$app")" ]; then
+  chmod go-w "$HOME/.nervura"
+  rm -rf "$store"
 fi
 
 if [ ! -x "$app/bin/nervura" ]; then

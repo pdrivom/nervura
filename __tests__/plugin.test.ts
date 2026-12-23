@@ -62,13 +62,17 @@ describe.runIf(process.platform !== 'win32')('plugin launcher', () => {
   it('keeps other accounts out of the folders it runs the program from', () => {
     pin(realSha());
     const nervura = path.join(env.HOME!, '.nervura');
-    const planted = path.join(nervura, 'runtime', json('package.json').version, name, 'bin');
+    const elsewhere = path.join(temp, 'elsewhere');
+    const planted = path.join(elsewhere, json('package.json').version, name, 'bin');
     fs.mkdirSync(planted, { recursive: true });
+    fs.mkdirSync(nervura);
+    fs.symlinkSync(elsewhere, path.join(nervura, 'runtime'));
     fs.writeFileSync(path.join(planted, 'nervura'), '#!/bin/sh\necho planted\n', { mode: 0o755 });
     fs.chmodSync(nervura, 0o775);
     const run = spawnSync('sh', ['-c', 'umask 002; exec "$0" serve', launcher()], { env, encoding: 'utf8' });
     expect(run.stdout).toBe('ran serve\n');
     const store = path.join(nervura, 'runtime', json('package.json').version);
+    expect(fs.existsSync(planted)).toBe(true); // the link went, not what it points to
     for (const dir of [nervura, path.dirname(store), store]) expect(fs.statSync(dir).mode & 0o022).toBe(0);
   });
 
