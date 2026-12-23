@@ -37,6 +37,16 @@ export function getWriterPidPath(projectRoot: string, lockName: 'writer.pid' | '
   return path.join(getCodeGraphDir(root), lockName);
 }
 
+/**
+ * The locks this process took, by the root they were taken for. A link can
+ * take the place of that folder, and its path then gives another project's lock.
+ */
+const heldLocks = new Map<string, string>();
+
+function heldKey(projectRoot: string, lockName: string): string {
+  return `${lockName}:${projectRoot}`;
+}
+
 /** Structured contents of the writer pidfile. */
 export interface WriterLockInfo {
   pid: number;
@@ -79,6 +89,12 @@ export function tryAcquireWriterLock(
   mode: string,
   lockName: 'writer.pid' | 'rebuild.pid' = 'writer.pid',
 ): WriterAcquireResult {
+  const result = acquire(projectRoot, mode, lockName);
+  if (result.kind === 'acquired') heldLocks.set(heldKey(projectRoot, lockName), result.pidPath);
+  return result;
+}
+
+function acquire(projectRoot: string, mode: string, lockName: 'writer.pid' | 'rebuild.pid'): WriterAcquireResult {
   const pidPath = getWriterPidPath(projectRoot, lockName);
   fs.mkdirSync(path.dirname(pidPath), { recursive: true, mode: 0o700 });
 
@@ -155,6 +171,7 @@ export function tryAcquireWriterLock(
 /** Publish catch-up readiness without exposing a partially-written pidfile. */
 export function markWriterReady(projectRoot: string): void {
   const pidPath = getWriterPidPath(projectRoot);
+  if (pidPath !== heldLocks.get(heldKey(projectRoot, 'writer.pid'))) return;
   const info = readWriterLock(projectRoot);
   if (!info || info.pid !== process.pid) return;
   const tmp = `${pidPath}.${process.pid}.ready.tmp`;
@@ -186,6 +203,8 @@ export function swapWriterLock(projectRoot: string, fromPid: number, next: Write
     for (let attempt = 0; ; attempt++) {
       try {
         fs.renameSync(tmp, pidPath);
+        if (next.pid === process.pid) heldLocks.set(heldKey(projectRoot, 'writer.pid'), pidPath);
+        else heldLocks.delete(heldKey(projectRoot, 'writer.pid'));
         return true;
       } catch (err) {
         const code = (err as NodeJS.ErrnoException).code;
@@ -206,7 +225,9 @@ export function swapWriterLock(projectRoot: string, fromPid: number, next: Write
 
 /** Release if we still own the lock (pid match). */
 export function releaseWriterLock(projectRoot: string, lockName: 'writer.pid' | 'rebuild.pid' = 'writer.pid'): void {
-  const pidPath = getWriterPidPath(projectRoot, lockName);
+  const key = heldKey(projectRoot, lockName);
+  const pidPath = heldLocks.get(key) ?? getWriterPidPath(projectRoot, lockName);
+  heldLocks.delete(key);
   try {
     if (!fs.existsSync(pidPath)) return;
     const info = decodeWriterLockInfo(fs.readFileSync(pidPath, 'utf8'));

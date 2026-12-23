@@ -512,12 +512,43 @@ describe('where an index lives', () => {
     // The other folder is still answered for by its own path, once it is indexed.
     (await CodeGraph.init(other!, { index: true })).close();
     __setLoadCodeGraphForTests(CodeGraph);
-    const own = await server.execute('nervura_explore', { query: 'elsewhere', projectPath: other! });
-    expect(own.content[0]!.text).toContain('function elsewhere');
-    const moved = await server.execute('nervura_explore', { query: 'elsewhere', projectPath: project! });
-    expect(moved.content[0]!.text).toContain('another folder');
+    const ask = async (projectPath: string) =>
+      (await server.execute('nervura_explore', { query: 'elsewhere', projectPath })).content[0]!.text;
+    const alias = path.join(tempDir, 'alias');
+    fs.symlinkSync(project!, alias, 'junction');
+    for (let round = 0; round < 2; round++) { // the second with the other folder open
+      expect(await ask(project!)).toContain('another folder');
+      expect(await ask(alias)).toContain('another folder');
+      expect(await ask(fs.realpathSync(other!))).toContain('function elsewhere');
+    }
     __setLoadCodeGraphForTests(null);
     await server.closeAll();
+    cg.close();
+  });
+
+  it('keeps nothing of a folder a link brought in while it was being filled', async () => {
+    const [project, other, aside] = ['project', 'other', 'aside'].map((name) => path.join(tempDir, name));
+    for (const dir of [project!, other!]) fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(other!, 'a.ts'), 'export function elsewhere() {}\n');
+    fs.writeFileSync(path.join(project!, 'a.ts'), 'export function here() {}\n');
+    const cg = await CodeGraph.init(project!, { index: true });
+    const swap = () => {
+      if (fs.existsSync(aside!)) return;
+      fs.renameSync(project!, aside!);
+      fs.symlinkSync(other!, project!, 'junction');
+    };
+    const restore = () => { fs.unlinkSync(project!); fs.renameSync(aside!, project!); };
+
+    for (const run of [() => cg.sync({ onProgress: swap }), () => cg.indexAll({ onProgress: swap })]) {
+      fs.appendFileSync(path.join(project!, 'a.ts'), '// changed\n');
+      await expect(run()).rejects.toThrow('another folder');
+      expect(cg.getFiles()).toEqual([]);
+      expect(() => cg.uninitialize()).toThrow('another folder');
+      restore();
+      await cg.sync();
+      expect(cg.getNodesByName('here')).toHaveLength(1);
+      expect(cg.getNodesByName('elsewhere')).toEqual([]);
+    }
     cg.close();
   });
 

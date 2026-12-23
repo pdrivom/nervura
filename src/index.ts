@@ -232,8 +232,28 @@ export class CodeGraph {
    */
   private refuseMovedProject(): void {
     if (this.isMoved()) {
-      throw new Error(`${this.projectRoot} now leads to another folder, so it was not indexed.`);
+      throw new Error(`${this.projectRoot} now leads to another folder than the one that was indexed.`);
     }
+  }
+
+  /** Run something that writes to the index, one at a time, for the folder that was opened. */
+  private indexing<T>(run: () => Promise<T>): Promise<T> {
+    return this.indexMutex.withLock(async () => {
+      this.refuseMovedProject();
+      try {
+        return await run();
+      } finally {
+        if (this.isMoved()) {
+          // The link came while files were being read, so any of them may be the
+          // other folder's. Left empty and unfinished, the next sync fills it again.
+          this.queries.clear();
+          this.queries.clearNameSegmentVocab();
+          this.queries.setMetadata(engine().INDEXED_AT_COMMIT_KEY, '');
+          this.queries.setMetadata('index_state', 'indexing');
+          this.refuseMovedProject();
+        }
+      }
+    });
   }
 
   private constructor(
@@ -692,8 +712,7 @@ export class CodeGraph {
    * Uses a mutex to prevent concurrent indexing operations.
    */
   async indexAll(options: IndexOptions = {}): Promise<IndexResult> {
-    return this.indexMutex.withLock(async () => {
-      this.refuseMovedProject();
+    return this.indexing(async () => {
       const startedAt = Date.now();
       try {
         if (!this.hasRebuildLock) this.fileLock.acquire();
@@ -1023,7 +1042,7 @@ export class CodeGraph {
    * Uses a mutex to prevent concurrent indexing operations.
    */
   async indexFiles(filePaths: string[]): Promise<IndexResult> {
-    return this.indexMutex.withLock(async () => {
+    return this.indexing(async () => {
       try {
         this.fileLock.acquire();
       } catch {
@@ -1205,8 +1224,7 @@ export class CodeGraph {
       reopenReferencesThroughRetargetedModules,
       trustedManifestList,
     } = engine();
-    return this.indexMutex.withLock(async () => {
-      this.refuseMovedProject();
+    return this.indexing(async () => {
       const startedAt = Date.now();
       try {
         this.fileLock.acquire();
@@ -3495,6 +3513,7 @@ export class CodeGraph {
    * WARNING: This permanently deletes all CodeGraph data for the project.
    */
   uninitialize(): void {
+    this.refuseMovedProject();
     this.close();
     removeDirectory(this.projectRoot);
   }

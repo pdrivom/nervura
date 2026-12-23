@@ -51,6 +51,26 @@ describe('writer lock (#1740)', () => {
     expect(fs.existsSync(getWriterPidPath(root))).toBe(false);
   });
 
+  it('releases the lock it took, not that of a folder a link has put in its place', () => {
+    const root = makeProject();
+    const [project, other] = ['project', 'other'].map((name) => path.join(root, name)) as [string, string];
+    for (const folder of [project, other]) {
+      fs.mkdirSync(folder);
+      expect(tryAcquireWriterLock(folder, 'direct').kind).toBe('acquired');
+    }
+    const [own, others] = [getWriterPidPath(project), getWriterPidPath(other)];
+    fs.rmdirSync(project);
+    fs.symlinkSync(other, project, 'junction');
+
+    markWriterReady(project);
+    expect(readWriterLock(other)?.ready).toBe(false);
+    releaseWriterLock(project);
+    expect(fs.existsSync(own)).toBe(false);
+    expect(fs.existsSync(others)).toBe(true);
+    releaseWriterLock(other);
+    expect(fs.existsSync(others)).toBe(false);
+  });
+
   it('is re-entrant for the same pid', () => {
     const root = makeProject();
     expect(tryAcquireWriterLock(root, 'daemon').kind).toBe('acquired');

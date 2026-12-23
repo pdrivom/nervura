@@ -2700,9 +2700,13 @@ export class ToolHandler {
    * instance, a cached one, or a newly opened (and cached) one.
    */
   private openProjectRoot(resolvedRoot: string, canonicalRoot: string): CodeGraph {
-    // A moved project now leads to someone else's folder, which has its own index.
-    const serves = (open: CodeGraph, root: string) =>
-      isSameIndexRoot(root, resolvedRoot) && (root === resolvedRoot || !open.isMoved());
+    // Reached through a link: it may be the one that took an open project's
+    // place. The folder it leads to is still answered for by its own path.
+    if (resolvedRoot !== canonicalRoot) {
+      for (const open of [this.cg, ...this.projectCache.values()]) {
+        if (open && isSameIndexRoot(open.getProjectRoot(), resolvedRoot) && open.isMoved()) return this.freshen(open);
+      }
+    }
 
     // If the path resolves to the default project, reuse the already-open
     // default instance rather than opening a SECOND connection to the same DB.
@@ -2712,7 +2716,7 @@ export class ToolHandler {
     // "database is locked" on concurrent tool calls. See issue #238. The
     // default instance is owned/closed by the server, so it's never cached.
     // Another spelling of the same root counts too (#1057).
-    if (this.cg && serves(this.cg, this.cg.getProjectRoot())) {
+    if (this.cg && isSameIndexRoot(this.cg.getProjectRoot(), resolvedRoot) && !this.cg.isMoved()) {
       return this.freshen(this.cg);
     }
 
@@ -2731,7 +2735,7 @@ export class ToolHandler {
     // Compare current identities on every cache miss: a previously seen alias
     // may have been retargeted or recreated since the last call (#1057).
     for (const [root, open] of this.projectCache) {
-      if (serves(open, root)) {
+      if (isSameIndexRoot(root, resolvedRoot) && !open.isMoved()) {
         this.projectCache.delete(root);
         this.projectCache.set(root, open);
         this.projectUsedAt.set(root, Date.now());
@@ -2878,7 +2882,7 @@ export class ToolHandler {
     if (cg.isMoved()) {
       throw new NotIndexedError(
         `${cg.getProjectRoot()} now leads to another folder than the one that was indexed. ` +
-        'Use your built-in tools (Read/Grep/Glob) for it.'
+        'Use your built-in tools (Read/Grep/Glob) for it, or pass the real path of the other folder.'
       );
     }
     try {
