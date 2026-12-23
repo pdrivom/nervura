@@ -1,14 +1,16 @@
 {
-  "name": "@colbymchenry/codegraph",
-  "version": "1.6.7",
-  "description": "Supercharge AI coding agents with semantic code intelligence — surgical context, fewer tool calls, faster answers. 100% local.",
+  "name": "nervura",
+  "private": true,
+  "version": "0.1.0",
+  "description": "A local code graph for AI coding agents: accurate callers, compact answers, no telemetry.",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/colbymchenry/codegraph.git"
+    "url": "git+https://github.com/pdrivom/nervura.git"
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "bin": {
+    "nervura": "./dist/bin/codegraph.js",
     "codegraph": "./dist/bin/codegraph.js"
   },
   "files": [

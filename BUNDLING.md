@@ -1,5 +1,8 @@
 # Distribution: self-contained bundles
 
+> Inherited from CodeGraph. The release workflow described here was removed and Nervura has no releases yet.
+> Do not install `nervura` from npm: the name is not ours yet.
+
 CodeGraph ships a **vendored Node runtime** alongside the app. Because Node 22.5+
 has a built-in real SQLite (`node:sqlite`, with WAL + FTS5), bundling Node means:
 
@@ -50,9 +53,9 @@ linux/amd64`).
    Releases, symlinks `codegraph` onto PATH. Re-run to upgrade; `--uninstall` to
    remove.
 2. **npm** ([`scripts/npm-shim.js`](scripts/npm-shim.js)) — preserves
-   `npm i -g @colbymchenry/codegraph`. The main package is a tiny shim; the
+   `npm i -g nervura`. The main package is a tiny shim; the
    bundles ship as per-platform `optionalDependencies`
-   (`@colbymchenry/codegraph-<target>` with `os`/`cpu`), so npm installs only the
+   (`nervura-<target>` with `os`/`cpu`), so npm installs only the
    matching one. The shim — run by the user's Node — execs the bundle, so the
    real work runs on the bundled Node 24. Works even on old Node. On Windows it
    invokes the bundled `node.exe` against the app entry directly (not the `.cmd`

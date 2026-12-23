@@ -22,7 +22,7 @@ describe('installChangedReason', () => {
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-install-check-'));
     pkg = path.join(dir, 'package.json');
-    fs.writeFileSync(pkg, JSON.stringify({ name: '@colbymchenry/codegraph', version: '1.6.2' }));
+    fs.writeFileSync(pkg, JSON.stringify({ name: 'nervura', version: '1.6.2' }));
   });
 
   afterEach(() => {

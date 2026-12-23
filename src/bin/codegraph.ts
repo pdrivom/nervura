@@ -94,7 +94,7 @@ async function loadCodeGraph(): Promise<typeof import('../index')> {
     console.error(`${red}${getGlyphs().err}${reset} Failed to load CodeGraph modules.`);
     console.error(`\n  Node: ${process.version}  Platform: ${process.platform} ${process.arch}`);
     console.error(`\n  Error: ${msg}`);
-    console.error('\n  Try reinstalling with: npm install -g @colbymchenry/codegraph\n');
+    console.error('\n  Try again with: npm ci && npm run build\n');
     process.exit(1);
   }
 }
@@ -3430,6 +3430,8 @@ program
           `The ${effective.decidedBy} environment variable overrides this choice — ` +
           `effective state right now: ${effective.enabled ? 'enabled' : 'disabled'}.`
         );
+      } else if (effective.decidedBy === 'no-endpoint') {
+        warn('Nervura has no telemetry service, so nothing is collected or sent. Set CODEGRAPH_TELEMETRY_ENDPOINT to use your own.');
       } else if (effective.decidedBy === 'dev-build') {
         warn(
           'This is a development build (it runs from a source checkout), which sends no telemetry. ' +
@@ -3448,6 +3450,7 @@ program
     const decidedBy: Record<typeof s.decidedBy, string> = {
       DO_NOT_TRACK: 'DO_NOT_TRACK environment variable',
       CODEGRAPH_TELEMETRY: 'CODEGRAPH_TELEMETRY environment variable',
+      'no-endpoint': 'Nervura has no telemetry service',
       'dev-build': 'development build: a source checkout sends nothing',
       config: 'your saved choice',
       default: 'default',
@@ -3471,6 +3474,11 @@ program
   .option('--check', 'Check whether an update is available without installing')
   .option('-f, --force', 'Reinstall even if already on the target version')
   .action(async (versionArg: string | undefined, options: { check?: boolean; force?: boolean }) => {
+    // Private means unpublished: the registry name is not ours, so never install it.
+    if (packageJson.private) {
+      error('Nervura has no published releases yet. Update your checkout with `git pull`, then `npm ci && npm run build`.');
+      process.exit(1);
+    }
     const up = await import('../upgrade');
     const method = up.detectInstallMethod({
       filename: __filename,
@@ -3492,10 +3500,6 @@ program
         warn: (m: string) => warn(m),
         error: (m: string) => error(m),
         platform: process.platform,
-        offerBetaSignup: async () => {
-          const { maybeOfferBetaSignup } = await import('../installer/beta-signup');
-          await maybeOfferBetaSignup({ source: 'cli-upgrade' });
-        },
       }
     );
     process.exit(code);

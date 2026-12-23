@@ -1,5 +1,5 @@
 /**
- * `@colbymchenry/codegraph-ui` — the CodeGraph reader as Svelte components.
+ * `nervura-ui` — the CodeGraph reader as Svelte components.
  *
  * The same Symbol view, Flow strip and Map that `codegraph ui` serves, behind
  * one seam: a {@link GraphAdapter}. The CLI's viewer runs them on
@@ -12,8 +12,8 @@
  * ```svelte
  * <script>
  *   import { CodegraphUi, SymbolView, FlowStrip, ArchitectureMap }
- *     from '@colbymchenry/codegraph-ui';
- *   import '@colbymchenry/codegraph-ui/theme.css';
+ *     from 'nervura-ui';
+ *   import 'nervura-ui/theme.css';
  * </script>
  *
  * <CodegraphUi adapter={myAdapter} nav={myNavigation}>

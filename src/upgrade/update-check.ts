@@ -83,11 +83,12 @@ function envTruthy(raw: string | undefined): boolean {
 }
 
 /**
+ * Opt-in (`CODEGRAPH_UPDATE_CHECK=1`) until Nervura publishes releases.
  * True when the update check must not run at all — no network call, no
  * notice. `DO_NOT_TRACK` uses the same truthiness the telemetry opt-out does.
  */
 export function updateCheckDisabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return envTruthy(env.CODEGRAPH_NO_UPDATE_CHECK) || envTruthy(env.DO_NOT_TRACK);
+  return !envTruthy(env.CODEGRAPH_UPDATE_CHECK) || envTruthy(env.CODEGRAPH_NO_UPDATE_CHECK) || envTruthy(env.DO_NOT_TRACK);
 }
 
 export function updateCheckCachePath(dir: string): string {

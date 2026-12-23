@@ -42,7 +42,7 @@ describe('update check (#1243)', () => {
 
   const deps = (over: Record<string, unknown> = {}) => ({
     dir,
-    env: {} as NodeJS.ProcessEnv,
+    env: { CODEGRAPH_UPDATE_CHECK: '1' } as NodeJS.ProcessEnv,
     now: () => T0,
     currentVersion: '1.4.0',
     resolveLatest: async () => 'v1.5.0',
@@ -158,7 +158,7 @@ describe('update check (#1243)', () => {
       ['DO_NOT_TRACK', 'true'],
     ])('%s=%s disables the network call AND the notice', async (key, val) => {
       let calls = 0;
-      const env = { [key]: val } as NodeJS.ProcessEnv;
+      const env = { CODEGRAPH_UPDATE_CHECK: '1', [key]: val } as NodeJS.ProcessEnv;
       expect(updateCheckDisabled(env)).toBe(true);
       const d = deps({ env, resolveLatest: async () => { calls++; return 'v1.5.0'; } });
       expect(await refreshUpdateCheck(d)).toBeNull();
@@ -168,9 +168,12 @@ describe('update check (#1243)', () => {
     });
 
     it('falsy values do not disable', () => {
-      expect(updateCheckDisabled({ DO_NOT_TRACK: '0' } as NodeJS.ProcessEnv)).toBe(false);
-      expect(updateCheckDisabled({ DO_NOT_TRACK: 'false' } as NodeJS.ProcessEnv)).toBe(false);
-      expect(updateCheckDisabled({} as NodeJS.ProcessEnv)).toBe(false);
+      expect(updateCheckDisabled({ CODEGRAPH_UPDATE_CHECK: '1', DO_NOT_TRACK: '0' } as NodeJS.ProcessEnv)).toBe(false);
+      expect(updateCheckDisabled({ CODEGRAPH_UPDATE_CHECK: '1', DO_NOT_TRACK: 'false' } as NodeJS.ProcessEnv)).toBe(false);
+    });
+
+    it('is off unless asked for', () => {
+      expect(updateCheckDisabled({} as NodeJS.ProcessEnv)).toBe(true);
     });
   });
 

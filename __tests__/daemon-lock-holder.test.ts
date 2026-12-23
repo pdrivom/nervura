@@ -124,7 +124,7 @@ describe('what a lock holder is (#2770)', () => {
       '"C:\\Users\\me\\AppData\\Roaming\\npm\\node_modules\\@colbymchenry\\codegraph\\lib\\dist\\bin\\codegraph.js" serve --mcp --path D:\\proj',
     )).toBe(true);
     expect(isCodeGraphServerCommandLine('/opt/codegraph/node /opt/codegraph/lib/dist/bin/codegraph.js serve --mcp --path /src/app')).toBe(true);
-    expect(isCodeGraphServerCommandLine('node /usr/lib/node_modules/@colbymchenry/codegraph/dist/bin/codegraph.js index')).toBe(false);
+    expect(isCodeGraphServerCommandLine('node /usr/lib/node_modules/nervura/dist/bin/codegraph.js index')).toBe(false);
     expect(isCodeGraphServerCommandLine('node server.js serve --mcp')).toBe(false);
     expect(isCodeGraphServerCommandLine('C:\\Windows\\Explorer.EXE')).toBe(false);
   });

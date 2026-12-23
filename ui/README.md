@@ -1,4 +1,4 @@
-# ui/ — the `codegraph ui` viewer, and `@colbymchenry/codegraph-ui`
+# ui/ — the `codegraph ui` viewer, and `nervura-ui`
 
 One source tree, two builds.
 
@@ -6,7 +6,7 @@ One source tree, two builds.
   built as static files into `../dist/viewer` and served by the CLI over
   loopback.
 - **The library** — the same components, packaged with `svelte-package` into
-  `dist/` as `@colbymchenry/codegraph-ui`, so a host (CodeGraph Pro) renders
+  `dist/` as `nervura-ui`, so a host (CodeGraph Pro) renders
   the Symbol view, the Flow strip and the Map over its **own** graph reads.
 
 They are one tree on purpose. A forked component is a second answer to the same
@@ -48,13 +48,13 @@ and would also leave the static server handing out compiled engine internals.
 `check-ui-build.mjs` re-asserts the compiled engine is intact after every UI
 build so that mistake cannot land twice.
 
-## `@colbymchenry/codegraph-ui`
+## `nervura-ui`
 
 ```svelte
 <script lang="ts">
   import { CodegraphUi, SymbolView, FlowStrip, ArchitectureMap }
-    from '@colbymchenry/codegraph-ui';
-  import '@colbymchenry/codegraph-ui/theme.css';
+    from 'nervura-ui';
+  import 'nervura-ui/theme.css';
 </script>
 
 <CodegraphUi adapter={myAdapter} nav={myNavigation}>
@@ -154,7 +154,7 @@ host imports may drag a hash router into its application.
 ### Versioning and publishing
 
 The package is versioned with the engine (`scripts/sync-ui-version.mjs` runs on
-every `build:lib`): `@colbymchenry/codegraph-ui@X.Y.Z` is the reader for
+every `build:lib`): `nervura-ui@X.Y.Z` is the reader for
 `codegraph@X.Y.Z`, because the payload shapes are versioned with the binary that
 serves them.
 

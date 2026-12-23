@@ -5,7 +5,7 @@
 # Produces, under release/npm/:
 #   codegraph-<target>/   one per built bundle — the vendored Node + app, tagged
 #                         with os/cpu so npm installs only the matching one.
-#   main/                 the @colbymchenry/codegraph shim package: a tiny bin
+#   main/                 the nervura shim package: a tiny bin
 #                         that execs the matching platform bundle, with every
 #                         platform package in optionalDependencies.
 #
@@ -19,7 +19,12 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION="${1:-$(node -p "require('$ROOT/package.json').version")}"
-SCOPE="@colbymchenry"
+PKG="nervura"
+# Installing any of these names runs its owner's code, so own them all before packing.
+if [ "${NERVURA_NPM_NAMES_OWNED:-}" != 1 ]; then
+  echo "[pack-npm] refusing: own the nervura npm names first (see ROADMAP.md), then set NERVURA_NPM_NAMES_OWNED=1" >&2
+  exit 1
+fi
 REL="$ROOT/release"
 NPM="$REL/npm"
 
@@ -59,11 +64,11 @@ for archive in "${archives[@]}"; do
   # dropped dist/viewer would publish a platform package whose `codegraph ui`
   # serves a 404.
   node "$ROOT/scripts/check-ui-build.mjs" --root "$pkgdir/lib"
-  VERSION="$VERSION" SCOPE="$SCOPE" TARGET="$target" OSV="$os" ARCHV="$arch" NODEFILE="$nodefile" \
+  VERSION="$VERSION" PKG="$PKG" TARGET="$target" OSV="$os" ARCHV="$arch" NODEFILE="$nodefile" \
     node -e '
       const fs=require("fs");
       fs.writeFileSync(process.argv[1], JSON.stringify({
-        name: `${process.env.SCOPE}/codegraph-${process.env.TARGET}`,
+        name: `${process.env.PKG}-${process.env.TARGET}`,
         version: process.env.VERSION,
         description: `CodeGraph self-contained bundle for ${process.env.TARGET}`,
         os: [process.env.OSV], cpu: [process.env.ARCHV],
@@ -71,11 +76,11 @@ for archive in "${archives[@]}"; do
         license: "MIT",
         // npm --provenance refuses to publish unless this matches the repo
         // the release workflow runs in.
-        repository: { type: "git", url: "git+https://github.com/colbymchenry/codegraph.git" }
+        repository: { type: "git", url: "git+https://github.com/pdrivom/nervura.git" }
       }, null, 2) + "\n");
     ' "$pkgdir/package.json"
   targets+=("$target")
-  echo "[pack-npm] ${SCOPE}/codegraph-${target}@${VERSION}"
+  echo "[pack-npm] ${PKG}-${target}@${VERSION}"
 done
 
 # Main shim package.
@@ -99,14 +104,14 @@ ROOT="$ROOT" DEST="$NPM/main" node -e '
   }});
 '
 
-VERSION="$VERSION" SCOPE="$SCOPE" TARGETS="${targets[*]}" \
+VERSION="$VERSION" PKG="$PKG" TARGETS="${targets[*]}" \
   node -e '
     const fs=require("fs");
     const opt={};
     for (const t of process.env.TARGETS.split(/\s+/).filter(Boolean))
-      opt[`${process.env.SCOPE}/codegraph-${t}`]=process.env.VERSION;
+      opt[`${process.env.PKG}-${t}`]=process.env.VERSION;
     fs.writeFileSync(process.argv[1], JSON.stringify({
-      name: `${process.env.SCOPE}/codegraph`,
+      name: `${process.env.PKG}`,
       version: process.env.VERSION,
       description: "Local-first code intelligence for AI agents (MCP). Self-contained — bundles its own runtime.",
       bin: { codegraph: "npm-shim.js" },
@@ -119,15 +124,15 @@ VERSION="$VERSION" SCOPE="$SCOPE" TARGETS="${targets[*]}" \
       optionalDependencies: opt,
       files: ["npm-shim.js","npm-sdk.js","dist","README.md"],
       license: "MIT",
-      repository: { type: "git", url: "git+https://github.com/colbymchenry/codegraph.git" }
+      repository: { type: "git", url: "git+https://github.com/pdrivom/nervura.git" }
     }, null, 2) + "\n");
   ' "$NPM/main/package.json"
 
-echo "[pack-npm] ${SCOPE}/codegraph@${VERSION} (${#targets[@]} platform packages in optionalDependencies)"
+echo "[pack-npm] ${PKG}@${VERSION} (${#targets[@]} platform packages in optionalDependencies)"
 echo "[pack-npm] output: $NPM"
 
 # ---------------------------------------------------------------------------
-# @colbymchenry/codegraph-ui — the viewer's components as a Svelte library.
+# nervura-ui — the viewer's components as a Svelte library.
 #
 # Staged into release/npm-ui/, NOT release/npm/: the workflow publishes
 # `release/npm/codegraph-*` by glob, and a directory named codegraph-ui in
@@ -147,7 +152,7 @@ if [ "${CODEGRAPH_PACK_UI:-0}" = "1" ]; then
   # `npm pack` honours "files" and works on a private package; `npm publish`
   # does not, which is exactly the guard we want to keep for now.
   ( cd "$ROOT/ui" && npm pack --pack-destination "$UIREL" >/dev/null )
-  echo "[pack-npm] ${SCOPE}/codegraph-ui@${VERSION} packed (not published) -> $UIREL"
+  echo "[pack-npm] ${PKG}-ui@${VERSION} packed (not published) -> $UIREL"
 else
-  echo "[pack-npm] skipping ${SCOPE}/codegraph-ui (set CODEGRAPH_PACK_UI=1 to pack it)"
+  echo "[pack-npm] skipping ${PKG}-ui (set CODEGRAPH_PACK_UI=1 to pack it)"
 fi

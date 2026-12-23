@@ -29,8 +29,9 @@ import * as os from 'os';
 /** Loaded on use, not at the top: every CLI command loads this file (see mcp/daemon-paths.ts). */
 const randomUUID = (): string => (require('crypto') as typeof import('crypto')).randomUUID();
 
-export const TELEMETRY_ENDPOINT = 'https://telemetry.getcodegraph.com/v1/events';
-export const TELEMETRY_DOCS = 'https://github.com/colbymchenry/codegraph/blob/main/TELEMETRY.md';
+/** Empty: Nervura runs no telemetry service. Nothing is collected unless a user names an endpoint. */
+export const TELEMETRY_ENDPOINT = '';
+export const TELEMETRY_DOCS = 'https://github.com/pdrivom/nervura/blob/main/TELEMETRY.md';
 
 /**
  * The version of what is sent, bumped when TELEMETRY.md's list of fields changes.
@@ -108,7 +109,7 @@ interface ConfigFile {
 export interface TelemetryStatus {
   enabled: boolean;
   /** What decided the current state — mirrors the precedence order. */
-  decidedBy: 'DO_NOT_TRACK' | 'CODEGRAPH_TELEMETRY' | 'dev-build' | 'config' | 'default';
+  decidedBy: 'DO_NOT_TRACK' | 'CODEGRAPH_TELEMETRY' | 'no-endpoint' | 'dev-build' | 'config' | 'default';
   machineId: string | null;
   configPath: string;
 }
@@ -366,7 +367,7 @@ export class Telemetry {
 
   /**
    * Resolution order (first match wins) — keep in sync with TELEMETRY.md:
-   * DO_NOT_TRACK=1 > CODEGRAPH_TELEMETRY=0|1 > development build (off) >
+   * DO_NOT_TRACK=1 > no endpoint (off) > CODEGRAPH_TELEMETRY=0|1 > development build (off) >
    * stored config > default on.
    */
   getStatus(): TelemetryStatus {
@@ -376,6 +377,10 @@ export class Telemetry {
     if (dnt !== undefined && dnt !== '' && dnt !== '0' && dnt.toLowerCase() !== 'false') {
       this.clearPending();
       return { enabled: false, decidedBy: 'DO_NOT_TRACK', machineId, configPath: this.configPath };
+    }
+    if (!(this.env.CODEGRAPH_TELEMETRY_ENDPOINT || TELEMETRY_ENDPOINT)) {
+      this.clearPending();
+      return { enabled: false, decidedBy: 'no-endpoint', machineId, configPath: this.configPath };
     }
     const forced = this.env.CODEGRAPH_TELEMETRY;
     if (forced !== undefined && forced !== '') {

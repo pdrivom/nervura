@@ -17,9 +17,10 @@ import {
   inCi,
   inContainer,
   isSourceCheckout,
-  TELEMETRY_ENDPOINT,
   type ContainerProbes,
 } from '../src/telemetry';
+
+const ENDPOINT = 'http://localhost:9998/v1/events';
 
 type FetchCall = { url: string; body: Record<string, unknown> };
 
@@ -42,12 +43,13 @@ describe('Telemetry', () => {
       dir,
       fetchImpl: mockFetch(calls),
       now: () => nowValue,
-      env: {},
       stderr: (line) => stderrLines.push(line),
       installExitHook: false,
       // These pin a release's behaviour, and run from the repository.
       devBuild: false,
       ...overrides,
+      // Nervura ships no endpoint; these pin what happens once a user names one.
+      env: { CODEGRAPH_TELEMETRY_ENDPOINT: ENDPOINT, ...overrides.env },
     });
 
   beforeEach(() => {
@@ -59,6 +61,18 @@ describe('Telemetry', () => {
 
   afterEach(() => {
     fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('collects and sends nothing without an endpoint, even when forced on', async () => {
+    const t = new Telemetry({
+      dir, env: { CODEGRAPH_TELEMETRY: '1' }, fetchImpl: mockFetch(calls),
+      stderr: () => {}, installExitHook: false, devBuild: false,
+    });
+    expect(t.getStatus()).toMatchObject({ enabled: false, decidedBy: 'no-endpoint' });
+    t.recordLifecycle('install', {});
+    await t.flushNow();
+    expect(calls).toEqual([]);
+    expect(fs.readdirSync(dir)).toEqual([]);
   });
 
   describe('consent precedence', () => {
@@ -143,7 +157,7 @@ describe('Telemetry', () => {
     });
 
     it('is what this repository is, without being told', () => {
-      const t = new Telemetry({ dir, env: {}, fetchImpl: mockFetch(calls), stderr: () => {}, installExitHook: false });
+      const t = new Telemetry({ dir, env: { CODEGRAPH_TELEMETRY_ENDPOINT: ENDPOINT }, fetchImpl: mockFetch(calls), stderr: () => {}, installExitHook: false });
       expect(t.getStatus()).toMatchObject({ enabled: false, decidedBy: 'dev-build' });
     });
 
@@ -342,7 +356,7 @@ describe('Telemetry', () => {
       const t = make();
       t.recordLifecycle('uninstall', {});
       await t.flushNow();
-      expect(calls[0]!.url).toBe(TELEMETRY_ENDPOINT);
+      expect(calls[0]!.url).toBe(ENDPOINT);
 
       const t2 = make({ env: { CODEGRAPH_TELEMETRY_ENDPOINT: 'http://localhost:9999/v1/events' } });
       t2.recordLifecycle('uninstall', {});

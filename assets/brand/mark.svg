@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Nervura">
+  <path d="M256 52 C382 128 414 262 256 440 C98 262 130 128 256 52 Z" fill="#2F8F5B"/>
+  <g stroke="#0F2A20" stroke-width="16" stroke-linecap="round" fill="none">
+    <path d="M256 112 V476"/>
+    <path d="M256 190 L346 166"/>
+    <path d="M256 190 L166 166"/>
+    <path d="M256 268 L352 238"/>
+    <path d="M256 268 L160 238"/>
+    <path d="M256 346 L314 318"/>
+    <path d="M256 346 L198 318"/>
+  </g>
+  <g fill="#F4F1E6">
+    <circle cx="256" cy="112" r="19"/>
+    <circle cx="346" cy="166" r="19"/>
+    <circle cx="166" cy="166" r="19"/>
+    <circle cx="352" cy="238" r="19"/>
+    <circle cx="160" cy="238" r="19"/>
+    <circle cx="314" cy="318" r="19"/>
+    <circle cx="198" cy="318" r="19"/>
+    <circle cx="256" cy="190" r="14"/>
+    <circle cx="256" cy="268" r="14"/>
+    <circle cx="256" cy="346" r="14"/>
+  </g>
+</svg>
