@@ -4,10 +4,10 @@
  * Tests for the CodeGraph foundation layer.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
-import { ToolHandler } from '../src/mcp/tools';
+import { ToolHandler, __setLoadCodeGraphForTests } from '../src/mcp/tools';
 import * as os from 'os';
 import { CodeGraph } from '../src';
 import { Node, Edge } from '../src/types';
@@ -478,6 +478,13 @@ describe('where an index lives', () => {
     expect(CodeGraph.isInitialized(tempDir)).toBe(true);
   });
 
+  it.runIf(process.platform !== 'win32')('is kept when another account runs Nervura with this HOME', () => {
+    CodeGraph.initSync(tempDir).close();
+    const getuid = vi.spyOn(process, 'getuid').mockReturnValue(process.getuid!() + 1);
+    try { expect(() => makePrivateFolder('indexes')).toThrow('another account'); } finally { getuid.mockRestore(); }
+    expect(CodeGraph.isInitialized(tempDir)).toBe(true);
+  });
+
   it('is never in the folder Nervura runs in, even with an empty HOME', () => {
     const home = process.env.HOME;
     process.env.HOME = '';
@@ -501,6 +508,16 @@ describe('where an index lives', () => {
     expect(answer.content[0]!.text).toContain('another folder');
     expect(answer.content[0]!.text).not.toContain('elsewhere');
     expect(answer.isError).toBeFalsy();
+
+    // The other folder is still answered for by its own path, once it is indexed.
+    (await CodeGraph.init(other!, { index: true })).close();
+    __setLoadCodeGraphForTests(CodeGraph);
+    const own = await server.execute('nervura_explore', { query: 'elsewhere', projectPath: other! });
+    expect(own.content[0]!.text).toContain('function elsewhere');
+    const moved = await server.execute('nervura_explore', { query: 'elsewhere', projectPath: project! });
+    expect(moved.content[0]!.text).toContain('another folder');
+    __setLoadCodeGraphForTests(null);
+    await server.closeAll();
     cg.close();
   });
 

@@ -48,9 +48,18 @@ export function makePrivateFolder(name: string): string {
   const dir = path.join(nervuraHome(), name);
   const posix = process.platform !== 'win32';
   fs.mkdirSync(nervuraHome(), { recursive: true, mode: 0o700 });
-  // First the folder around it, or another account could still swap what is checked next.
-  if (posix) fs.chmodSync(nervuraHome(), 0o700);
-  if (!isPrivateFolder(name)) fs.rmSync(dir, { recursive: true, force: true });
+  if (posix) {
+    // Before anything is removed: with sudo, HOME may still be the user's.
+    if (fs.statSync(nervuraHome()).uid !== process.getuid?.()) {
+      throw new Error(`${nervuraHome()} belongs to another account.`);
+    }
+    // First the folder around it, or another account could still swap what is checked next.
+    fs.chmodSync(nervuraHome(), 0o700);
+  }
+  // Only what is there: a folder another process makes meanwhile is a good one.
+  if (fs.lstatSync(dir, { throwIfNoEntry: false }) && !isPrivateFolder(name)) {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   if (posix) fs.chmodSync(dir, 0o700);
   if (!isPrivateFolder(name)) throw new Error(`${dir} belongs to another account.`);

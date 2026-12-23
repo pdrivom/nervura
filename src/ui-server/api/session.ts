@@ -132,6 +132,11 @@ export class GraphSession {
    *   `index-unusable` when it has one that will not open.
    */
   acquire(): CodeGraph {
+    // A link took the folder's place: files would be read from where it leads.
+    if (fs.existsSync(this.projectRoot) && getDatabasePath(this.projectRoot) !== this.dbPath) {
+      throw noIndexError(this.projectRoot);
+    }
+
     const current = identify(this.dbPath);
 
     if (this.cg !== null) {

@@ -1307,3 +1307,30 @@ describe('an index that is not there', () => {
     }
   });
 });
+
+describe('a project folder that a link has replaced', () => {
+  it('answers as not indexed, instead of with the files the link leads to', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-ui-moved-'));
+    const [root, other] = ['project', 'other'].map((name) => path.join(dir, name)) as [string, string];
+    for (const [folder, text] of [[root, 'here'], [other, 'elsewhere']] as const) {
+      fs.mkdirSync(folder);
+      fs.writeFileSync(path.join(folder, 'a.ts'), `export function ${text}() {}\n`);
+    }
+    (await CodeGraph.init(root, { index: true })).close();
+    const moved = createGraphApi({ projectRoot: root });
+    const movedServer = await startUiServer({ projectRoot: root, viewerDir, port: 0, api: moved.handler });
+    const source = () => requestOn(movedServer.port, '/api/source?file=a.ts&ondrift=current');
+    try {
+      expect((await source()).body).toContain('function here');
+      fs.rmSync(root, { recursive: true });
+      fs.symlinkSync(other, root, 'junction');
+      const res = await source();
+      expect(res.status).toBe(503);
+      expect(res.body).not.toContain('elsewhere');
+    } finally {
+      moved.close();
+      await movedServer.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
