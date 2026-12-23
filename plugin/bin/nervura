@@ -62,8 +62,9 @@ download() {
 # what it points to, but not for its mode, which means nothing.
 foreign() {
   me="$(id -u)"
-  find "$@" -prune ! -user "$me" 2>/dev/null
-  find -H "$@" -prune \( ! -user "$me" -o -perm -020 -o -perm -002 \) 2>/dev/null
+  # find fails on a folder that is not there yet; only its output counts.
+  find "$@" -prune ! -user "$me" 2>/dev/null || :
+  find -H "$@" -prune \( ! -user "$me" -o -perm -020 -o -perm -002 \) 2>/dev/null || :
 }
 if [ -n "$(foreign "$HOME/.nervura" "$store" "$store/$VERSION" "$app")" ]; then
   chmod go-w "$HOME/.nervura"

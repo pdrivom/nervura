@@ -76,6 +76,15 @@ describe.runIf(process.platform !== 'win32')('plugin launcher', () => {
     for (const dir of [nervura, path.dirname(store), store]) expect(fs.statSync(dir).mode & 0o022).toBe(0);
   });
 
+  it('closes an open runtime folder on the first run', () => {
+    pin(realSha());
+    const store = path.join(env.HOME!, '.nervura', 'runtime');
+    fs.mkdirSync(store, { recursive: true });
+    for (const dir of [path.dirname(store), store]) fs.chmodSync(dir, 0o775);
+    expect(spawnSync(launcher(), ['serve'], { env, encoding: 'utf8' }).stdout).toBe('ran serve\n');
+    for (const dir of [path.dirname(store), store]) expect(fs.statSync(dir).mode & 0o022).toBe(0);
+  });
+
   it('refuses a download that does not match, and one with no pin', () => {
     for (const sha of ['0'.repeat(64), '']) {
       pin(sha);
