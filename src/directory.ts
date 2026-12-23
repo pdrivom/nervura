@@ -18,9 +18,25 @@ export function isCodeGraphDataDir(name: string): boolean {
   return /^\.(?:nervura|codegraph)(?:-|$)/.test(name); // rebrand-keep
 }
 
-/** Every project's index folder is in this one, in the user's home. */
+/** Everything Nervura stores. An empty HOME would make it a folder of whatever project is open. */
+export function nervuraHome(): string {
+  const home = os.homedir();
+  return path.join(path.isAbsolute(home) ? home : os.userInfo().homedir, '.nervura');
+}
+
+/** Every project's index folder is in this one. */
 function indexesDir(): string {
-  return path.join(os.homedir(), '.nervura', 'indexes');
+  return path.join(nervuraHome(), 'indexes');
+}
+
+/**
+ * Whether only this user can have put something in the folder of indexes. What
+ * another account could write to may hold a link or an index of its making.
+ */
+function indexesDirIsPrivate(): boolean {
+  if (process.platform === 'win32') return true;
+  const stat = fs.lstatSync(indexesDir(), { throwIfNoEntry: false });
+  return !!stat && stat.isDirectory() && stat.uid === process.getuid?.() && (stat.mode & 0o022) === 0;
 }
 
 /**
@@ -42,9 +58,11 @@ const PROJECT_FILE = 'project';
 
 /** Make a project's index folder, for this user alone, and return its path. */
 export function makeIndexFolder(projectRoot: string): string {
+  if (!indexesDirIsPrivate()) fs.rmSync(indexesDir(), { recursive: true, force: true });
   removeIndexesOfGoneProjects();
   const dir = getCodeGraphDir(projectRoot);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (process.platform !== 'win32') fs.chmodSync(indexesDir(), 0o700);
   fs.writeFileSync(path.join(dir, PROJECT_FILE), canonicalProjectRoot(projectRoot));
   return dir;
 }
@@ -61,10 +79,20 @@ function removeIndexesOfGoneProjects(): void {
     const dir = path.join(indexesDir(), name);
     try {
       const project = fs.readFileSync(path.join(dir, PROJECT_FILE), 'utf8');
-      if (path.isAbsolute(project) && !fs.existsSync(project) && fs.existsSync(path.dirname(project))) {
+      if (path.isAbsolute(project) && isGone(project) && !isGone(path.dirname(project))) {
         fs.rmSync(dir, { recursive: true, force: true });
       }
     } catch { /* not an index folder, or in use: it stays */ }
+  }
+}
+
+/** Not there, which is not the same as not readable. */
+function isGone(file: string): boolean {
+  try {
+    fs.lstatSync(file);
+    return false;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'ENOENT';
   }
 }
 
@@ -88,7 +116,7 @@ function removeIndexesOfGoneProjects(): void {
 export function isInitialized(projectRoot: string): boolean {
   const codegraphDir = getCodeGraphDir(projectRoot);
   // The index outlives a deleted project, which is not one to open.
-  if (!fs.existsSync(projectRoot)) return false;
+  if (!fs.existsSync(projectRoot) || !indexesDirIsPrivate()) return false;
   const dbPath = path.join(codegraphDir, 'codegraph.db');
   let st: fs.Stats;
   try {
@@ -944,7 +972,7 @@ export function ensureSubdirectory(projectRoot: string, subdirName: string): str
   const subdirPath = path.join(getCodeGraphDir(projectRoot), subdirName);
 
   if (!fs.existsSync(subdirPath)) {
-    fs.mkdirSync(subdirPath, { recursive: true });
+    fs.mkdirSync(subdirPath, { recursive: true, mode: 0o700 });
   }
 
   return subdirPath;

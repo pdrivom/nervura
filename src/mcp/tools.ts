@@ -2661,8 +2661,8 @@ export class ToolHandler {
 
     if (!resolvedRoot || !canonicalRoot) {
       throw new NotIndexedError(
-        `The project at ${projectPath} isn't indexed with nervura (no .nervura/ directory found ` +
-        'walking up from it), so nervura cannot query it. Use your built-in tools (Read/Grep/Glob) ' +
+        `The project at ${projectPath} isn't indexed with nervura (nor is any folder ` +
+        'above it), so nervura cannot query it. Use your built-in tools (Read/Grep/Glob) ' +
         "for that codebase instead, and don't call nervura for it again this session. " +
         "Indexing is the user's decision — they can run 'nervura init' in that project to enable it."
       );

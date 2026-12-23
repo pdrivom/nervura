@@ -217,6 +217,19 @@ export class CodeGraph {
   private lastSynthesisAt = 0;
   private deferredSynthesisTimer: NodeJS.Timeout | null = null;
 
+  /** Where this index is, by the folder the project was when it was opened. */
+  private readonly indexDir: string;
+
+  /**
+   * A pull can put a link where a sub-project's folder was. Indexing through it
+   * would bring in a folder nobody asked to index.
+   */
+  private refuseMovedProject(): void {
+    if (fs.existsSync(this.projectRoot) && getCodeGraphDir(this.projectRoot) !== this.indexDir) {
+      throw new Error(`${this.projectRoot} now leads to another folder, so it was not indexed.`);
+    }
+  }
+
   private constructor(
     db: DatabaseConnection,
     queries: QueryBuilder,
@@ -226,9 +239,8 @@ export class CodeGraph {
     this.db = db;
     this.queries = queries;
     this.projectRoot = projectRoot;
-    this.fileLock = rebuildLock ?? new FileLock(
-      path.join(getCodeGraphDir(projectRoot), 'codegraph.lock')
-    );
+    this.indexDir = getCodeGraphDir(projectRoot);
+    this.fileLock = rebuildLock ?? new FileLock(path.join(this.indexDir, 'codegraph.lock'));
     this.hasRebuildLock = rebuildLock !== undefined;
     this.wireLayers();
   }
@@ -675,6 +687,7 @@ export class CodeGraph {
    */
   async indexAll(options: IndexOptions = {}): Promise<IndexResult> {
     return this.indexMutex.withLock(async () => {
+      this.refuseMovedProject();
       const startedAt = Date.now();
       try {
         if (!this.hasRebuildLock) this.fileLock.acquire();
@@ -1187,6 +1200,7 @@ export class CodeGraph {
       trustedManifestList,
     } = engine();
     return this.indexMutex.withLock(async () => {
+      this.refuseMovedProject();
       const startedAt = Date.now();
       try {
         this.fileLock.acquire();

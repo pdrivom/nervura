@@ -80,7 +80,7 @@ export function tryAcquireWriterLock(
   lockName: 'writer.pid' | 'rebuild.pid' = 'writer.pid',
 ): WriterAcquireResult {
   const pidPath = getWriterPidPath(projectRoot, lockName);
-  fs.mkdirSync(path.dirname(pidPath), { recursive: true });
+  fs.mkdirSync(path.dirname(pidPath), { recursive: true, mode: 0o700 });
 
   const info: WriterLockInfo = {
     pid: process.pid,

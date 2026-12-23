@@ -19,9 +19,8 @@
  * TerminateProcess). Validated live on all three.
  */
 import * as fs from 'fs';
-import * as os from 'os';
 import * as path from 'path';
-import { canonicalProjectRoot } from '../directory';
+import { canonicalProjectRoot, nervuraHome } from '../directory';
 import {
   getDaemonPidPath,
   getDaemonSocketCandidates,
@@ -57,7 +56,7 @@ export interface DaemonRecord {
  * `~/.codegraph/daemons` — GLOBAL, keyed off the home install dir.
  */
 export function getRegistryDir(): string {
-  return path.join(os.homedir(), '.nervura', 'daemons');
+  return path.join(nervuraHome(), 'daemons');
 }
 
 /**
@@ -91,7 +90,7 @@ export function isProcessAlive(pid: number): boolean {
 /** Best-effort: record this daemon so `list`/`stop --all` can find it. */
 export function registerDaemon(rec: DaemonRecord): void {
   try {
-    fs.mkdirSync(getRegistryDir(), { recursive: true });
+    fs.mkdirSync(getRegistryDir(), { recursive: true, mode: 0o700 });
     fs.writeFileSync(recordPath(rec.root), JSON.stringify(rec, null, 2) + '\n', { mode: 0o600 });
   } catch {
     /* best-effort — list's liveness prune tolerates a missing record */

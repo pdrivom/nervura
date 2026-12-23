@@ -10,7 +10,7 @@ import * as path from 'path';
 import * as os from 'os';
 import { CodeGraph } from '../src';
 import { Node, Edge } from '../src/types';
-import { isInitialized, getCodeGraphDir, validateDirectory, isCodeGraphDataDir } from '../src/directory';
+import { isInitialized, getCodeGraphDir, validateDirectory, isCodeGraphDataDir, nervuraHome } from '../src/directory';
 import { DatabaseConnection, getDatabasePath, removeDatabaseFiles } from '../src/db';
 import { CURRENT_SCHEMA_VERSION } from '../src/db/migrations';
 
@@ -450,6 +450,40 @@ describe('where an index lives', () => {
     CodeGraph.initSync(next!).close();
     expect(fs.existsSync(goneIndex!)).toBe(false);
     expect(fs.existsSync(unmountedIndex!)).toBe(true);
+  });
+
+  it.runIf(process.platform !== 'win32')('is not used once another account could have put something there', () => {
+    const indexes = path.join(os.homedir(), '.nervura', 'indexes');
+    CodeGraph.initSync(tempDir).close();
+    const outside = path.join(tempDir, 'outside');
+    fs.writeFileSync(outside, 'mine');
+    fs.rmSync(path.join(getCodeGraphDir(tempDir), 'project'));
+    fs.symlinkSync(outside, path.join(getCodeGraphDir(tempDir), 'project'));
+    fs.chmodSync(indexes, 0o777);
+
+    expect(CodeGraph.isInitialized(tempDir)).toBe(false);
+    CodeGraph.initSync(tempDir).close();
+    expect(fs.readFileSync(outside, 'utf8')).toBe('mine');
+    expect(fs.statSync(indexes).mode & 0o777).toBe(0o700);
+  });
+
+  it('is never in the folder Nervura runs in, even with an empty HOME', () => {
+    const home = process.env.HOME;
+    process.env.HOME = '';
+    try { expect(path.isAbsolute(nervuraHome())).toBe(true); } finally { process.env.HOME = home; }
+  });
+
+  it('is not filled from another folder a link has put in the place of the project', async () => {
+    const [project, other] = ['project', 'other'].map((name) => path.join(tempDir, name));
+    for (const dir of [project!, other!]) fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(other!, 'a.ts'), 'export function elsewhere() {}\n');
+    const cg = CodeGraph.initSync(project!);
+    fs.rmdirSync(project!);
+    fs.symlinkSync(other!, project!, 'junction');
+    await expect(cg.sync()).rejects.toThrow('another folder');
+    await expect(cg.indexAll()).rejects.toThrow('another folder');
+    expect(cg.getNodesByName('elsewhere')).toEqual([]);
+    cg.close();
   });
 
   it('is never source, whichever version left one in the project', () => {

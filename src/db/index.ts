@@ -126,7 +126,7 @@ export class DatabaseConnection {
     // Ensure parent directory exists
     const dir = path.dirname(dbPath);
     if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     }
 
     const { db, backend } = createDatabase(dbPath);

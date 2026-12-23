@@ -21,8 +21,8 @@
  * admits the user, SYSTEM and Administrators.
  */
 import * as fs from 'fs';
-import * as os from 'os';
 import * as path from 'path';
+import { nervuraHome } from '../directory';
 
 const KEY_BYTES = 32;
 const PROOF_CONTEXT = 'nervura-daemon-proof-v1';
@@ -37,7 +37,7 @@ function crypto(): typeof import('crypto') {
 
 /** Where this user's daemon key lives. */
 export function daemonKeyPath(): string {
-  return path.join(os.homedir(), '.nervura', 'daemon.key');
+  return path.join(nervuraHome(), 'daemon.key');
 }
 
 /** The key, when the file holds one that only this user can read; null otherwise. Never creates. */
