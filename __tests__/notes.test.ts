@@ -83,11 +83,13 @@ it('is shared by the worktrees of a repository, and by no folder that only claim
 
 it('refuses a name with several symbols, a config key, and a long text', async () => {
   fs.writeFileSync(path.join(project, 'b.ts'), 'export function parseToken() {}\n');
-  fs.writeFileSync(path.join(project, 'application.properties'), 'db.password=hunter2\n');
+  fs.writeFileSync(path.join(project, 'pom.xml'), '<project><dependencies><dependency><artifactId>spring-boot-starter</artifactId></dependency></dependencies></project>\n');
+  fs.mkdirSync(path.join(project, 'src/main/resources'), { recursive: true });
+  fs.writeFileSync(path.join(project, 'src/main/resources/application.properties'), 'db.password=hunter2\n');
   const cg = await index(project);
   expect(() => addNote(cg, 'parseToken', 'x')).toThrow('2 symbols');
   expect(addNote(cg, 'parseToken', 'x', 'b.ts').file).toBe('b.ts');
-  const key = cg.getNodesByKind('constant').find((node) => node.language === 'properties')!;
+  const key = cg.getNodesByKind('constant')[0]!;
   expect(() => addNote(cg, key.name, 'x')).toThrow('configuration key');
   expect(() => addNote(cg, 'other', 'x'.repeat(301))).toThrow('301 characters');
   expect(() => addNote(cg, 'gone', 'x')).toThrow('no symbol');
