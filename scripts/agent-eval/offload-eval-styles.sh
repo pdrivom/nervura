@@ -11,6 +11,7 @@
 # Usage: offload-eval-styles.sh <indexed-repo> <reps> "<question>"
 # Env:   RESULTS=<file>  AGENT_EVAL_OUT=<dir>  REP_START=1  DISALLOW=Agent  MODEL/EFFORT
 set -uo pipefail
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/index-dir.sh"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ENGINE="$(cd "$HERE/../.." && pwd)"
 BIN="$ENGINE/dist/bin/codegraph.js"
@@ -24,16 +25,16 @@ DISALLOW="${DISALLOW-Agent}"   # default: block delegation. `DISALLOW= ` to allo
 START="${REP_START:-1}"; END=$((START + REPS - 1))
 mkdir -p "$RUNS"
 command -v claude >/dev/null || { echo "no claude on PATH"; exit 1; }
-[ -d "$TARGET/.nervura" ] || { echo "not indexed: $TARGET"; exit 1; }
+[ -d "$(index_dir "$TARGET")" ] || { echo "not indexed: $TARGET"; exit 1; }
 TARGET=$(cd "$TARGET" && pwd -P)
 
 prewarm() { # path  extra-env
-  pkill -9 -f "serve --mcp --path $1" 2>/dev/null; rm -f "$1/.nervura/daemon.sock" 2>/dev/null; sleep 0.6
+  pkill -9 -f "serve --mcp --path $1" 2>/dev/null; rm -f "$(index_dir "$1")/daemon.sock" 2>/dev/null; sleep 0.6
   env ${2:-} CODEGRAPH_DAEMON_IDLE_TIMEOUT_MS=1800000 node "$BIN" serve --mcp --path "$1" </dev/null >/dev/null 2>&1 &
-  node -e 'const fs=require("fs");let n=0;const t=setInterval(()=>{if(fs.existsSync(process.argv[1]+"/.nervura/daemon.sock")){clearInterval(t);process.exit(0)}if(n++>150){clearInterval(t);process.exit(1)}},100)' "$1" \
+  node -e 'const fs=require("fs");let n=0;const t=setInterval(()=>{if(fs.existsSync(require(process.env.NERVURA_DIRECTORY_JS).getCodeGraphDir(process.argv[1])+"/daemon.sock")){clearInterval(t);process.exit(0)}if(n++>150){clearInterval(t);process.exit(1)}},100)' "$1" \
     && echo "  daemon warm" || echo "  WARN daemon never bound"
 }
-kill_daemon() { pkill -9 -f "serve --mcp --path $TARGET" 2>/dev/null; rm -f "$TARGET/.nervura/daemon.sock" 2>/dev/null; sleep 1; }
+kill_daemon() { pkill -9 -f "serve --mcp --path $TARGET" 2>/dev/null; rm -f "$(index_dir "$TARGET")/daemon.sock" 2>/dev/null; sleep 1; }
 
 run() { # arm rep mcp-config usage-log-or-dash
   local arm="$1" rep="$2" cfg="$3" usage="$4" tag="$REPO-$1-$2"

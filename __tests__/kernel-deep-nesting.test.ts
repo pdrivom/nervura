@@ -32,6 +32,7 @@ import { extractFromSource } from '../src/extraction';
 import { initGrammars, loadGrammarsForLanguages } from '../src/extraction/grammars';
 import { kernelRoutes, resetKernelForTests } from '../src/extraction/kernel';
 import type { Language } from '../src/types';
+import { getCodeGraphDir } from '../src/directory';
 
 const REPO = path.resolve(__dirname, '..');
 const KERNEL_PATH = path.join(
@@ -260,7 +261,7 @@ describe.skipIf(!kernelBuilt || process.env.CODEGRAPH_KERNEL === '0')('kernel de
         },
       });
       const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
-      const db = new DatabaseSync(path.join(tmp, '.nervura', 'codegraph.db'), { readOnly: true });
+      const db = new DatabaseSync(path.join(getCodeGraphDir(tmp), 'codegraph.db'), { readOnly: true });
       try {
         const files = (db.prepare('SELECT path FROM files ORDER BY path').all() as Array<{ path: string }>).map((r) => r.path);
         expect(files).toEqual(['deep.c', 'ok.c']);

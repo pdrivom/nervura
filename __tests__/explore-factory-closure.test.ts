@@ -36,6 +36,7 @@ import * as os from 'os';
 import CodeGraph from '../src/index';
 import { ToolHandler } from '../src/mcp/tools';
 import type { ExploreDiagnosticReport } from '../src/mcp/explore-diagnostics';
+import { getCodeGraphDir } from '../src/directory';
 
 const FIXTURE_SRC = path.join(__dirname, 'fixtures', 'factory-closure-ts');
 
@@ -57,7 +58,7 @@ describe('CG-27 — a factory-closure file delivers the closures inside it', () 
   beforeAll(async () => {
     testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cg27-'));
     fs.cpSync(FIXTURE_SRC, testDir, { recursive: true });
-    fs.rmSync(path.join(testDir, '.nervura'), { recursive: true, force: true });
+    fs.rmSync(getCodeGraphDir(testDir), { recursive: true, force: true });
 
     cg = CodeGraph.initSync(testDir);
     await cg.indexAll();

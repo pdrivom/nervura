@@ -27,7 +27,7 @@ const dist = resolve(distArg);
 // The benchmark times the index, not a shared daemon.
 Object.assign(process.env, { CODEGRAPH_NO_DAEMON: '1' });
 const require = createRequire(import.meta.url);
-const { CodeGraph } = require(join(dist, 'index.js'));
+const { CodeGraph, getCodeGraphDir } = require(join(dist, 'index.js'));
 const { MAX_SOURCE_FILE_SIZE_BYTES } = require(join(dist, 'file-limits.js'));
 const bytes = +megabytes * 1024 * 1024;
 const p = (i) => (i ? i - 1 : 0);
@@ -441,7 +441,7 @@ for (const name of names) {
     const cg = await CodeGraph.init(dir, { index: true });
     symbols = cg.getNodesInFile(main).filter((n) => n.kind !== 'file').length;
     cg.close();
-    const db = new DatabaseSync(join(dir, '.nervura', 'codegraph.db'));
+    const db = new DatabaseSync(join(getCodeGraphDir(dir), 'codegraph.db'));
     routes = db.prepare("SELECT count(*) AS n FROM nodes WHERE kind = 'route'").get().n;
     edges = db.prepare('SELECT count(*) AS n FROM edges').get().n;
     db.close();

@@ -36,6 +36,7 @@ import { CodeGraphPackageVersion, isOlderRelease } from '../src/mcp/version';
 import { getWriterPidPath, readWriterLock, swapWriterLock } from '../src/mcp/writer-lock';
 import { WASM_RUNTIME_FLAGS } from '../src/extraction/wasm-runtime-flags';
 import { recordSpawns, removeSpawnLog, settleLosingCandidates } from './daemon-candidates';
+import { getCodeGraphDir } from '../src/directory';
 
 const BIN = path.resolve(__dirname, '../dist/bin/codegraph.js');
 const DIST = path.resolve(__dirname, '../dist');
@@ -124,7 +125,7 @@ describe('swapWriterLock', () => {
   let root: string;
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'cg-writer-swap-'));
-    fs.mkdirSync(path.join(root, '.nervura'));
+    fs.mkdirSync(getCodeGraphDir(root), { recursive: true });
   });
   afterEach(() => { fs.rmSync(root, { recursive: true, force: true }); });
 
@@ -141,7 +142,7 @@ describe('swapWriterLock', () => {
     fs.rmSync(file);
     expect(swapWriterLock(root, 333, record(444, 'daemon'))).toBe(false);
     expect(fs.existsSync(file)).toBe(false);
-    expect(fs.readdirSync(path.join(root, '.nervura'))).toEqual([]);
+    expect(fs.readdirSync(getCodeGraphDir(root))).toEqual([]);
   });
 });
 
@@ -174,7 +175,7 @@ describe('stopOlderDaemon', () => {
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'cg-older-daemon-'));
-    fs.mkdirSync(path.join(root, '.nervura'));
+    fs.mkdirSync(getCodeGraphDir(root), { recursive: true });
     pidPath = getDaemonPidPath(root);
     socketPath = getDaemonSocketPath(root);
     server = null;
@@ -431,7 +432,7 @@ describe('a launcher meeting a daemon of another version (#2335)', () => {
       await exited;
     }));
     sessions.length = 0;
-    const lockPid = (): number | null => readJson(path.join(realRoot, '.nervura', 'daemon.pid'))?.pid ?? null;
+    const lockPid = (): number | null => readJson(path.join(getCodeGraphDir(realRoot), 'daemon.pid'))?.pid ?? null;
     await settleLosingCandidates(tempDir, lockPid);
     const holder = lockPid();
     if (holder) daemonPids.add(holder);
@@ -490,10 +491,10 @@ describe('a launcher meeting a daemon of another version (#2335)', () => {
 
   const attachedLine = (session: Session): string | undefined =>
     session.stderr.find((l) => l.includes('Attached to shared daemon'));
-  const daemonLock = (): any => readJson(path.join(realRoot, '.nervura', 'daemon.pid'));
-  const writerLock = (): any => readJson(path.join(realRoot, '.nervura', 'writer.pid'));
+  const daemonLock = (): any => readJson(path.join(getCodeGraphDir(realRoot), 'daemon.pid'));
+  const writerLock = (): any => readJson(path.join(getCodeGraphDir(realRoot), 'writer.pid'));
   const daemonLog = (): string => {
-    try { return fs.readFileSync(path.join(realRoot, '.nervura', 'daemon.log'), 'utf8'); } catch { return ''; }
+    try { return fs.readFileSync(path.join(getCodeGraphDir(realRoot), 'daemon.log'), 'utf8'); } catch { return ''; }
   };
 
   /** A session of `install` attached to a daemon of its own, which owns the project. */
@@ -528,7 +529,7 @@ describe('a launcher meeting a daemon of another version (#2335)', () => {
   /** The slot as a launcher that just stopped an older daemon holds it: this test process stands in. */
   function holdWriterSlotForSuccessor(): string {
     const claim = JSON.stringify({ pid: process.pid, mode: 'handover', startedAt: Date.now(), ready: false }) + '\n';
-    fs.writeFileSync(path.join(realRoot, '.nervura', 'writer.pid'), claim);
+    fs.writeFileSync(path.join(getCodeGraphDir(realRoot), 'writer.pid'), claim);
     return claim;
   }
 
@@ -540,7 +541,7 @@ describe('a launcher meeting a daemon of another version (#2335)', () => {
     const [strangerCode] = await once(stranger.child, 'exit');
     expect(strangerCode).toBe(1);
     expect(stranger.log.join('\n')).toContain(`writer lock held by PID ${process.pid} (handover mode)`);
-    expect(fs.readFileSync(path.join(realRoot, '.nervura', 'writer.pid'), 'utf8')).toBe(claim);
+    expect(fs.readFileSync(path.join(getCodeGraphDir(realRoot), 'writer.pid'), 'utf8')).toBe(claim);
 
     const successor = startDaemon({ CODEGRAPH_DAEMON_HANDOVER: String(process.pid) });
     await waitFor(
@@ -557,7 +558,7 @@ describe('a launcher meeting a daemon of another version (#2335)', () => {
     // cannot get the writer slot, so it will give up.
     const candidate = startDetachedProcess();
     daemonPids.add(candidate);
-    const pidPath = path.join(realRoot, '.nervura', 'daemon.pid');
+    const pidPath = path.join(getCodeGraphDir(realRoot), 'daemon.pid');
     const candidateLock = encodeLockInfo({
       pid: candidate, version: CodeGraphPackageVersion, socketPath: getDaemonSocketPath(realRoot), startedAt: Date.now(),
     });

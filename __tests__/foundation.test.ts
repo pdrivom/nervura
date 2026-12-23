@@ -10,7 +10,7 @@ import * as path from 'path';
 import * as os from 'os';
 import { CodeGraph } from '../src';
 import { Node, Edge } from '../src/types';
-import { isInitialized, getCodeGraphDir, validateDirectory, codeGraphDirName, isCodeGraphDataDir } from '../src/directory';
+import { isInitialized, getCodeGraphDir, validateDirectory, isCodeGraphDataDir } from '../src/directory';
 import { DatabaseConnection, getDatabasePath, removeDatabaseFiles } from '../src/db';
 import { CURRENT_SCHEMA_VERSION } from '../src/db/migrations';
 
@@ -51,21 +51,6 @@ describe('Nervura Foundation', () => {
       expect(CodeGraph.isInitialized(tempDir)).toBe(true);
       expect(fs.existsSync(getCodeGraphDir(tempDir))).toBe(true);
       expect(fs.existsSync(getDatabasePath(tempDir))).toBe(true);
-
-      cg.close();
-    });
-
-    it('should create .gitignore in .CodeGraph directory', () => {
-      const cg = CodeGraph.initSync(tempDir);
-
-      const gitignorePath = path.join(getCodeGraphDir(tempDir), '.gitignore');
-      expect(fs.existsSync(gitignorePath)).toBe(true);
-
-      const content = fs.readFileSync(gitignorePath, 'utf-8');
-      // Ignore everything in .codegraph/ except this file itself, so transient
-      // files (db, daemon.pid, sockets, logs) never show up in git. (#492, #484)
-      expect(content).toContain('*');
-      expect(content).toContain('!.gitignore');
 
       cg.close();
     });
@@ -283,46 +268,6 @@ describe('Nervura Foundation', () => {
       expect(validation.valid).toBe(false);
       expect(validation.errors.length).toBeGreaterThan(0);
     });
-
-    it('upgrades a stale pre-wildcard .gitignore in place (issue #788)', () => {
-      const cg = CodeGraph.initSync(tempDir);
-      cg.close();
-
-      const gitignorePath = path.join(getCodeGraphDir(tempDir), '.gitignore');
-      // A .gitignore written by an older version (<= 0.9.9): an explicit
-      // allowlist that never ignored daemon.pid, so the daemon's runtime
-      // pidfile got committed.
-      const staleV099 =
-        '# Nervura data files\n' +
-        '# These are local to each machine and should not be committed\n\n' +
-        '# Database\n*.db\n*.db-wal\n*.db-shm\n\n' +
-        '# Cache\ncache/\n\n# Logs\n*.log\n\n# Hook markers\n.dirty\n';
-      fs.writeFileSync(gitignorePath, staleV099, 'utf-8');
-
-      // Opening the project runs validateDirectory, which self-heals.
-      const cg2 = CodeGraph.openSync(tempDir);
-      cg2.close();
-
-      const upgraded = fs.readFileSync(gitignorePath, 'utf-8');
-      expect(upgraded).toContain('\n*\n'); // wildcard ignores everything…
-      expect(upgraded).toContain('!.gitignore'); // …except this file
-      expect(upgraded).not.toContain('.dirty'); // old explicit list is gone
-    });
-
-    it('leaves a user-customized .nervura/.gitignore untouched', () => {
-      const cg = CodeGraph.initSync(tempDir);
-      cg.close();
-
-      const gitignorePath = path.join(getCodeGraphDir(tempDir), '.gitignore');
-      // No CodeGraph header → user-authored → must not be rewritten.
-      const custom = '# my own rules\n*.db\n!keep-this.json\n';
-      fs.writeFileSync(gitignorePath, custom, 'utf-8');
-
-      const cg2 = CodeGraph.openSync(tempDir);
-      cg2.close();
-
-      expect(fs.readFileSync(gitignorePath, 'utf-8')).toBe(custom);
-    });
   });
 
   describe('Uninitialize', () => {
@@ -473,92 +418,42 @@ describe('Query Builder', () => {
   });
 });
 
-// Two environments that share one working tree (Windows-native + WSL) must not
-// share one `.codegraph/`. CODEGRAPH_DIR overrides the data directory name so
-// each side keeps its own index in the same tree (issue #636).
-describe('CODEGRAPH_DIR override (#636)', () => {
-  const saved = process.env.CODEGRAPH_DIR;
+describe('where an index lives', () => {
   let tempDir: string;
+  beforeEach(() => { tempDir = createTempDir(); });
+  afterEach(() => { cleanupTempDir(tempDir); });
 
-  beforeEach(() => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-dirname-'));
-  });
-  afterEach(() => {
-    if (saved === undefined) delete process.env.CODEGRAPH_DIR;
-    else process.env.CODEGRAPH_DIR = saved;
-    fs.rmSync(tempDir, { recursive: true, force: true });
+  it("is a folder of the user's own, one for each checkout, found through a link to it too", () => {
+    const [a, b] = ['one/app', 'two/app'].map((name) => path.join(tempDir, name));
+    for (const dir of [a!, b!]) fs.mkdirSync(dir, { recursive: true });
+    fs.symlinkSync(a!, path.join(tempDir, 'alias'), 'junction');
+
+    CodeGraph.initSync(a!).close();
+    expect(path.dirname(getCodeGraphDir(a!))).toBe(path.join(os.homedir(), '.nervura', 'indexes'));
+    if (process.platform !== 'win32') expect(fs.statSync(getCodeGraphDir(a!)).mode & 0o777).toBe(0o700);
+    expect(fs.readdirSync(a!)).toEqual([]);
+    expect(CodeGraph.isInitialized(path.join(tempDir, 'alias'))).toBe(true);
+    expect(CodeGraph.isInitialized(b!)).toBe(false);
   });
 
-  describe('codeGraphDirName()', () => {
-    it('defaults to .nervura when unset', () => {
-      delete process.env.CODEGRAPH_DIR;
-      expect(codeGraphDirName()).toBe('.nervura');
+  it('is removed once its project is, and kept while the disk that held it may only be unmounted', () => {
+    const [gone, unmounted, next] = ['gone', 'disk/project', 'next'].map((name) => path.join(tempDir, name));
+    for (const dir of [gone!, unmounted!, next!]) fs.mkdirSync(dir, { recursive: true });
+    const [goneIndex, unmountedIndex] = [gone!, unmounted!].map((dir) => {
+      CodeGraph.initSync(dir).close();
+      return getCodeGraphDir(dir);
     });
+    fs.rmSync(gone!, { recursive: true });
+    fs.rmSync(path.join(tempDir, 'disk'), { recursive: true });
 
-    it('honors a valid override', () => {
-      process.env.CODEGRAPH_DIR = '.nervura-win';
-      expect(codeGraphDirName()).toBe('.nervura-win');
-    });
-
-    // Anything that isn't a plain segment could escape the project root or
-    // clobber it, so it's ignored in favor of the default.
-    it.each(['foo/bar', 'a\\b', '..', '../x', '.', '/abs/path', '   ', ''])(
-      'falls back to .nervura for invalid value %j',
-      (bad) => {
-        process.env.CODEGRAPH_DIR = bad;
-        expect(codeGraphDirName()).toBe('.nervura');
-      }
-    );
+    expect(CodeGraph.isInitialized(gone!)).toBe(false);
+    CodeGraph.initSync(next!).close();
+    expect(fs.existsSync(goneIndex!)).toBe(false);
+    expect(fs.existsSync(unmountedIndex!)).toBe(true);
   });
 
-  describe('isCodeGraphDataDir()', () => {
-    it('matches the default, the active override, and .nervura-* siblings', () => {
-      process.env.CODEGRAPH_DIR = '.nervura-win';
-      expect(isCodeGraphDataDir('.nervura')).toBe(true);       // the other env's dir
-      expect(isCodeGraphDataDir('.nervura-win')).toBe(true);   // active override
-      expect(isCodeGraphDataDir('.nervura-wsl')).toBe(true);   // any sibling
-    });
-
-    it('does not match unrelated directories', () => {
-      delete process.env.CODEGRAPH_DIR;
-      for (const name of ['src', 'node_modules', '.git', 'nervura', '.codegraphextra']) {
-        expect(isCodeGraphDataDir(name)).toBe(false);
-      }
-    });
-  });
-
-  it('init writes the index under the overridden directory, not .nervura', () => {
-    process.env.CODEGRAPH_DIR = '.nervura-win';
-    const cg = CodeGraph.initSync(tempDir);
-    try {
-      expect(fs.existsSync(path.join(tempDir, '.nervura-win', 'codegraph.db'))).toBe(true);
-      expect(fs.existsSync(path.join(tempDir, '.nervura'))).toBe(false);
-      expect(getCodeGraphDir(tempDir)).toBe(path.join(tempDir, '.nervura-win'));
-      expect(CodeGraph.isInitialized(tempDir)).toBe(true);
-    } finally {
-      cg.close();
-    }
-  });
-
-  it('two index dirs coexist in one tree and the override side skips the sibling', async () => {
-    // WSL side: default `.codegraph`, with a source file.
-    delete process.env.CODEGRAPH_DIR;
-    fs.writeFileSync(path.join(tempDir, 'app.ts'), 'export function onlyReal() {}\n');
-    const wsl = await CodeGraph.init(tempDir, { index: true });
-    wsl.close();
-
-    // Windows side: override dir, same tree. Plant a decoy source file INSIDE
-    // the WSL data dir — the override-side index must not pick it up.
-    process.env.CODEGRAPH_DIR = '.nervura-win';
-    fs.writeFileSync(path.join(tempDir, '.nervura', 'decoy.ts'), 'export function decoyLeak() {}\n');
-    const win = await CodeGraph.init(tempDir, { index: true });
-    try {
-      expect(fs.existsSync(path.join(tempDir, '.nervura', 'codegraph.db'))).toBe(true);
-      expect(fs.existsSync(path.join(tempDir, '.nervura-win', 'codegraph.db'))).toBe(true);
-      expect(win.searchNodes('onlyReal').length).toBeGreaterThan(0);
-      expect(win.searchNodes('decoyLeak')).toEqual([]); // sibling data dir not indexed
-    } finally {
-      win.close();
-    }
+  it('is never source, whichever version left one in the project', () => {
+    for (const name of ['.nervura', '.nervura-wsl', '.codegraph']) expect(isCodeGraphDataDir(name)).toBe(true); // rebrand-keep
+    for (const name of ['src', '.git', 'nervura', '.nervuraextra']) expect(isCodeGraphDataDir(name)).toBe(false);
   });
 });

@@ -14,6 +14,7 @@ import { cppIncludeTargets } from '../src/resolution/cpp-includers';
 import { cppNameMacros, cppNamespaceAliases } from '../src/resolution/cpp-namespaces';
 import { MAX_FILES_SCANNED_ON_MAIN, readProjectScans } from '../src/resolution/project-scans';
 import { ResolverPool } from '../src/resolution/resolver-pool';
+import { getCodeGraphDir } from '../src/directory';
 
 type Queries = ConstructorParameters<typeof ReferenceResolver>[1];
 
@@ -78,7 +79,7 @@ describe('project scans', () => {
         shareScans,
       } as unknown as ResolverPool);
       try {
-        const dbPath = path.join(root, '.nervura', 'codegraph.db');
+        const dbPath = path.join(getCodeGraphDir(root), 'codegraph.db');
         await fresh().resolveAndPersistBatched(undefined, 10, undefined, { dbPath }, false);
         expect(shareScans).not.toHaveBeenCalled();
         await fresh().resolveAndPersistBatched(undefined, 10, undefined, { dbPath, shareFrameworks: true }, false);
@@ -117,7 +118,7 @@ describe('project scans', () => {
       });
       expect(result.status, result.stderr).toBe(0);
       const graph = execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(repo, 'scripts/dump-graph.mjs'), root], { encoding: 'utf8', maxBuffer: 1 << 28 });
-      fs.rmSync(path.join(root, '.nervura'), { recursive: true, force: true });
+      fs.rmSync(getCodeGraphDir(root), { recursive: true, force: true });
       return { graph, log: result.stderr };
     };
     const alone = graphOf({ CODEGRAPH_NO_PARALLEL_RESOLVE: '1' });

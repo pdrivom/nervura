@@ -16,6 +16,7 @@ import * as path from 'path';
 import { DatabaseConnection } from '../src/db';
 import { WalCheckpointValve, WalValveAbortError, resolveWalValveMb } from '../src/db/wal-valve';
 import CodeGraph from '../src/index';
+import { getCodeGraphDir } from '../src/directory';
 
 let tmpDir: string;
 
@@ -221,7 +222,7 @@ describe('indexAll WAL deferral end-to-end', () => {
     const counts1 = { nodes: r1.nodesCreated, edges: r1.edgesCreated };
     await cg1.close();
 
-    fs.rmSync(path.join(tmpDir, '.nervura'), { recursive: true, force: true });
+    fs.rmSync(getCodeGraphDir(tmpDir), { recursive: true, force: true });
 
     process.env.CODEGRAPH_NO_WAL_DEFER = '1';
     try {
@@ -294,7 +295,7 @@ describe('sync WAL deferral end-to-end (#1248)', () => {
     const counts1 = { modified: r1.filesModified, nodes: r1.nodesUpdated };
     await cg1.close();
 
-    fs.rmSync(path.join(tmpDir, '.nervura'), { recursive: true, force: true });
+    fs.rmSync(getCodeGraphDir(tmpDir), { recursive: true, force: true });
 
     process.env.CODEGRAPH_NO_WAL_DEFER = '1';
     try {

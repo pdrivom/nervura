@@ -15,6 +15,7 @@ import { createDatabase } from '../src/db/sqlite-adapter';
 import { getWriterPidPath } from '../src/mcp/writer-lock';
 import { isProcessAlive, stopDaemonAt } from '../src/mcp/daemon-registry';
 import { recordSpawns, removeSpawnLog, settleLosingCandidates } from './daemon-candidates';
+import { getCodeGraphDir } from '../src/directory';
 
 // Exercise the shipped lazy CommonJS loader as well as the engine lifecycle.
 const { MCPEngine: BuiltMCPEngine } = require('../dist/mcp/engine') as typeof import('../src/mcp/engine');
@@ -226,7 +227,7 @@ describe('reader-only MCP engine (#1963)', () => {
     const owner = JSON.stringify({ pid: process.pid, mode: 'daemon', startedAt: Date.now() });
     fs.writeFileSync(lockPath, owner);
     fs.writeFileSync(path.join(root, 'app.ts'), 'export function changedSymbol() { return 2; }\n');
-    const { db } = createDatabase(path.join(root, '.nervura', 'codegraph.db'), { readOnly: true });
+    const { db } = createDatabase(path.join(getCodeGraphDir(root), 'codegraph.db'), { readOnly: true });
     const version = db.pragma('data_version', { simple: true });
     // readOnly overrides watching, pool workers, and writer acquisition.
     engine = new BuiltMCPEngine({ readOnly: true, watch: true, queryPool: true, writerLockRoot: root });

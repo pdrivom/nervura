@@ -8,6 +8,7 @@
 # Usage: offload-eval-3arm.sh <indexed-repo> <tier> <reps> "<question>"
 # Env:   MODEL=sonnet EFFORT=high  RESULTS=<file>  AGENT_EVAL_OUT=<scratch dir>
 set -uo pipefail
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/index-dir.sh"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ENGINE="$(cd "$HERE/../.." && pwd)"
 BIN="$ENGINE/dist/bin/codegraph.js"
@@ -20,16 +21,16 @@ RESULTS="${RESULTS:-$OUT/results.jsonl}"
 REPO=$(basename "$TARGET")
 mkdir -p "$RUNS"
 command -v claude >/dev/null || { echo "no claude on PATH"; exit 1; }
-[ -d "$TARGET/.nervura" ] || { echo "not indexed: $TARGET (run offload-eval-setup.sh first)"; exit 1; }
+[ -d "$(index_dir "$TARGET")" ] || { echo "not indexed: $TARGET (run offload-eval-setup.sh first)"; exit 1; }
 # Physical path so pkill matches the daemon's real cmdline (macOS /tmp->/private/tmp symlink
 # otherwise makes the kill miss the daemon, and the next arm connects to the SURVIVING daemon
 # — contaminating the raw arm with offload).
 TARGET=$(cd "$TARGET" && pwd -P)
 
 prewarm() { # path  extra-env (e.g. "FOO=bar")
-  pkill -9 -f "serve --mcp --path $1" 2>/dev/null; rm -f "$1/.nervura/daemon.sock" 2>/dev/null; sleep 0.6
+  pkill -9 -f "serve --mcp --path $1" 2>/dev/null; rm -f "$(index_dir "$1")/daemon.sock" 2>/dev/null; sleep 0.6
   env ${2:-} CODEGRAPH_DAEMON_IDLE_TIMEOUT_MS=1800000 node "$BIN" serve --mcp --path "$1" </dev/null >/dev/null 2>&1 &
-  node -e 'const fs=require("fs");let n=0;const t=setInterval(()=>{if(fs.existsSync(process.argv[1]+"/.nervura/daemon.sock")){clearInterval(t);process.exit(0)}if(n++>150){clearInterval(t);process.exit(1)}},100)' "$1" \
+  node -e 'const fs=require("fs");let n=0;const t=setInterval(()=>{if(fs.existsSync(require(process.env.NERVURA_DIRECTORY_JS).getCodeGraphDir(process.argv[1])+"/daemon.sock")){clearInterval(t);process.exit(0)}if(n++>150){clearInterval(t);process.exit(1)}},100)' "$1" \
     && echo "  daemon warm" || echo "  WARN daemon never bound"
 }
 
@@ -63,10 +64,10 @@ echo "###### repo=$REPO tier=$TIER reps=$START..$END model=${MODEL:-sonnet}/${EF
 echo "###### Q=$Q"
 echo "== ARM offload =="; prewarm "$TARGET" "CODEGRAPH_OFFLOAD_USAGE_LOG=$USAGE"
 for r in $(seq "$START" "$END"); do run offload "$r" "$CFG_OFF" "$USAGE"; done
-pkill -9 -f "serve --mcp --path $TARGET" 2>/dev/null; rm -f "$TARGET/.nervura/daemon.sock" 2>/dev/null; sleep 1
+pkill -9 -f "serve --mcp --path $TARGET" 2>/dev/null; rm -f "$(index_dir "$TARGET")/daemon.sock" 2>/dev/null; sleep 1
 echo "== ARM raw =="; prewarm "$TARGET" "CODEGRAPH_OFFLOAD_DISABLE=1"
 for r in $(seq "$START" "$END"); do run raw "$r" "$CFG_RAW" "-"; done
-pkill -9 -f "serve --mcp --path $TARGET" 2>/dev/null; rm -f "$TARGET/.nervura/daemon.sock" 2>/dev/null; sleep 1
+pkill -9 -f "serve --mcp --path $TARGET" 2>/dev/null; rm -f "$(index_dir "$TARGET")/daemon.sock" 2>/dev/null; sleep 1
 echo "== ARM nocg =="
 for r in $(seq "$START" "$END"); do run nocg "$r" "$CFG_NOCG" "-"; done
 echo "###### DONE $REPO"

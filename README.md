@@ -83,7 +83,7 @@ nervura callers someFunction
 nervura serve --mcp
 ```
 
-The index lives in `.nervura/`, shared state in `~/.nervura/`, and the MCP tool is `nervura_explore`, so Nervura can sit beside a CodeGraph install without touching it. <!-- rebrand-keep --> Settings still use `CODEGRAPH_` environment variables, as the engine does: unset `CODEGRAPH_DIR` if you set it for CodeGraph. <!-- rebrand-keep --> For the commands, run `nervura --help`.
+Everything Nervura stores is in `~/.nervura/`, one index for each checkout, so your projects stay as they are. The MCP tool is `nervura_explore`. Nervura can sit beside a CodeGraph install without touching it. <!-- rebrand-keep --> Settings still use `CODEGRAPH_` environment variables, as the engine does. For the commands, run `nervura --help`.
 
 ## Where it is going
 

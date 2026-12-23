@@ -16,6 +16,7 @@
 #       CODEGRAPH_TRY_NO_OPEN=1   print the URL instead of opening a browser
 #       CODEGRAPH_TRY_REINDEX=0   reuse an existing index instead of rebuilding
 set -euo pipefail
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/agent-eval/index-dir.sh"
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 CLI="$HERE/dist/bin/codegraph.js"
@@ -77,7 +78,7 @@ else
 fi
 
 cd "$REPO"
-if [ ! -d .nervura ]; then
+if [ ! -d "$(index_dir .)" ]; then
   echo "indexing $REPO (first time)"
   node "$CLI" init . 2>&1 | tail -2
 elif [ "${CODEGRAPH_TRY_REINDEX:-1}" != "0" ]; then
@@ -88,7 +89,7 @@ fi
 # What the index holds for the pictures: routes, cross-tier edges, navigations.
 node --disable-warning=ExperimentalWarning - <<'JS'
 const { DatabaseSync } = require('node:sqlite');
-const db = new DatabaseSync('.nervura/codegraph.db', { readOnly: true });
+const db = new DatabaseSync(require(process.env.NERVURA_DIRECTORY_JS).getCodeGraphDir('.') + '/codegraph.db', { readOnly: true });
 const routes = db.prepare("select name from nodes where kind='route' order by name").all().map((r) => r.name);
 const verbs = routes.filter((n) => /^[A-Z]+ /.test(n));
 const pages = routes.filter((n) => !/^[A-Z]+ /.test(n));

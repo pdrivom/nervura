@@ -5,6 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { CodeGraph } from '../src';
 import { EXTRACTION_VERSION } from '../src/extraction/extraction-version';
+import { getCodeGraphDir } from '../src/directory';
 
 const BIN = path.resolve(__dirname, '../dist/bin/codegraph.js');
 const { DatabaseSync } = require('node:sqlite');
@@ -21,7 +22,7 @@ function run(...args: string[]) {
 }
 
 function setStamp(stamp: number | null) {
-  const db = new DatabaseSync(path.join(root, '.nervura', 'codegraph.db'));
+  const db = new DatabaseSync(path.join(getCodeGraphDir(root), 'codegraph.db'));
   try {
     if (stamp === null) {
       db.prepare('DELETE FROM project_metadata WHERE key = ?').run('indexed_with_extraction_version');

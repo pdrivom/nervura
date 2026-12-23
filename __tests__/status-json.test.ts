@@ -13,6 +13,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { CodeGraph } from '../src';
+import { getCodeGraphDir } from '../src/directory';
 
 const BIN = path.resolve(__dirname, '../dist/bin/codegraph.js');
 const PKG_VERSION = JSON.parse(
@@ -64,7 +65,7 @@ describe('nervura status --json — CI fields (#329)', () => {
     expect(out.initialized).toBe(false);
     expect(out.version).toBe(PKG_VERSION);
     expect(typeof out.indexPath).toBe('string');
-    expect(out.indexPath as string).toContain('.nervura');
+    expect(out.indexPath as string).toContain(path.join('.nervura', 'indexes'));
     expect(out.lastIndexed).toBeNull();
   });
 
@@ -79,7 +80,7 @@ describe('nervura status --json — CI fields (#329)', () => {
     const out = runStatusJson(tempDir);
     expect(out.initialized).toBe(true);
     expect(out.version).toBe(PKG_VERSION);
-    expect(out.indexPath as string).toContain('.nervura');
+    expect(out.indexPath as string).toContain(path.join('.nervura', 'indexes'));
     expect(typeof out.lastIndexed).toBe('string');
     // ISO string that round-trips back into the index window.
     const ms = Date.parse(out.lastIndexed as string);
@@ -130,7 +131,7 @@ describe('index completeness marker (index_state)', () => {
     // (require, not import: vite tries to bundle a dynamic import specifier.)
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { DatabaseSync } = require('node:sqlite');
-    const db = new DatabaseSync(path.join(tempDir, '.nervura', 'codegraph.db'));
+    const db = new DatabaseSync(path.join(getCodeGraphDir(tempDir), 'codegraph.db'));
     db.prepare(
       "INSERT INTO project_metadata (key, value, updated_at) VALUES ('index_state', 'indexing', 0) " +
         "ON CONFLICT(key) DO UPDATE SET value = 'indexing'"

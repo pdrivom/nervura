@@ -23,6 +23,7 @@ import { ToolHandler, tools, __setLoadCodeGraphForTests } from '../src/mcp/tools
 import { scanDirectory, isSourceFile } from '../src/extraction';
 import { DatabaseConnection, getDatabasePath } from '../src/db';
 import { QueryBuilder } from '../src/db/queries';
+import { getCodeGraphDir } from '../src/directory';
 
 function createTempDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-security-test-'));
@@ -689,7 +690,7 @@ describe('MCP default project in a sensitive folder', () => {
     // without the guard): stop it before the folder is removed.
     let daemonPid = 0;
     try {
-      daemonPid = JSON.parse(fs.readFileSync(path.join(config, '.nervura', 'daemon.pid'), 'utf8')).pid;
+      daemonPid = JSON.parse(fs.readFileSync(path.join(getCodeGraphDir(config), 'daemon.pid'), 'utf8')).pid;
     } catch { /* no daemon */ }
     if (daemonPid > 0) {
       try { process.kill(daemonPid, 'SIGKILL'); } catch { /* already gone */ }
@@ -765,7 +766,7 @@ describe('MCP default project in a sensitive folder', () => {
       expect(text(named), searchFrom).not.toContain(TOKEN);
     }
     // Nothing took the folder's writer slot or watched it, and the log says why.
-    expect(fs.existsSync(path.join(config, '.nervura', 'writer.pid'))).toBe(false);
+    expect(fs.existsSync(path.join(getCodeGraphDir(config), 'writer.pid'))).toBe(false);
     expect(stderr).not.toContain('File watcher active');
     expect(stderr).toMatch(/sensitive directory.*no default project/i);
   }, 60_000);
@@ -779,7 +780,7 @@ describe('MCP default project in a sensitive folder', () => {
     expect(result.isError).toBeFalsy();
     expect(text(result)).toContain('serveApp');
     // The lifecycle the refused folder skips: this engine took the writer slot.
-    expect(fs.existsSync(path.join(project, '.nervura', 'writer.pid'))).toBe(true);
+    expect(fs.existsSync(path.join(getCodeGraphDir(project), 'writer.pid'))).toBe(true);
   }, 60_000);
 
   it('sends the no-default-project instructions for a sensitive rootUri, workspaceFolders or cwd', async () => {
@@ -930,8 +931,8 @@ describe('MCP default project in a sensitive folder', () => {
       expect(text(result), source).toContain('No Nervura project is loaded');
       expect(text(result), source).not.toContain(TOKEN);
       // No daemon lock, no writer slot: nothing was set up in the folder.
-      expect(fs.existsSync(path.join(config, '.nervura', 'daemon.pid')), source).toBe(false);
-      expect(fs.existsSync(path.join(config, '.nervura', 'writer.pid')), source).toBe(false);
+      expect(fs.existsSync(path.join(getCodeGraphDir(config), 'daemon.pid')), source).toBe(false);
+      expect(fs.existsSync(path.join(getCodeGraphDir(config), 'writer.pid')), source).toBe(false);
       expect(err, source).toMatch(/sensitive directory/i);
 
       const closed = once(child, 'close');

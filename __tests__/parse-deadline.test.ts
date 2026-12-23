@@ -22,6 +22,7 @@ import { spawnSync } from 'child_process';
 import { extractFromSource } from '../src/extraction';
 import { initGrammars, loadGrammarsForLanguages } from '../src/extraction/grammars';
 import { getKernel, kernelRoutes, resetKernelForTests } from '../src/extraction/kernel';
+import { getCodeGraphDir } from '../src/directory';
 
 const REPO = path.resolve(__dirname, '..');
 const KERNEL_PATH = path.join(REPO, 'codegraph-kernel', 'prebuilds', `${process.platform}-${process.arch}`, 'codegraph-kernel.node');
@@ -139,7 +140,7 @@ describe.skipIf(!distBuilt)('the CLI finishes with a file whose parse never ends
       const init = cli(['init', '-y', '.'], kernel);
       expect(init.signal, init.stderr).toBeNull();
       expect(init.status, init.stderr).toBe(0);
-      const log = fs.readFileSync(path.join(tmp, '.nervura', 'errors.log'), 'utf-8');
+      const log = fs.readFileSync(path.join(getCodeGraphDir(tmp), 'errors.log'), 'utf-8');
       expect(log).toMatch(/src[\\/]poc\.tsx: Parse timed out after \d+ms/);
 
       const index = cli(['index', '.'], kernel);

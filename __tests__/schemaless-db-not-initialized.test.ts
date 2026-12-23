@@ -19,6 +19,7 @@ const { DatabaseSync } = require('node:sqlite');
 import { CodeGraph } from '../src';
 import { isInitialized, findNearestCodeGraphRoot, resolveServerRoot, planFrontload, hasSchemalessDb, hasForeignDbFile } from '../src/directory';
 import { ToolHandler } from '../src/mcp/tools';
+import { getCodeGraphDir } from '../src/directory';
 
 // A configurable `fs`, so a test can watch which files the probe opens.
 vi.mock('fs', async (importOriginal) => ({ ...await importOriginal<typeof import('fs')>() }));
@@ -36,7 +37,7 @@ function run(cwd: string, args: string[]) {
 
 /** A `.codegraph/codegraph.db` that exists but is not a codegraph index. */
 function plantBrokenDb(dir: string, kind: 'empty' | 'no-tables' | 'garbage'): string {
-  const cgDir = path.join(dir, '.nervura');
+  const cgDir = getCodeGraphDir(dir);
   fs.mkdirSync(cgDir, { recursive: true });
   const dbPath = path.join(cgDir, 'codegraph.db');
   if (kind === 'empty') {
@@ -90,11 +91,12 @@ describe('a schema-less codegraph.db is not an initialized project (#1895)', () 
     // non-writable the read-only open throws. That is a database we cannot
     // inspect, not a schema-less one — it must keep resolving (#1913 review).
     await indexProject(parent);
-    const src = path.join(parent, '.nervura', 'codegraph.db');
+    const src = path.join(getCodeGraphDir(parent), 'codegraph.db');
     const other = path.join(tmp, 'other');
-    fs.mkdirSync(path.join(other, '.nervura'), { recursive: true });
-    fs.copyFileSync(src, path.join(other, '.nervura', 'codegraph.db'));
-    const dir = path.join(other, '.nervura');
+    fs.mkdirSync(other);
+    fs.mkdirSync(getCodeGraphDir(other), { recursive: true });
+    fs.copyFileSync(src, path.join(getCodeGraphDir(other), 'codegraph.db'));
+    const dir = getCodeGraphDir(other);
     fs.chmodSync(dir, 0o555);
     try {
       expect(isInitialized(other)).toBe(true);
@@ -217,7 +219,7 @@ describe('a schema-less codegraph.db is not an initialized project (#1895)', () 
     for (const bytes of ['x'.repeat(4096), 'hello']) {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-1895-foreign-'));
       try {
-        const cgDir = path.join(dir, '.nervura');
+        const cgDir = getCodeGraphDir(dir);
         fs.mkdirSync(cgDir);
         const dbPath = path.join(cgDir, 'codegraph.db');
         fs.writeFileSync(dbPath, bytes);

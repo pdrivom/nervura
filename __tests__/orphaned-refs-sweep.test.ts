@@ -20,6 +20,7 @@ import * as os from 'os';
 import CodeGraph from '../src/index';
 import { createDatabase } from '../src/db/sqlite-adapter';
 import type { ReferenceResolver } from '../src/resolution';
+import { getCodeGraphDir } from '../src/directory';
 
 describe('Orphaned refs sweep (#1187)', () => {
   let testDir: string;
@@ -67,7 +68,7 @@ describe('Orphaned refs sweep (#1187)', () => {
   // Compare call sites and resolution evidence, not just edge counts: a
   // recovery can also silently downgrade confidence without losing a row.
   function graphSnapshot() {
-    const { db } = createDatabase(path.join(testDir, '.nervura', 'codegraph.db'), { readOnly: true });
+    const { db } = createDatabase(path.join(getCodeGraphDir(testDir), 'codegraph.db'), { readOnly: true });
     try {
       const sorted = (sql: string) => db.prepare(sql).all().map((row) => JSON.stringify(row)).sort();
       return {

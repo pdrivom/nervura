@@ -40,6 +40,8 @@ import { cpSync, mkdtempSync, readFileSync, writeFileSync, rmSync, existsSync } 
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createRequire as requireFrom } from 'node:module';
+const { getCodeGraphDir } = requireFrom(import.meta.url)('../../dist/directory.js');
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '../..');
@@ -87,7 +89,7 @@ const ToolHandler = toolsMod.ToolHandler ?? toolsMod.default?.ToolHandler;
 function materialize(variant) {
   const dir = mkdtempSync(join(tmpdir(), 'cg-decl-'));
   cpSync(FIXTURE, dir, { recursive: true });
-  rmSync(join(dir, '.nervura'), { recursive: true, force: true });
+  rmSync(getCodeGraphDir(dir), { recursive: true, force: true });
   if (variant === 'strip-banner') {
     const p = join(dir, GENERATED_DECL);
     // Drop only the banner comment lines; every declaration stays.

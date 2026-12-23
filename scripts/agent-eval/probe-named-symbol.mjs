@@ -28,6 +28,8 @@ import { cpSync, mkdtempSync, rmSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createRequire as requireFrom } from 'node:module';
+const { getCodeGraphDir } = requireFrom(import.meta.url)('../../dist/directory.js');
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '..', '..');
@@ -129,7 +131,7 @@ if (positional.length >= 3) {
   const dir = mkdtempSync(join(tmpdir(), 'cg-named-'));
   try {
     cpSync(src, dir, { recursive: true });
-    rmSync(join(dir, '.nervura'), { recursive: true, force: true });
+    rmSync(getCodeGraphDir(dir), { recursive: true, force: true });
     const cg = CodeGraph.initSync(dir);
     await cg.indexAll();
     cg.close?.();

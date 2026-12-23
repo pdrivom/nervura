@@ -74,7 +74,6 @@ export {
   getCodeGraphDir,
   isInitialized,
   findNearestCodeGraphRoot,
-  CODEGRAPH_DIR,
 } from './directory';
 export type { IndexProgress, IndexResult, SyncResult } from './extraction';
 export { detectLanguage, isLanguageSupported, isGrammarLoaded, getSupportedLanguages, initGrammars, loadGrammarsForLanguages, loadAllGrammars } from './extraction/grammars';

@@ -53,7 +53,10 @@ const expected = existsSync(expectedPath) ? JSON.parse(readFileSync(expectedPath
 // Node's notice that node:sqlite is experimental, once a process, is not a result.
 // The kept answers were made without Nervura's own 8,000-character limit. They check what is
 // found and how it is ranked; a smaller answer names what it left out (explore-named-sizing.test.ts).
-const env = { ...process.env, CODEGRAPH_NO_DAEMON: '1', NODE_NO_WARNINGS: '1', CODEGRAPH_EXPLORE_MAX_CHARS: '100000' };
+const REAL_FILE_CACHE = process.env.CODEGRAPH_REGRESSION_CACHE ?? join(homedir(), '.cache', 'nervura-regression');
+const work = mkdtempSync(join(tmpdir(), 'cg-gate-'));
+// The indexes it makes go in a home folder of its own, removed with the rest.
+const env = { ...process.env, HOME: work, USERPROFILE: work, CODEGRAPH_NO_DAEMON: '1', NODE_NO_WARNINGS: '1', CODEGRAPH_EXPLORE_MAX_CHARS: '100000' };
 Object.assign(process.env, env);
 const node = process.execPath;
 
@@ -113,7 +116,6 @@ const REAL_QUESTION_SETS = 6;
 // The projects
 // ---------------------------------------------------------------------------------------------
 
-const work = mkdtempSync(join(tmpdir(), 'cg-gate-'));
 const failures = [];
 const notes = [];
 const fail = (check, project, what) => failures.push({ check, project, what });
@@ -149,7 +151,7 @@ function engineProject() {
 
 /** Each real file's project, fetched once and kept in a cache. Null when it cannot be had. */
 async function realFileProjects() {
-  const cache = process.env.CODEGRAPH_REGRESSION_CACHE ?? join(homedir(), '.cache', 'nervura-regression');
+  const cache = REAL_FILE_CACHE;
   mkdirSync(cache, { recursive: true });
   const projects = [];
   for (const real of REAL_FILES) {
@@ -231,7 +233,7 @@ function budgetFor(seconds, kept) {
 // ---------------------------------------------------------------------------------------------
 
 const require = createRequire(import.meta.url);
-const { CodeGraph } = require(join(dist, 'index.js'));
+const { CodeGraph, getCodeGraphDir } = require(join(dist, 'index.js'));
 const { ToolHandler } = require(join(dist, 'mcp', 'tools.js'));
 /** As the program starts itself: without them V8 can run out of memory compiling a large grammar. */
 const { WASM_RUNTIME_FLAGS } = require(join(dist, 'extraction', 'wasm-runtime-flags.js'));
@@ -240,7 +242,7 @@ const WRITTEN_AS_CODE = /[\p{Lu}\p{N}_$]|\.|::/u;
 
 /** Questions about a project, from the names its own index holds: two names, three in a sentence, eight. */
 function chooseQuestions(dir, sets) {
-  const db = new DatabaseSync(join(dir, '.nervura', 'codegraph.db'), { readOnly: true });
+  const db = new DatabaseSync(join(getCodeGraphDir(dir), 'codegraph.db'), { readOnly: true });
   const rows = db
     .prepare("SELECT name, file_path AS file, start_line AS line, end_line AS last FROM nodes WHERE kind NOT IN ('file','import','export','parameter') ORDER BY file_path, start_line, name")
     .all();

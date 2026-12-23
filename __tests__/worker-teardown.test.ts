@@ -15,6 +15,7 @@ import * as path from 'path';
 import { Worker } from 'worker_threads';
 import CodeGraph from '../src/index';
 import { terminateOnceStarted, workerStarted } from '../src/worker-teardown';
+import { getCodeGraphDir } from '../src/directory';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -91,7 +92,7 @@ describe('real workers are never terminated before they have started', () => {
     fs.writeFileSync(path.join(root, 'app.ts'), 'export function alpha() { return beta(); }\nexport function beta() { return 1; }\n');
     const cg = await CodeGraph.init(root);
     try { await cg.indexAll(); } finally { cg.close(); }
-    dbPath = path.join(root, '.nervura', 'codegraph.db');
+    dbPath = path.join(getCodeGraphDir(root), 'codegraph.db');
     startedWhenEnded.length = 0;
     // A worker re-emits each message it posts; note which have, and what each
     // had done by the time it was terminated.

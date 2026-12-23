@@ -31,6 +31,7 @@ import * as os from 'os';
 import CodeGraph from '../src/index';
 import { ToolHandler } from '../src/mcp/tools';
 import type { ExploreDiagnosticReport } from '../src/mcp/explore-diagnostics';
+import { getCodeGraphDir } from '../src/directory';
 
 interface Run {
   dir: string;
@@ -43,7 +44,7 @@ interface Run {
 async function runFixture(fixture: string, query: string): Promise<Run> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cg36-'));
   fs.cpSync(path.join(__dirname, 'fixtures', fixture), dir, { recursive: true });
-  fs.rmSync(path.join(dir, '.nervura'), { recursive: true, force: true });
+  fs.rmSync(getCodeGraphDir(dir), { recursive: true, force: true });
 
   const cg = CodeGraph.initSync(dir);
   await cg.indexAll();

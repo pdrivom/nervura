@@ -20,6 +20,7 @@ import * as path from 'path';
 import * as os from 'os';
 import CodeGraph from '../src/index';
 import { ToolHandler } from '../src/mcp/tools';
+import { getCodeGraphDir } from '../src/directory';
 
 const FIXTURE = 'explore-path-pinning';
 const TARGET = 'src/routes/m/projects/[id]/runs/[runId]/+page.ts';
@@ -40,7 +41,7 @@ const hasSection = (response: string, file: string): boolean =>
 beforeAll(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-path-pin-'));
   fs.cpSync(path.join(__dirname, 'fixtures', FIXTURE), dir, { recursive: true });
-  fs.rmSync(path.join(dir, '.nervura'), { recursive: true, force: true });
+  fs.rmSync(getCodeGraphDir(dir), { recursive: true, force: true });
   cg = CodeGraph.initSync(dir);
   await cg.indexAll();
 }, 180_000);

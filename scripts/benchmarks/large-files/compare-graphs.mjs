@@ -38,8 +38,8 @@ for (let i = 2; i < args.length; i++) {
 const dumpScript = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'dump-graph.mjs');
 const env = { ...process.env, CODEGRAPH_NO_DAEMON: '1' };
 const INDEX = `
-const { CodeGraph } = require(require('node:path').join(process.argv[1], 'index.js'));
-(async () => { const cg = await CodeGraph.init(process.argv[2], { index: true }); cg.close(); })()
+const { CodeGraph, getCodeGraphDir } = require(require('node:path').join(process.argv[1], 'index.js'));
+(async () => { const cg = await CodeGraph.init(process.argv[2], { index: true }); cg.close(); process.stdout.write('\\n' + getCodeGraphDir(process.argv[2])); })()
   .catch((error) => { console.error(error); process.exit(1); });
 `;
 const SKIPPED = /[\\/](?:\.nervura|node_modules|\.git)(?:[\\/]|$)/;
@@ -54,8 +54,9 @@ function graphOf(dist, project) {
     const seconds = (Date.now() - started) / 1000;
     if (indexed.status !== 0) throw new Error(`indexing with ${dist} failed:\n${indexed.stderr}`);
     // To a file: the dump of a large project is longer than a string can be.
-    const out = join(dir, '.nervura', 'graph.dump');
-    const dumped = spawnSync(process.execPath, [dumpScript, dir], { env, stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 2 ** 31 - 1 });
+    const index = indexed.stdout.split('\n').pop();
+    const out = join(index, 'graph.dump');
+    const dumped = spawnSync(process.execPath, [dumpScript, join(index, 'codegraph.db')], { env, stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 2 ** 31 - 1 });
     if (dumped.status !== 0 || !dumped.stdout) throw new Error(`dump-graph.mjs failed for ${project}`);
     writeFileSync(out, dumped.stdout);
     return { dump: readFileSync(out), seconds };

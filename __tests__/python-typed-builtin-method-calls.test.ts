@@ -294,6 +294,7 @@ def use_child():
     ch.update({})
 `,
 };
+import { getCodeGraphDir } from '../src/directory';
 
 beforeAll(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cg-2583-'));
@@ -448,7 +449,7 @@ describe('sync after an edit to the file a typed local reads (#2583)', () => {
     await graph!.sync();
     const synced = getCalls(graph!, qualifiedName);
     graph!.close();
-    fs.rmSync(path.join(tmp, '.nervura'), { recursive: true, force: true });
+    fs.rmSync(getCodeGraphDir(tmp), { recursive: true, force: true });
     graph = await CodeGraph.init(tmp, { index: true });
     expect(synced).toEqual(getCalls(graph, qualifiedName));
     return synced;

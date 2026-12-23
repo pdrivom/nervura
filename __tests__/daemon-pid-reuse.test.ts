@@ -41,6 +41,7 @@ import * as path from 'path';
 import { CodeGraph } from '../src';
 import { getDaemonSocketPath } from '../src/mcp/daemon-paths';
 import { CodeGraphPackageVersion } from '../src/mcp/version';
+import { getCodeGraphDir } from '../src/directory';
 
 const BIN = path.resolve(__dirname, '../dist/bin/codegraph.js');
 
@@ -148,14 +149,14 @@ function isAlive(pid: number): boolean {
 
 function readLockPid(root: string): number | null {
   try {
-    const raw = fs.readFileSync(path.join(root, '.nervura', 'daemon.pid'), 'utf8');
+    const raw = fs.readFileSync(path.join(getCodeGraphDir(root), 'daemon.pid'), 'utf8');
     const info = JSON.parse(raw);
     return typeof info.pid === 'number' ? info.pid : null;
   } catch { return null; }
 }
 
 function readDaemonLog(root: string): string {
-  try { return fs.readFileSync(path.join(root, '.nervura', 'daemon.log'), 'utf8'); }
+  try { return fs.readFileSync(path.join(getCodeGraphDir(root), 'daemon.log'), 'utf8'); }
   catch { return ''; }
 }
 
@@ -217,7 +218,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     // Model OS PID reuse without risking another process: the stale lock now
     // names this live vitest worker, but no daemon answers the leftover socket.
     fs.writeFileSync(
-      path.join(realRoot, '.nervura', 'daemon.pid'),
+      path.join(getCodeGraphDir(realRoot), 'daemon.pid'),
       JSON.stringify({
         pid: process.pid,
         version: CodeGraphPackageVersion,

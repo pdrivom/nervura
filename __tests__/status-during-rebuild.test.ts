@@ -17,6 +17,7 @@ import * as path from 'path';
 import { CodeGraph } from '../src';
 import { DatabaseConnection } from '../src/db';
 import { QueryBuilder } from '../src/db/queries';
+import { getCodeGraphDir } from '../src/directory';
 
 const BIN = path.resolve(__dirname, '../dist/bin/codegraph.js');
 
@@ -51,7 +52,7 @@ describe('nervura status during an index rebuild (#2913)', () => {
     const cg = CodeGraph.initSync(dir);
     await cg.indexAll();
     cg.close();
-    dbPath = path.join(dir, '.nervura', 'codegraph.db');
+    dbPath = path.join(getCodeGraphDir(dir), 'codegraph.db');
   });
 
   afterEach(() => {
@@ -61,8 +62,8 @@ describe('nervura status during an index rebuild (#2913)', () => {
   /** Both locks name this process, as `codegraph index` writes them. */
   function holdRebuildLocks(pid: number): void {
     const lock = JSON.stringify({ pid, mode: 'rebuild', startedAt: Date.now(), ready: false });
-    fs.writeFileSync(path.join(dir, '.nervura', 'rebuild.pid'), lock);
-    fs.writeFileSync(path.join(dir, '.nervura', 'writer.pid'), lock);
+    fs.writeFileSync(path.join(getCodeGraphDir(dir), 'rebuild.pid'), lock);
+    fs.writeFileSync(path.join(getCodeGraphDir(dir), 'writer.pid'), lock);
   }
 
   it('leaves the indexes a bulk load dropped alone, so the writer goes on writing', async () => {
@@ -196,7 +197,7 @@ describe('nervura status on an index an older release built (#2913)', () => {
     const cg = CodeGraph.initSync(dir);
     await cg.indexAll();
     cg.close();
-    dbPath = path.join(dir, '.nervura', 'codegraph.db');
+    dbPath = path.join(getCodeGraphDir(dir), 'codegraph.db');
   });
 
   afterEach(() => {

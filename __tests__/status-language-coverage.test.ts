@@ -17,6 +17,7 @@ import CodeGraph from '../src/index';
 import { MAX_SOURCE_FILE_SIZE_BYTES } from '../src/file-limits';
 import { ToolHandler } from '../src/mcp/tools';
 import { endFreshnessMeasurements } from '../src/mcp/index-freshness';
+import { getCodeGraphDir } from '../src/directory';
 
 const BIN = path.resolve(__dirname, '../dist/bin/codegraph.js');
 
@@ -223,7 +224,7 @@ describe('status language coverage', () => {
     function setIndexState(state: string): void {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const { DatabaseSync } = require('node:sqlite');
-      const db = new DatabaseSync(path.join(dir, '.nervura', 'codegraph.db'));
+      const db = new DatabaseSync(path.join(getCodeGraphDir(dir), 'codegraph.db'));
       db.prepare(
         "INSERT INTO project_metadata (key, value, updated_at) VALUES ('index_state', ?, 0) " +
           'ON CONFLICT(key) DO UPDATE SET value = excluded.value',
@@ -275,8 +276,8 @@ describe('status language coverage', () => {
     it('fails while a rebuild runs: its numbers are a snapshot', async () => {
       await indexedAndClosed(healthy);
       const lock = JSON.stringify({ pid: process.pid, mode: 'rebuild', startedAt: Date.now(), ready: false });
-      fs.writeFileSync(path.join(dir, '.nervura', 'rebuild.pid'), lock);
-      fs.writeFileSync(path.join(dir, '.nervura', 'writer.pid'), lock);
+      fs.writeFileSync(path.join(getCodeGraphDir(dir), 'rebuild.pid'), lock);
+      fs.writeFileSync(path.join(getCodeGraphDir(dir), 'writer.pid'), lock);
 
       expect(status().code).toBe(0);
       expect(status('--strict').code).toBe(1);

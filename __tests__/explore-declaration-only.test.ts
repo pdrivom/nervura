@@ -35,6 +35,7 @@ import * as os from 'os';
 import CodeGraph from '../src/index';
 import { ToolHandler } from '../src/mcp/tools';
 import type { ExploreDiagnosticReport, ExploreDiagnosticFile } from '../src/mcp/explore-diagnostics';
+import { getCodeGraphDir } from '../src/directory';
 
 const FIXTURE_SRC = path.join(__dirname, 'fixtures', 'ambient-decls-ts');
 
@@ -81,7 +82,7 @@ describe('CG-28 — a declaration-only file does not outrank implementation on a
   beforeAll(async () => {
     testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cg28-'));
     fs.cpSync(FIXTURE_SRC, testDir, { recursive: true });
-    fs.rmSync(path.join(testDir, '.nervura'), { recursive: true, force: true });
+    fs.rmSync(getCodeGraphDir(testDir), { recursive: true, force: true });
     sidecar = path.join(testDir, 'explore-diag.jsonl');
 
     cg = CodeGraph.initSync(testDir);

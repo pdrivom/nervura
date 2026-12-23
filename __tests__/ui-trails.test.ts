@@ -30,12 +30,12 @@ import {
   listStoredTrails,
   parseTrail,
   slugify,
-  TRAILS_RELATIVE_DIR,
   type StoredTrail,
   type WireTrailHop,
 } from '../src/ui-server/api';
 import { writeStoredTrail } from '../src/ui-server/api/trail-store';
 import { resetTrailAuthor, trailAuthor } from '../src/ui-server/api/trails';
+import { getCodeGraphDir } from '../src/directory';
 
 interface Res {
   status: number;
@@ -117,7 +117,7 @@ async function idOf(name: string): Promise<string> {
 }
 
 function trailsDir(): string {
-  return path.join(projectRoot, TRAILS_RELATIVE_DIR);
+  return path.join(getCodeGraphDir(projectRoot), 'ui', 'trails');
 }
 
 function storedTrail(id: string): StoredTrail {
@@ -292,8 +292,8 @@ describe('trail write containment', () => {
         const base = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-trail-symlink-'));
         const project = path.join(base, 'project');
         const outside = path.join(base, 'outside');
-        const uiLink = path.join(project, '.nervura', 'ui');
-        fs.mkdirSync(path.join(project, '.nervura'), { recursive: true });
+        const uiLink = path.join(getCodeGraphDir(project), 'ui');
+        fs.mkdirSync(getCodeGraphDir(project), { recursive: true });
         fs.mkdirSync(outside, { recursive: true });
         fs.symlinkSync(outside, uiLink, type);
 
@@ -315,13 +315,14 @@ describe('trail write containment', () => {
         const base = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-trail-root-link-'));
         const project = path.join(base, 'project');
         const alias = path.join(base, 'project-link');
-        fs.mkdirSync(path.join(project, '.nervura'), { recursive: true });
+        fs.mkdirSync(project);
+        fs.mkdirSync(getCodeGraphDir(project), { recursive: true });
         fs.symlinkSync(project, alias, type);
 
         try {
           expect(() => writeStoredTrail(alias, storedTrail('safe-root-link'))).not.toThrow();
           expect(
-            fs.existsSync(path.join(project, TRAILS_RELATIVE_DIR, 'safe-root-link.json'))
+            fs.existsSync(path.join(getCodeGraphDir(project), 'ui', 'trails', 'safe-root-link.json'))
           ).toBe(true);
         } finally {
           removeLink(alias);
@@ -341,7 +342,7 @@ describe('trail read containment', () => {
       const base = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-trail-read-link-'));
       const project = path.join(base, 'project');
       const outside = path.join(base, 'outside');
-      const dir = path.join(project, TRAILS_RELATIVE_DIR);
+      const dir = path.join(getCodeGraphDir(project), 'ui', 'trails');
       const linked = path.join(dir, 'linked.json');
       fs.mkdirSync(dir, { recursive: true });
       fs.mkdirSync(outside, { recursive: true });
@@ -365,7 +366,7 @@ describe('trail read containment', () => {
     () => {
       const base = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-trail-read-fifo-'));
       const project = path.join(base, 'project');
-      const dir = path.join(project, TRAILS_RELATIVE_DIR);
+      const dir = path.join(getCodeGraphDir(project), 'ui', 'trails');
       fs.mkdirSync(dir, { recursive: true });
       // A FIFO with no writer: a blocking open would hang here until one showed up.
       execFileSync('mkfifo', [path.join(dir, 'blocked.json')]);
@@ -495,7 +496,7 @@ describe('GET /api/trails', () => {
     expect(res.status).toBe(200);
     expect(res.body.trails).toEqual([]);
     expect(res.body.readOnly).toBe(false);
-    expect(res.body.directory).toBe(TRAILS_RELATIVE_DIR);
+    expect(res.body.directory).toBe(trailsDir());
   });
 
   it('is listed by GET /api', async () => {
@@ -536,7 +537,7 @@ describe('POST /api/trails', () => {
     expect(trail.hops[1].savedFile).toBe('src/service.ts');
   });
 
-  it('writes one readable JSON file into .nervura/ui/trails', () => {
+  it('writes one readable JSON file into the index folder', () => {
     const file = path.join(trailsDir(), 'how-a-request-is-served.json');
     expect(fs.existsSync(file)).toBe(true);
     const raw = JSON.parse(fs.readFileSync(file, 'utf-8'));

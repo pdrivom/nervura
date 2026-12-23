@@ -12,6 +12,7 @@
 # Usage: ab-sufficiency.sh <indexed-repo> "<question>" [runs-per-arm]
 # Env: AGENT_EVAL_OUT (default: /tmp/ab-sufficiency)
 set -uo pipefail
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/index-dir.sh"
 REPO="${1:?usage: ab-sufficiency.sh <indexed-repo> \"<question>\" [runs]}"
 Q="${2:?question required}"
 RUNS="${3:-2}"
@@ -20,7 +21,7 @@ BIN="$ENGINE/dist/bin/codegraph.js"
 OUT="${AGENT_EVAL_OUT:-/tmp/ab-sufficiency}"
 TGT="$OUT/target"
 command -v claude >/dev/null || { echo "claude CLI not on PATH"; exit 1; }
-[ -d "$REPO/.nervura" ] || { echo "no .nervura index at $REPO"; exit 1; }
+[ -d "$(index_dir "$REPO")" ] || { echo "no index for $REPO"; exit 1; }
 cleanup(){ pkill -9 -f "serve --mcp --path $TGT" 2>/dev/null; }
 trap cleanup EXIT
 mkdir -p "$OUT"
@@ -40,7 +41,7 @@ printf '{"mcpServers":{"nervura":{"command":"env","args":["CODEGRAPH_WASM_RELAUN
 prewarm(){
   pkill -9 -f "serve --mcp --path $TGT" 2>/dev/null
   CODEGRAPH_DAEMON_IDLE_TIMEOUT_MS=1800000 node "$BIN" serve --mcp --path "$TGT" </dev/null >/dev/null 2>&1 &
-  node -e 'const fs=require("fs");let n=0;const t=setInterval(()=>{if(fs.existsSync(process.argv[1]+"/.nervura/daemon.sock")){clearInterval(t);process.exit(0)}if(n++>150){clearInterval(t);process.exit(1)}},100)' "$TGT" >/dev/null 2>&1
+  node -e 'const fs=require("fs");let n=0;const t=setInterval(()=>{if(fs.existsSync(require(process.env.NERVURA_DIRECTORY_JS).getCodeGraphDir(process.argv[1])+"/daemon.sock")){clearInterval(t);process.exit(0)}if(n++>150){clearInterval(t);process.exit(1)}},100)' "$TGT" >/dev/null 2>&1
 }
 
 analyze(){

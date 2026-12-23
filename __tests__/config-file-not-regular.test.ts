@@ -21,6 +21,7 @@ import * as path from 'path';
 import CodeGraph from '../src/index';
 import { readRegularFileSync, writeRegularFileSync } from '../src/file-limits';
 import { NODE_RUNTIME_FLAGS, WASM_RUNTIME_FLAGS } from '../src/extraction/wasm-runtime-flags';
+import { getCodeGraphDir } from '../src/directory';
 
 const DIST = path.resolve(__dirname, '../dist');
 const BIN = path.join(DIST, 'bin', 'codegraph.js');
@@ -80,7 +81,6 @@ const REPORTED = [
   'go.mod',
   '.gitignore',
   'nervura.json',
-  '.nervura/.gitignore',
   'sub/package.json',
   'sub/.gitignore',
   'src/P.vbproj',
@@ -232,7 +232,7 @@ describe.runIf(posix)('a FIFO under a name Nervura reads (#3308)', () => {
     const dir = path.join(base, 'lock');
     writeProject(dir, { 'a.ts': 'export const a = 1;\n' });
     expectFinished(await cli('init', '-i', '-y', dir), 'init');
-    const lock = makeFifo(dir, '.nervura/codegraph.lock');
+    const lock = makeFifo(getCodeGraphDir(dir), 'codegraph.lock');
     fs.appendFileSync(path.join(dir, 'a.ts'), 'export const b = 2;\n');
     const sync = await cli('sync', dir);
     expect(sync.killed, sync.output).toBe(false);
@@ -337,29 +337,6 @@ describe.runIf(posix)('a FIFO under a name Nervura reads (#3308)', () => {
         );
         expectFinished(run, 'script');
         expect(run.output).toBe('threw');
-        expect(drain(reader)).toBe('');
-        expect(fs.lstatSync(fifo).isFIFO()).toBe(true);
-      } finally {
-        fs.closeSync(reader);
-      }
-    });
-
-    it('.nervura/.gitignore: neither the repair on open nor `--local-only` writes into a FIFO', async () => {
-      const project = path.join(dir, 'ignore');
-      fs.mkdirSync(path.join(project, '.nervura'), { recursive: true });
-      const fifo = makeFifo(project, '.nervura/.gitignore');
-      const reader = fs.openSync(fifo, fs.constants.O_RDONLY | NONBLOCK);
-      try {
-        const run = await script(
-          `const { validateDirectory, makeGitignoreLocalOnly } = require(${JSON.stringify(path.join(DIST, 'directory.js'))});
-           const valid = validateDirectory(process.argv[1]).valid;
-           let local; try { local = makeGitignoreLocalOnly(process.argv[1]); } catch (err) { local = 'threw'; }
-           process.stdout.write(valid + ' ' + local);`,
-          project,
-        );
-        expectFinished(run, 'script');
-        // The folder is still usable: a failed repair of a file that is there is not an error.
-        expect(run.output).toBe('true threw');
         expect(drain(reader)).toBe('');
         expect(fs.lstatSync(fifo).isFIFO()).toBe(true);
       } finally {

@@ -50,7 +50,7 @@ import {
   MAX_TRAIL_NAME,
   MAX_TRAIL_NOTE,
   MAX_TRAILS,
-  TRAILS_RELATIVE_DIR,
+  trailsDirectory,
   TRAIL_FORMAT_VERSION,
   deleteStoredTrail,
   listStoredTrails,
@@ -291,7 +291,7 @@ export function buildTrails(
     trails: trails.map((stored) => resolveTrail(cg, stored)),
     readOnly: options.readOnly,
     readOnlyReason: options.readOnlyReason,
-    directory: TRAILS_RELATIVE_DIR,
+    directory: trailsDirectory(projectRoot),
     skipped,
     bounded: trails.length >= MAX_TRAILS,
   };
@@ -390,7 +390,7 @@ function readOnlyRefusal(reason: string | null): ApiError {
   return new ApiError(
     'refused',
     reason ?? 'This viewer is running read-only, so trails cannot be saved.',
-    `Restart without --read-only to let the viewer write trails into ${TRAILS_RELATIVE_DIR}.`
+    'Restart without --read-only to let the viewer save trails.'
   );
 }
 

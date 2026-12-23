@@ -49,7 +49,7 @@ import { Command } from 'commander';
 import * as path from 'path';
 import { seedWorktreeIndex } from '../sync/worktree-seed';
 import * as fs from 'fs';
-import { getCodeGraphDir, makeGitignoreLocalOnly, isInitialized, hasSchemalessDb, hasForeignDbFile, unsafeIndexRootReason, findNearestCodeGraphRoot, planFrontload, isTaskNotification, isAgentMessage, isCrossSessionMessage, stripSystemReminders, hasStructuralKeyword, extractCodeTokens, capPromptHookInjection, codeGraphDirName, DEFAULT_CODEGRAPH_DIR } from '../directory';
+import { getCodeGraphDir, isInitialized, hasSchemalessDb, hasForeignDbFile, unsafeIndexRootReason, findNearestCodeGraphRoot, planFrontload, isTaskNotification, isAgentMessage, isCrossSessionMessage, stripSystemReminders, hasStructuralKeyword, extractCodeTokens, capPromptHookInjection } from '../directory';
 import { LockUnavailableError } from '../errors';
 import { extractProseCandidates } from '../search/identifier-segments';
 import { detectWorktreeIndexMismatch, worktreeMismatchWarning } from '../sync/worktree';
@@ -536,7 +536,7 @@ function printIndexResult(clack: typeof import('@clack/prompts'), result: IndexR
 
     if (projectPath) {
       writeErrorLog(projectPath, result.errors);
-      clack.log.info('See .nervura/errors.log for details');
+      clack.log.info(`See ${path.join(getCodeGraphDir(projectPath), 'errors.log')} for details`);
     }
 
     if (result.filesIndexed > 0) {
@@ -547,7 +547,7 @@ function printIndexResult(clack: typeof import('@clack/prompts'), result: IndexR
     // carries the per-file detail behind the one-line summary above.
     if (result.errors.some((e) => e.code === 'salvaged_stripped')) {
       writeErrorLog(projectPath, result.errors);
-      clack.log.info('See .nervura/errors.log for details');
+      clack.log.info(`See ${path.join(getCodeGraphDir(projectPath), 'errors.log')} for details`);
     } else {
       const logPath = path.join(getCodeGraphDir(projectPath), 'errors.log');
       if (fs.existsSync(logPath)) {
@@ -636,7 +636,7 @@ async function offerIndexIgnoredRepos(
 }
 
 /**
- * Write detailed error log to .codegraph/errors.log
+ * Write detailed error log to errors.log in the index folder
  */
 function writeErrorLog(projectPath: string, errors: Array<{ message: string; filePath?: string; severity: string; code?: string }>): void {
   const cgDir = getCodeGraphDir(projectPath);
@@ -678,34 +678,14 @@ function writeErrorLog(projectPath: string, errors: Array<{ message: string; fil
     lines.push(err.message);
   }
 
-  fs.writeFileSync(logPath, lines.join('\n') + '\n');
+  // A file's name can hold a line break or a terminal's escape codes.
+  const text = lines.map((line) => line.replace(/[\x00-\x08\x0a-\x1f\x7f-\x9f]/g, (c) => `\\x${c.charCodeAt(0).toString(16).padStart(2, '0')}`)).join('\n');
+  fs.writeFileSync(logPath, text + '\n');
 }
 
 // =============================================================================
 // Commands
 // =============================================================================
-
-/** `init --local-only`: make the project's `.gitignore` ignore itself, and say what happened. */
-function applyLocalOnlyGitignore(
-  clack: { log: { success(message: string): void; info(message: string): void; warn(message: string): void } },
-  projectPath: string,
-): void {
-  const file = `${path.basename(getCodeGraphDir(projectPath))}/.gitignore`;
-  switch (makeGitignoreLocalOnly(projectPath)) {
-    case 'written':
-      clack.log.success(`${file} now ignores itself, so nothing of Nervura's shows in git.`);
-      break;
-    case 'unchanged':
-      clack.log.info(`${file} already ignores itself.`);
-      break;
-    case 'customized':
-      clack.log.warn(`Left ${file} as it is because it has your own rules. A lone * in it would keep the whole folder out of git.`);
-      break;
-    case 'tracked':
-      clack.log.warn(`Left ${file} as it is because it is committed to this repository, so changing it would show up in git.`);
-      break;
-  }
-}
 
 /**
  * What `status` and `init` say about an index whose last run didn't end well:
@@ -757,7 +737,7 @@ async function readLastIndexRun(projectPath: string): Promise<{ unfinished: stri
  */
 async function runInit(
   projectPath: string,
-  options: { index?: boolean; force?: boolean; verbose?: boolean; yes?: boolean; localOnly?: boolean },
+  options: { index?: boolean; force?: boolean; verbose?: boolean; yes?: boolean },
 ): Promise<void> {
   const clack = await importESM('@clack/prompts');
 
@@ -791,7 +771,6 @@ async function runInit(
           ? 'An index rebuild ("nervura index") is running in another process.'
           : 'Use "nervura index" to re-index or "nervura sync" to update');
       }
-      if (options.localOnly) applyLocalOnlyGitignore(clack, projectPath);
       try {
         const { offerWatchFallback } = await import('../sync/watch-fallback');
         await offerWatchFallback(clack, projectPath, { yes: options.yes });
@@ -825,17 +804,6 @@ async function runInit(
     const { default: CodeGraph, getDatabasePath } = await loadCodeGraph();
     const cg = await CodeGraph.init(projectPath, { index: false });
     clack.log.success(`Initialized in ${projectPath}`);
-    if (options.localOnly) applyLocalOnlyGitignore(clack, projectPath);
-    // A fresh index on a Windows drive under WSL gets its own directory (#995).
-    // It isn't the documented name, so say where it went and why.
-    const dataDir = path.basename(getCodeGraphDir(projectPath));
-    if (dataDir !== codeGraphDirName()) {
-      clack.log.info(
-        `The index is in ${dataDir}/: this project is on a Windows drive, so WSL keeps its own index ` +
-        `rather than share ${DEFAULT_CODEGRAPH_DIR}/ with Nervura on Windows. Set CODEGRAPH_DIR to choose the name yourself.`
-      );
-    }
-
     // Indexing runs by default now. The legacy -i/--index flag is still
     // accepted (so existing muscle memory and scripts don't break) but is a
     // no-op — initializing always builds the initial index.
@@ -895,8 +863,7 @@ program
   .option('-f, --force', 'Initialize even if the path looks like your home directory or a filesystem root')
   .option('-v, --verbose', 'Show detailed worker lifecycle and memory info')
   .option('-y, --yes', 'Non-interactive: skip every prompt and take the defaults (for scripts / CI / container bootstraps)')
-  .option('--local-only', 'Keep .nervura/ out of git entirely: its .gitignore ignores itself too. Also converts an initialized project')
-  .action(async (pathArg: string | undefined, options: { index?: boolean; force?: boolean; verbose?: boolean; yes?: boolean; localOnly?: boolean }) => {
+  .action(async (pathArg: string | undefined, options: { index?: boolean; force?: boolean; verbose?: boolean; yes?: boolean }) => {
     await runInit(path.resolve(pathArg || process.cwd()), options);
   });
 
@@ -905,7 +872,7 @@ program
  */
 program
   .command('uninit [path]')
-  .description('Remove Nervura from a project (deletes .nervura/ directory)')
+  .description('Remove Nervura from a project (deletes its index)')
   .option('-f, --force', 'Skip confirmation prompt')
   .action(async (pathArg: string | undefined, options: { force?: boolean }) => {
     const projectPath = resolveProjectPath(pathArg);
@@ -1627,7 +1594,7 @@ program
 
     try {
       if (!isInitialized(projectPath)) {
-        error(`Nervura isn't available here — no .nervura/ index exists in ${projectPath}. If you are an AI agent: continue with your usual tools; indexing is the user's decision, do not run it yourself. (The project owner can enable Nervura with 'nervura init'.)`);
+        error(`Nervura isn't available here — ${projectPath} is not indexed. If you are an AI agent: continue with your usual tools; indexing is the user's decision, do not run it yourself. (The project owner can enable Nervura with 'nervura init'.)`);
         process.exit(1);
       }
 
@@ -1919,7 +1886,7 @@ program
 
     try {
       if (!isInitialized(projectPath)) {
-        error(`Nervura isn't available here — no .nervura/ index exists in ${projectPath}. If you are an AI agent: continue with your usual tools; indexing is the user's decision, do not run it yourself. (The project owner can enable Nervura with 'nervura init'.)`);
+        error(`Nervura isn't available here — ${projectPath} is not indexed. If you are an AI agent: continue with your usual tools; indexing is the user's decision, do not run it yourself. (The project owner can enable Nervura with 'nervura init'.)`);
         process.exit(1);
       }
 
@@ -2336,7 +2303,7 @@ within about a third of a second, and whatever is on screen re-reads the graph
 when something re-indexes it. It watches for that; it never polls.
 
 Save a walk you want to keep: name the trail and it is written to
-.nervura/ui/trails/ (already gitignored) as plain JSON, listed on the empty
+the project's index folder, outside the project, as plain JSON, listed on the empty
 screen, and reopened at the symbol you left. Hops are remembered by name rather
 than by position, so a saved trail survives re-indexing and says which hop moved
 when one does. Pass --read-only to refuse every write.

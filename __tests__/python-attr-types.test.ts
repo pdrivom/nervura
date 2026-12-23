@@ -20,6 +20,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { CodeGraph } from '../src/index';
+import { getCodeGraphDir } from '../src/directory';
 
 describe('python attribute types from factories and base classes', () => {
   let tempDir: string;
@@ -404,7 +405,7 @@ describe('python attribute types from factories and base classes', () => {
       await cg!.sync();
       const synced = edgesOf(cg!);
       cg!.close();
-      fs.rmSync(path.join(tempDir, '.nervura'), { recursive: true, force: true });
+      fs.rmSync(getCodeGraphDir(tempDir), { recursive: true, force: true });
       cg = await CodeGraph.init(tempDir, { index: true });
       expect(synced).toEqual(edgesOf(cg));
       void edit;

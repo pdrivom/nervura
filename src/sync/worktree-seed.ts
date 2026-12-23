@@ -10,7 +10,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { loadNodeSqlite } from '../db/node-sqlite';
-import { findNearestCodeGraphRoot, getCodeGraphDir, isInitialized, plantedInIndexFolder, LOCAL_ONLY_GITIGNORE_CONTENT } from '../directory';
+import { findNearestCodeGraphRoot, getCodeGraphDir, isInitialized, makeIndexFolder } from '../directory';
 import { git } from '../git';
 import { sensitiveDirectoryRefusal } from '../utils';
 import { gitCommonDir } from './worktree';
@@ -26,7 +26,7 @@ import { gitCommonDir } from './worktree';
 export function seedWorktreeIndex(startPath: string): string | null {
   try {
     const root = linkedWorktreeRoot(startPath);
-    if (!root || sensitiveDirectoryRefusal(root) || plantedInIndexFolder(getCodeGraphDir(root))) return null;
+    if (!root || sensitiveDirectoryRefusal(root)) return null;
     const nearest = findNearestCodeGraphRoot(startPath);
     if (nearest && !path.relative(root, nearest).startsWith('..')) return null;
     const source = siblingWorktrees(root).find((sibling) => isInitialized(sibling));
@@ -82,10 +82,9 @@ function isRegisteredWorktree(root: string, repository: string): boolean {
 function copyIndex(sourceRoot: string, root: string): boolean {
   const { DatabaseSync } = loadNodeSqlite();
   const from = path.join(getCodeGraphDir(sourceRoot), 'codegraph.db');
-  const dir = getCodeGraphDir(root);
+  const dir = makeIndexFolder(root);
   const to = path.join(dir, 'codegraph.db');
 
-  fs.mkdirSync(dir, { recursive: true });
   const draftDir = fs.mkdtempSync(path.join(dir, 'seed-'));
   const draft = path.join(draftDir, 'codegraph.db');
   try {
@@ -111,11 +110,6 @@ function copyIndex(sourceRoot: string, root: string): boolean {
       copy.close();
     }
 
-    try {
-      fs.writeFileSync(path.join(dir, '.gitignore'), LOCAL_ONLY_GITIGNORE_CONTENT, { flag: 'wx' });
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
-    }
     // Fails if another process put an index here first, which then stands.
     fs.linkSync(draft, to);
     return true;

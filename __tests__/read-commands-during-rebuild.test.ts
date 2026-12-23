@@ -19,6 +19,7 @@ import * as path from 'path';
 import { CodeGraph } from '../src';
 import { DatabaseConnection } from '../src/db';
 import { QueryBuilder } from '../src/db/queries';
+import { getCodeGraphDir } from '../src/directory';
 
 const BIN = path.resolve(__dirname, '../dist/bin/codegraph.js');
 
@@ -93,7 +94,7 @@ function writeProject(dir: string): void {
   ].join('\n'));
 }
 
-const dbOf = (dir: string): string => path.join(dir, '.nervura', 'codegraph.db');
+const dbOf = (dir: string): string => path.join(getCodeGraphDir(dir), 'codegraph.db');
 
 /** The secondary indexes on `edges`, the ones a bulk load drops. */
 function edgeIndexes(conn: DatabaseConnection): string[] {
@@ -162,7 +163,7 @@ describe('read commands while another process writes the index (#2913)', () => {
 
   /** The locks the writer holds: a rebuild's (`codegraph index`), or a sync's index lock. */
   function holdLocks(kind: 'rebuild' | 'sync'): () => void {
-    const dataDir = path.join(dir, '.nervura');
+    const dataDir = getCodeGraphDir(dir);
     const files = kind === 'rebuild' ? ['rebuild.pid', 'writer.pid'] : ['codegraph.lock'];
     const content = kind === 'rebuild'
       ? JSON.stringify({ pid: process.pid, mode: 'rebuild', startedAt: Date.now(), ready: false })
@@ -270,6 +271,7 @@ describe('read commands on an index an older release built (#2913)', () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), `nervura-read-v${version}-`));
     copies.push(copy);
     fs.cpSync(base, copy, { recursive: true });
+    fs.cpSync(getCodeGraphDir(base), getCodeGraphDir(copy), { recursive: true });
     if (prepare) {
       const conn = DatabaseConnection.open(dbOf(copy));
       try {
@@ -365,7 +367,7 @@ describe('the prompt hook fills an empty segment vocabulary under the index lock
   }
 
   it('writes nothing while an index or sync holds the lock', () => {
-    const lock = path.join(dir, '.nervura', 'codegraph.lock');
+    const lock = path.join(getCodeGraphDir(dir), 'codegraph.lock');
     fs.writeFileSync(lock, String(process.pid));
     try {
       const result = run(dir, segmentTier);
@@ -382,6 +384,6 @@ describe('the prompt hook fills an empty segment vocabulary under the index lock
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toMatch(segmentTier.answer);
     expect(vocabRows()).toBeGreaterThan(0);
-    expect(fs.existsSync(path.join(dir, '.nervura', 'codegraph.lock'))).toBe(false);
+    expect(fs.existsSync(path.join(getCodeGraphDir(dir), 'codegraph.lock'))).toBe(false);
   }, 60_000);
 });

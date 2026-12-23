@@ -35,7 +35,7 @@ Use \`nervura_explore\` when the question is how code connects: a flow from X to
  * indexed, and a server that started before `codegraph init` never surfaces the
  * tools afterward). Instead of an "inactive" note, this variant tells the agent
  * codegraph works **per project**: there's no default project to query, so pass
- * a `projectPath` to any project that HAS a `.codegraph/`. The full single-
+ * a `projectPath` to any indexed project. The full single-
  * project playbook ({@link SERVER_INSTRUCTIONS}) is sent instead when the root
  * IS indexed, so the common case stays tight.
  */
@@ -46,15 +46,15 @@ files (30+ languages): one \`nervura_explore\` call returns the verbatim, line-n
 of the relevant symbols PLUS the call paths between them and a blast-radius
 summary — replacing a grep + Read loop with one round-trip.
 
-This server started somewhere with no \`.nervura/\` of its own, so there is no
+The project this server started in is not indexed, so there is no
 default project — but the tools are available and work **per project**:
 
-- To query a project that HAS a \`.nervura/\` index (e.g. a service inside a
+- To query an indexed project (e.g. a service inside a
   monorepo, or a second repo), pass its path as \`projectPath\` to
   \`nervura_explore\` (and any other nervura tool). Nervura resolves the
-  nearest \`.nervura/\` at or above that path and answers from it — for as many
+  nearest indexed project at or above that path and answers from it — for as many
   projects as you like in one session.
-- For a project with no \`.nervura/\`, use your built-in tools (Read/Grep/Glob)
+- For a project that is not indexed, use your built-in tools (Read/Grep/Glob)
   for that project. Indexing is the user's decision — don't run it yourself, but
   if it comes up they can run \`nervura init\` in a project to enable nervura
   there (a new index is picked up live, no restart).

@@ -43,6 +43,7 @@ import CodeGraph from '../src/index';
 import { createDatabase } from '../src/db/sqlite-adapter';
 import { QueryBuilder } from '../src/db/queries';
 import { ToolHandler } from '../src/mcp/tools';
+import { getCodeGraphDir } from '../src/directory';
 
 /**
  * Every case here builds a real index, and most rebuild it from scratch to
@@ -70,7 +71,7 @@ describe('Incremental sync converges to a full rebuild (CG-33)', INDEXING_TIMEOU
    * which is what makes the two sets directly comparable.
    */
   const edgeSet = (): Set<string> => {
-    const { db } = createDatabase(path.join(testDir, '.nervura', 'codegraph.db'), { readOnly: true });
+    const { db } = createDatabase(path.join(getCodeGraphDir(testDir), 'codegraph.db'), { readOnly: true });
     try {
       const rows = db.prepare('SELECT source, target, kind FROM edges').all() as Array<{
         source: string;
@@ -90,7 +91,7 @@ describe('Incremental sync converges to a full rebuild (CG-33)', INDEXING_TIMEOU
    * and a synthesized dispatch edge.
    */
   const withDb = <T>(fn: (db: ReturnType<typeof createDatabase>['db']) => T): T => {
-    const { db } = createDatabase(path.join(testDir, '.nervura', 'codegraph.db'));
+    const { db } = createDatabase(path.join(getCodeGraphDir(testDir), 'codegraph.db'));
     try {
       return fn(db);
     } finally {
@@ -542,7 +543,7 @@ export function onPing(): void {}
 `;
   const wiring = "import { bus, onPing } from './bus';\nbus.on('ping', onPing);\n";
   const readEdges = (synthesized = true) => {
-    const { db } = createDatabase(path.join(dir, '.nervura', 'codegraph.db'), { readOnly: true });
+    const { db } = createDatabase(path.join(getCodeGraphDir(dir), 'codegraph.db'), { readOnly: true });
     try {
       return db.prepare(`SELECT source, target, kind, metadata, line, col, provenance FROM edges
         ${synthesized ? "WHERE json_extract(metadata, '$.synthesizedBy') IS NOT NULL" : ''}
@@ -710,7 +711,7 @@ export function onPing(): void {}
     await load();
     const before = readEdges();
     const ordinary = readEdges(false).filter(e => e.provenance !== 'heuristic');
-    const { db } = createDatabase(path.join(dir, '.nervura', 'codegraph.db'));
+    const { db } = createDatabase(path.join(getCodeGraphDir(dir), 'codegraph.db'));
     try {
       db.exec(`CREATE TRIGGER fail_synthesis BEFORE INSERT ON edges
         WHEN NEW.provenance = 'heuristic' BEGIN SELECT RAISE(FAIL, 'publish failed'); END`);
@@ -730,7 +731,7 @@ export function onPing(): void {}
     write('wiring.ts', wiring);
     await load();
     cg.close();
-    const { db } = createDatabase(path.join(dir, '.nervura', 'codegraph.db'));
+    const { db } = createDatabase(path.join(getCodeGraphDir(dir), 'codegraph.db'));
     try {
       db.exec(`DELETE FROM schema_versions WHERE version >= 10;
         INSERT OR IGNORE INTO schema_versions(version, applied_at, description) VALUES (9, 0, 'legacy fixture');
@@ -773,7 +774,7 @@ export function onPing(): void {}
       const text = result.content.map(c => c.text ?? '').join('\n');
       expect(text).toContain('func (w Worker) Run()');
       expect(text).not.toMatch(/\[dynamic\b/i);
-      const { db } = createDatabase(path.join(dir, '.nervura', 'codegraph.db'), { readOnly: true });
+      const { db } = createDatabase(path.join(getCodeGraphDir(dir), 'codegraph.db'), { readOnly: true });
       try {
         const queries = new QueryBuilder(db);
         expect(queries.hasSynthesizedEdgesTouchingFile('types.go')).toBe(true);
@@ -797,7 +798,7 @@ export function onPing(): void {}
     write('worker.go', 'package demo\nfunc (w Worker) Run() {}\n');
     await load();
     cg.close();
-    const { db } = createDatabase(path.join(dir, '.nervura', 'codegraph.db'));
+    const { db } = createDatabase(path.join(getCodeGraphDir(dir), 'codegraph.db'));
     try {
       db.exec(`DELETE FROM schema_versions WHERE version >= 10;
         INSERT OR IGNORE INTO schema_versions(version, applied_at, description) VALUES (9, 0, 'legacy fixture');

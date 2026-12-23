@@ -35,8 +35,9 @@ describe('isSameIndexRoot (#1057)', () => {
 
   function makeProject(name: string): string {
     const proj = path.join(tmp, name);
-    fs.mkdirSync(path.join(proj, '.nervura'), { recursive: true });
-    fs.writeFileSync(path.join(proj, '.nervura', 'codegraph.db'), 'x');
+    fs.mkdirSync(proj, { recursive: true });
+    fs.mkdirSync(getCodeGraphDir(proj), { recursive: true });
+    fs.writeFileSync(path.join(getCodeGraphDir(proj), 'codegraph.db'), 'x');
     return proj;
   }
 

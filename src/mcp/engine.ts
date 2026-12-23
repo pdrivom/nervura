@@ -16,7 +16,6 @@ import * as path from 'path';
 import type CodeGraph from '../index';
 import { resolveServerRoot } from '../directory';
 import { ToolHandler } from './tools';
-import { WslSharedIndexError } from '../db/wsl-shared-index';
 import { DatabaseOpenError, isDatabaseOpenFailure } from '../db/open-error';
 import type { NodeSqliteUnavailableError } from '../db/node-sqlite';
 import { assertNoRebuild, releaseWriterLock, tryAcquireWriterLock, writerLockHeldMessage } from './writer-lock';
@@ -38,11 +37,11 @@ const RETRY_SUBSCAN_TTL_MS = 5_000;
 
 /**
  * Why the default project failed to open, when a tool call should say so
- * rather than "no project loaded": the Windows/WSL shared index (#995), or an
+ * rather than "no project loaded": an
  * index that exists but SQLite could not open, or no node:sqlite at all.
  */
-function reportableOpenFailure(err: unknown): WslSharedIndexError | DatabaseOpenError | NodeSqliteUnavailableError | null {
-  return err instanceof WslSharedIndexError || isDatabaseOpenFailure(err) ? err : null;
+function reportableOpenFailure(err: unknown): DatabaseOpenError | NodeSqliteUnavailableError | null {
+  return isDatabaseOpenFailure(err) ? err : null;
 }
 
 export interface MCPEngineOptions {
@@ -417,7 +416,7 @@ export class MCPEngine {
       this.toolHandler.setKnownSubprojects(res.candidates, searchFrom);
       if (!res.refusal) {
         process.stderr.write(
-          `[Nervura MCP] No .nervura/ at or above ${searchFrom}: no default project, live sync disabled until an indexed project is accessed via projectPath.\n`
+          `[Nervura MCP] No index at or above ${searchFrom}: no default project, live sync disabled until an indexed project is accessed via projectPath.\n`
         );
       }
       if (res.candidates.length > 0) {
@@ -470,7 +469,7 @@ export class MCPEngine {
   private logSubprojectAdoption(searchFrom: string, root: string): void {
     const rel = path.relative(searchFrom, root) || root;
     process.stderr.write(
-      `[Nervura MCP] No .nervura/ at ${searchFrom}; adopted the single indexed sub-project ${rel} as the default project.\n`
+      `[Nervura MCP] No index at ${searchFrom}; adopted the single indexed sub-project ${rel} as the default project.\n`
     );
   }
 

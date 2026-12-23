@@ -1,7 +1,7 @@
 /**
- * Nervura beside a CodeGraph install on the same machine: it reads and writes
- * only its own `.nervura` folders, and leaves CodeGraph's `.codegraph` ones,
- * global and per project, byte for byte as they were.
+ * What Nervura leaves on a machine: only `~/.nervura` and the git hooks `init`
+ * says it installs. A CodeGraph install beside it, and an index folder that
+ * came with the repository, are neither read nor changed.
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -52,7 +52,7 @@ describe('beside a CodeGraph install', () => { // rebrand-keep
     fs.rmSync(sandbox, { recursive: true, force: true });
   });
 
-  it('init, callers, status and the daemon leave only .nervura behind and change nothing of CodeGraph\'s', async () => { // rebrand-keep
+  it('init, callers, status and the daemon leave nothing in the project and change nothing of CodeGraph\'s', async () => { // rebrand-keep
     const files: Record<string, string> = {
       [`home/${UPSTREAM}/daemons/abc.json`]: '{"pid":1}',
       [`home/${UPSTREAM}/daemon.key`]: 'key',
@@ -60,6 +60,9 @@ describe('beside a CodeGraph install', () => { // rebrand-keep
       // In a git repo the index's own ignore file is what hides it from the scan.
       [`project/${UPSTREAM}/.gitignore`]: '*\n',
       [`project/${UPSTREAM}/decoy.ts`]: 'export function ghost() { return hello(); }\n',
+      // An index folder the repository brings: nothing of it is used or written through.
+      'project/.nervura/codegraph.db': 'not a database',
+      'outside.txt': 'not to be written',
       'project/a.ts': 'export function greet() { return hello(); }\nexport function hello() { return 1; }\n',
     };
     for (const [name, content] of Object.entries(files)) {
@@ -67,6 +70,13 @@ describe('beside a CodeGraph install', () => { // rebrand-keep
       fs.writeFileSync(path.join(sandbox, name), content);
     }
     fs.mkdirSync(path.join(sandbox, 'tmp'));
+    if (process.platform !== 'win32') {
+      for (const name of ['errors.log', 'codegraph.lock', 'daemon.log', 'writer.pid']) {
+        fs.symlinkSync(path.join(sandbox, 'outside.txt'), path.join(sandbox, 'project/.nervura', name));
+      }
+      // Fails to index, so its name goes in errors.log.
+      fs.symlinkSync('/dev/null', path.join(sandbox, 'project/x\necho chosen #.ts'));
+    }
     const project = path.join(sandbox, 'project');
     execFileSync('git', ['init', '-q'], { cwd: project });
     fs.writeFileSync(path.join(project, '.git', 'hooks', 'post-commit'), UPSTREAM_HOOK, { mode: 0o755 });
@@ -85,7 +95,6 @@ describe('beside a CodeGraph install', () => { // rebrand-keep
       CODEGRAPH_NO_WATCH: '1',
       CODEGRAPH_DAEMON_IDLE_TIMEOUT_MS: '500',
     };
-    delete env.CODEGRAPH_DIR;
     delete env.CODEGRAPH_NO_DAEMON;
     const run = (...args: string[]): string =>
       execFileSync(process.execPath, [BIN, ...args], {
@@ -97,6 +106,11 @@ describe('beside a CodeGraph install', () => { // rebrand-keep
       });
 
     run('init', '--yes');
+    const indexes = path.join(sandbox, 'home/.nervura/indexes');
+    const index = path.join(indexes, fs.readdirSync(indexes)[0]!);
+    if (process.platform !== 'win32') {
+      expect(fs.readFileSync(path.join(index, 'errors.log'), 'utf8')).toContain('x\\x0aecho chosen #.ts');
+    }
     const callers = run('callers', 'hello');
     expect(callers).toContain('greet');
     expect(callers).not.toContain('ghost');
@@ -114,7 +128,7 @@ describe('beside a CodeGraph install', () => { // rebrand-keep
         await new Promise((r) => setTimeout(r, 25));
       }
     };
-    const daemonLock = path.join(project, '.nervura', 'daemon.pid');
+    const daemonLock = path.join(index, 'daemon.pid');
     send({ id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, rootUri: `file://${project}` } });
     await until(() => output.includes('"id":1') && fs.existsSync(daemonLock));
     send({ id: 2, method: 'tools/call', params: { name: 'nervura_explore', arguments: { query: 'greet hello' } } });
@@ -129,8 +143,7 @@ describe('beside a CodeGraph install', () => { // rebrand-keep
       // The one shared file: our block goes in beside CodeGraph's, until uninit.
       if (!name.endsWith('post-commit')) expect(after.get(name), name).toBe(hash);
     }
-    // Outside the .nervura folders, only the git hooks init says it installs.
-    const own = [path.join('project', '.nervura'), path.join('home', '.nervura'), path.join('project', '.git', 'hooks')];
+    const own = [path.join('home', '.nervura'), path.join('project', '.git', 'hooks')];
     const stray = [...after.keys()].filter(
       (name) => !before.has(name) && !own.some((dir) => name === dir || name.startsWith(dir + path.sep)),
     );

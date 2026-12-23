@@ -9,8 +9,9 @@ Use [a private report](https://github.com/pdrivom/nervura/security/advisories/ne
 Nervura reads repositories you may not trust. The content of a repository must not be able to:
 
 - run a program, including through its git configuration
-- write or read outside the project and its index folder
+- write or read outside the project and Nervura's own folder in your home
 - show the values of configuration keys in an answer
+- supply or change the index: it is kept in your home, never in the project, and an index folder found in a project is ignored
 
 Another user of the computer must not reach your index or the background process. The plugin runs only the release whose SHA-256 it carries.
 

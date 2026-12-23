@@ -33,6 +33,7 @@ import { splitRouteName } from '../src/ui-server/api/routes';
 import { isTestFile, isTestPath } from '../src/search/query-utils';
 import { buildEntryPanel, frameworkPhrase } from '../ui/src/lib/entry-model';
 import type { WireEntryPoints } from '../ui/src/lib/api';
+import { getCodeGraphDir } from '../src/directory';
 
 const FIXTURE_GO = path.join(__dirname, 'fixtures', 'payroll-go');
 
@@ -112,7 +113,7 @@ describe('entry points on a routed service', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-ui-entry-go-'));
     fs.cpSync(FIXTURE_GO, dir, { recursive: true });
     // A stray index in the checked-in tree would be copied in and reused.
-    fs.rmSync(path.join(dir, '.nervura'), { recursive: true, force: true });
+    fs.rmSync(getCodeGraphDir(dir), { recursive: true, force: true });
 
     const cg = CodeGraph.initSync(dir);
     await cg.indexAll();

@@ -18,6 +18,7 @@ import {
   tryAcquireWriterLock,
   writerLockHeldMessage,
 } from '../src/mcp/writer-lock';
+import { getCodeGraphDir } from '../src/directory';
 
 describe('writer lock (#1740)', () => {
   let dir: string;
@@ -34,7 +35,7 @@ describe('writer lock (#1740)', () => {
 
   function makeProject(): string {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cg1740-lock-'));
-    fs.mkdirSync(path.join(dir, '.nervura'), { recursive: true });
+    fs.mkdirSync(getCodeGraphDir(dir), { recursive: true });
     return dir;
   }
 

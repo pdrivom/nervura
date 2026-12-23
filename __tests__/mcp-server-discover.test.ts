@@ -18,13 +18,14 @@ import * as path from 'path';
 import { CodeGraph } from '../src';
 import { WASM_RUNTIME_FLAGS } from '../src/extraction/wasm-runtime-flags';
 import { recordSpawns, removeSpawnLog, settleLosingCandidates, spawnLogFor } from './daemon-candidates';
+import { getCodeGraphDir } from '../src/directory';
 
 const BIN = path.resolve(__dirname, '../dist/bin/codegraph.js');
 const DISCOVER = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'server/discover' }) + '\n';
 
 function readLockPid(root: string): number | null {
   try {
-    const info = JSON.parse(fs.readFileSync(path.join(root, '.nervura', 'daemon.pid'), 'utf8'));
+    const info = JSON.parse(fs.readFileSync(path.join(getCodeGraphDir(root), 'daemon.pid'), 'utf8'));
     return typeof info === 'number' ? info : typeof info.pid === 'number' ? info.pid : null;
   } catch { return null; }
 }
@@ -118,7 +119,7 @@ describe('server/discover probe (issue #2084)', () => {
     cg.close();
     // A legacy plain-pid lock held by a live process (this worker) makes every
     // daemon candidate step aside, so the proxy never gets a daemon.
-    fs.writeFileSync(path.join(realRoot, '.nervura', 'daemon.pid'), `${process.pid}\n`);
+    fs.writeFileSync(path.join(getCodeGraphDir(realRoot), 'daemon.pid'), `${process.pid}\n`);
     expectMethodNotFound(await discover(tempDir, {}, children, 'after-reply'));
   }, 20_000);
 

@@ -39,6 +39,7 @@ import CodeGraph from '../src/index';
 import { ToolHandler, getExploreOutputBudget } from '../src/mcp/tools';
 import { attributeSourceBytes } from '../src/mcp/explore-diagnostics';
 import { isGeneratedFile, hasGeneratedHeader } from '../src/extraction/generated-detection';
+import { getCodeGraphDir } from '../src/directory';
 
 const FIXTURE_SRC = path.join(__dirname, 'fixtures', 'payroll-go');
 
@@ -70,7 +71,7 @@ describe('#1500 — generated Go CRUD beside a hand-written payroll workflow', (
     testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-1500-'));
     fs.cpSync(FIXTURE_SRC, testDir, { recursive: true });
     // A stray index in the checked-in tree would be copied in and reused.
-    fs.rmSync(path.join(testDir, '.nervura'), { recursive: true, force: true });
+    fs.rmSync(getCodeGraphDir(testDir), { recursive: true, force: true });
 
     cg = CodeGraph.initSync(testDir);
     await cg.indexAll();

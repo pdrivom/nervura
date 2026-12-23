@@ -3,12 +3,10 @@
  *
  * Every other module under `api/` is a reader. This one holds the single write
  * path in the whole viewer, and it is scoped as narrowly as a write can be: one
- * directory, `<CODEGRAPH_DIR>/ui/trails/`, inside the project the server was
- * started on, one JSON file per trail. It never touches source, never touches
- * the index, and never writes anywhere a `codegraph init` would not already
- * have created. `.codegraph/.gitignore` ignores everything but itself, so a
- * saved trail is local by default; exporting one to commit is a copy the reader
- * makes deliberately.
+ * directory, `ui/trails/` in the project's index folder, one JSON file per
+ * trail. It never touches source and never touches the index. Nothing of it is
+ * in the project; exporting a trail to commit is a copy the reader makes
+ * deliberately.
  *
  * Two rules hold it inside the boundary described in `../security.ts`:
  *
@@ -29,12 +27,12 @@
 
 import * as fs from 'fs';
 import { randomUUID } from 'crypto';
-import { CODEGRAPH_DIR } from '../../directory';
+import { getCodeGraphDir } from '../../directory';
 import { resolveProjectFile } from '../security';
 import { ApiError, badRequest } from './respond';
 
-/** Where trails live, relative to the project root. Forward slashes always. */
-export const TRAILS_RELATIVE_DIR = `${CODEGRAPH_DIR}/ui/trails`;
+/** Where trails live, relative to the project's index folder. Forward slashes always. */
+const TRAILS_RELATIVE_DIR = 'ui/trails';
 
 /** The only `version` this build writes, and the only one it reads. */
 export const TRAIL_FORMAT_VERSION = 1;
@@ -124,7 +122,7 @@ export function slugify(name: string): string {
 
 /** The absolute trails directory, having been through the read chokepoint. */
 export function trailsDirectory(projectRoot: string): string {
-  return resolveProjectFile(projectRoot, TRAILS_RELATIVE_DIR);
+  return resolveProjectFile(getCodeGraphDir(projectRoot), TRAILS_RELATIVE_DIR);
 }
 
 /**
@@ -140,7 +138,7 @@ export function trailPath(projectRoot: string, id: string): string {
       'Trail ids are the lowercase slug in the file name, e.g. "how-a-request-is-served".'
     );
   }
-  return resolveProjectFile(projectRoot, `${TRAILS_RELATIVE_DIR}/${id}.json`);
+  return resolveProjectFile(getCodeGraphDir(projectRoot), `${TRAILS_RELATIVE_DIR}/${id}.json`);
 }
 
 /* ------------------------------------------------------------------- read -- */
@@ -355,7 +353,7 @@ function writeFailure(err: unknown): ApiError {
     return new ApiError(
       'refused',
       `Saved trails could not be written: ${detail}`,
-      `The viewer writes only to ${TRAILS_RELATIVE_DIR} inside this project. Check that it is writable.`
+      'The viewer writes only to ui/trails in the index folder of this project. Check that it is writable.'
     );
   }
   return new ApiError('internal', `Saved trails could not be written: ${detail}`);

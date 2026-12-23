@@ -15,6 +15,7 @@
 #                 node). Exported, so verify-extraction.mjs uses it too. The A/B's
 #                 MCP server is run-all.sh's own CG_BIN (default: nervura on PATH).
 set -uo pipefail
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../agent-eval/index-dir.sh"
 
 LANG_TOKEN="${1:?usage: bench.sh <lang> <repo-name> <repo-url> \"<question>\" [mode]}"
 NAME="${2:?repo-name required}"
@@ -57,8 +58,8 @@ else
 fi
 
 # 2. Wipe + index with the binary under test.
-echo "→ wiping .nervura and indexing"
-rm -rf "$REPO/.nervura"
+echo "→ wiping the index and indexing"
+rm -rf "$(index_dir "$REPO")"
 ( cd "$REPO" && nervura init ) || { echo "indexing failed"; exit 1; }
 
 # 3. Verify extraction (cheap guard before the paid A/B).

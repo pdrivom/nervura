@@ -15,7 +15,7 @@ const net = require('net');
 const path = require('path');
 
 const [root, version, socketPath] = process.argv.slice(2);
-const dir = path.join(root, '.nervura');
+const dir = require('../../dist/directory').getCodeGraphDir(root);
 const writeLock = (name, record) => fs.writeFileSync(path.join(dir, name), JSON.stringify(record) + '\n');
 
 const server = net.createServer((socket) => {

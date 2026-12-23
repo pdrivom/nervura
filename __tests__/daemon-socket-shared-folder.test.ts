@@ -18,7 +18,7 @@
  * Every folder here gets its mode from `chmod`, so the tests say the same
  * under any umask.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -34,9 +34,19 @@ import {
   isDaemonSocketFolderPrivate,
 } from '../src/mcp/daemon-paths';
 import { exploreViaDaemon, type DaemonExplore } from '../src/mcp/hook-client';
+import { getCodeGraphDir } from '../src/directory';
 
 const POSIX = process.platform !== 'win32';
 const BIN = path.resolve(__dirname, '../dist/bin/codegraph.js');
+
+// A home whose path is short: the socket in an index folder has to fit the system's limit.
+const home = process.env.HOME;
+beforeAll(() => { if (POSIX) process.env.HOME = fs.realpathSync(fs.mkdtempSync('/tmp/nv-')); });
+afterAll(() => {
+  if (!POSIX) return;
+  fs.rmSync(process.env.HOME!, { recursive: true, force: true });
+  process.env.HOME = home;
+});
 
 const cleanups: Array<() => void | Promise<void>> = [];
 afterEach(async () => {
@@ -51,8 +61,8 @@ function project(mode?: number): string {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cg-shared-')));
   cleanups.push(() => fs.rmSync(root, { recursive: true, force: true }));
   if (mode !== undefined) {
-    fs.mkdirSync(path.join(root, '.nervura'));
-    fs.chmodSync(path.join(root, '.nervura'), mode);
+    fs.mkdirSync(getCodeGraphDir(root), { recursive: true });
+    fs.chmodSync(getCodeGraphDir(root), mode);
   }
   return root;
 }
@@ -67,7 +77,7 @@ const SHARED: Array<[string, number]> = [
 describe.runIf(POSIX)('where the daemon binds, by who can write to .nervura/ (#3417)', () => {
   it.each(PRIVATE)('binds in the project when only this user can write to the folder (mode %s)', (_mode, mode) => {
     const root = project(mode);
-    const inProject = path.join(root, '.nervura', 'daemon.sock');
+    const inProject = path.join(getCodeGraphDir(root), 'daemon.sock');
 
     expect(isDaemonSocketFolderPrivate(path.dirname(inProject))).toBe(true);
     expect(getDaemonBindCandidates(root)).toEqual(getDaemonSocketCandidates(root));
@@ -79,7 +89,7 @@ describe.runIf(POSIX)('where the daemon binds, by who can write to .nervura/ (#3
     const root = project(mode);
     const [inProject, inTemp] = getDaemonSocketCandidates(root);
 
-    expect(inProject).toBe(path.join(root, '.nervura', 'daemon.sock'));
+    expect(inProject).toBe(path.join(getCodeGraphDir(root), 'daemon.sock'));
     expect(isDaemonSocketFolderPrivate(path.dirname(inProject!))).toBe(false);
     expect(getDaemonBindCandidates(root)).toEqual([inTemp]);
     expect(getDaemonSocketPath(root)).toBe(inTemp);
@@ -91,7 +101,7 @@ describe.runIf(POSIX)('where the daemon binds, by who can write to .nervura/ (#3
     const root = project(mode);
 
     expect(getDaemonSocketCandidates(root)).toHaveLength(2);
-    expect(getDaemonSocketCandidates(root)[0]).toBe(path.join(root, '.nervura', 'daemon.sock'));
+    expect(getDaemonSocketCandidates(root)[0]).toBe(path.join(getCodeGraphDir(root), 'daemon.sock'));
   });
 
   it('binds in the project when the shared folder has the sticky bit, like /tmp', () => {
@@ -121,7 +131,7 @@ describe.runIf(!POSIX)('where the daemon binds on Windows (#3417)', () => {
 
     expect(getDaemonBindCandidates(root)).toEqual(getDaemonSocketCandidates(root));
     expect(getDaemonBindCandidates(root)).toHaveLength(1);
-    expect(isDaemonSocketFolderPrivate(path.join(root, '.nervura'))).toBe(true);
+    expect(isDaemonSocketFolderPrivate(getCodeGraphDir(root))).toBe(true);
   });
 });
 
@@ -134,7 +144,7 @@ async function indexedProject(mode: number): Promise<string> {
   );
   const cg = await CodeGraph.init(root, { index: true });
   cg.close();
-  fs.chmodSync(path.join(root, '.nervura'), mode);
+  fs.chmodSync(getCodeGraphDir(root), mode);
   return root;
 }
 

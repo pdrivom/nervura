@@ -26,6 +26,7 @@ import {
   isCodeGraphServerCommandLine,
 } from '../src/mcp/process-identity';
 import { tryAcquireWriterLock, releaseWriterLock } from '../src/mcp/writer-lock';
+import { getCodeGraphDir } from '../src/directory';
 
 const BIN = path.resolve(__dirname, '../dist/bin/codegraph.js');
 const windows = process.platform === 'win32';
@@ -91,7 +92,7 @@ function writeLock(pid: number): string {
   fs.writeFileSync(lockPath, encodeLockInfo({
     pid,
     version: '1.6.2',
-    socketPath: windows ? '\\\\.\\pipe\\nervura-2770-nobody-listens' : path.join(root, '.nervura', 'nobody-listens.sock'),
+    socketPath: windows ? '\\\\.\\pipe\\nervura-2770-nobody-listens' : path.join(getCodeGraphDir(root), 'nobody-listens.sock'),
     startedAt: Date.now() - 60_000,
   }));
   return lockPath;
@@ -230,7 +231,7 @@ describe('nervura index and unlock with a daemon lock naming a live process (#27
     const holder = startHolder('native');
     writeLock(holder);
     // Both of a crashed daemon's lock files, once the OS has reused its pid.
-    const writerPath = path.join(root, '.nervura', 'writer.pid');
+    const writerPath = path.join(getCodeGraphDir(root), 'writer.pid');
     fs.writeFileSync(writerPath, JSON.stringify({ pid: holder, mode: 'daemon', startedAt: Date.now() - 60_000, ready: true }) + '\n');
 
     const index = runCli(['index', '--quiet', root]);

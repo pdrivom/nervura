@@ -7,7 +7,6 @@
 import type CodeGraph from '../index';
 import type { QueryPool } from './query-pool';
 import { findNearestCodeGraphRoot, isSameIndexRoot } from '../directory';
-import { WslSharedIndexError } from '../db/wsl-shared-index';
 import { DatabaseOpenError, isDatabaseOpenFailure } from '../db/open-error';
 import type { NodeSqliteUnavailableError } from '../db/node-sqlite';
 // Lazy-load the heavy CodeGraph chain off the MCP startup path — see the same
@@ -119,12 +118,6 @@ import {
 export class NotIndexedError extends Error {}
 
 /**
- * The Windows/WSL shared-index failure (#995) phrased for the agent. It is an
- * expected condition the USER fixes in their environment, so like
- * {@link NotIndexedError} it answers SUCCESS-shaped — never `isError`, which
- * would teach the agent to abandon codegraph for projects that work fine.
- */
-/**
  * A project whose index exists but could not be opened: SQLite's own failure,
  * with the path and what to check, or a runtime without node:sqlite. A real
  * malfunction, so it stays `isError` with the retry-once note, but it says
@@ -135,16 +128,6 @@ function databaseOpenFailureText(err: DatabaseOpenError | NodeSqliteUnavailableE
     `${err.message}\n` +
     'Retry the call once; if it persists, continue without nervura for this task and pass ' +
     'the message above on to the user.'
-  );
-}
-
-function wslSharedIndexGuidance(err: WslSharedIndexError): string {
-  return (
-    `${err.message}\n\n` +
-    "If you are an AI agent: nervura can't read this project's index from WSL until the user " +
-    'makes that change. Use your built-in tools (Read/Grep/Glob) for this task and pass the message ' +
-    "above on to the user — setting CODEGRAPH_DIR and building the index are the user's decisions, " +
-    "so don't do either yourself."
   );
 }
 
@@ -1827,7 +1810,7 @@ export const NOT_STARTED: ToolResult = Object.freeze({
  */
 const projectPathProperty: PropertySchema = {
   type: 'string',
-  description: 'Absolute path to the project to query (or any directory inside it) — nervura uses the nearest .nervura/ index at or above that path. Omit to use this session\'s default project. Pass it to query a second codebase, or when the server root has no index of its own (e.g. a monorepo where only sub-projects are indexed, so there is no default project).',
+  description: 'Absolute path to the project to query (or any directory inside it) — nervura uses the nearest indexed project at or above that path. Omit to use this session\'s default project. Pass it to query a second codebase, or when the server root has no index of its own (e.g. a monorepo where only sub-projects are indexed, so there is no default project).',
 };
 
 /**
@@ -2315,10 +2298,9 @@ export class ToolHandler {
   private knownSubprojects: string[] = [];
   private knownSubprojectsBase: string | null = null;
   // Why the default project failed to open, when that is worth telling the
-  // agent instead of "no project loaded": the Windows/WSL shared-index error
-  // (#995), or an index that exists but could not be opened (SQLite's own
+  // agent instead of "no project loaded": an index that exists but could not be opened (SQLite's own
   // failure, or no node:sqlite). Engine-maintained; cleared by a successful open.
-  private defaultOpenFailure: WslSharedIndexError | DatabaseOpenError | NodeSqliteUnavailableError | null = null;
+  private defaultOpenFailure: DatabaseOpenError | NodeSqliteUnavailableError | null = null;
   // Why the default project was refused: the folder it resolved to, or was
   // searched for from, is a sensitive one (the guard a `projectPath` gets).
   // Engine-maintained; cleared by a successful open.
@@ -2393,7 +2375,7 @@ export class ToolHandler {
    * call that needs it answers with that fix rather than "no project loaded".
    * `null` clears it.
    */
-  setDefaultOpenFailure(err: WslSharedIndexError | DatabaseOpenError | NodeSqliteUnavailableError | null): void {
+  setDefaultOpenFailure(err: DatabaseOpenError | NodeSqliteUnavailableError | null): void {
     this.defaultOpenFailure = err;
   }
 
@@ -2630,7 +2612,7 @@ export class ToolHandler {
           ? `${this.defaultRootRefusal}. Nervura never uses a credential, config or system folder ` +
             'as a project, so this session has no default project. To query a project outside such ' +
             'folders, target it explicitly:\n'
-          : `Searched for a .nervura/ directory starting from: ${searched}\n` +
+          : `Searched for an indexed project starting from: ${searched}\n` +
             this.formatKnownSubprojects() +
             'Either the server root has no index of its own (e.g. a monorepo where only ' +
             "sub-projects are indexed), or the MCP client launched the server outside your " +
@@ -2640,7 +2622,7 @@ export class ToolHandler {
           'No Nervura project is loaded for this session.\n' +
           why +
           '  • Pass projectPath to the tool call, e.g. projectPath: "/absolute/path/to/your/project" ' +
-          '(any project that has a .nervura/ — including a sub-project of a monorepo)\n' +
+          '(any indexed project, including a sub-project of a monorepo)\n' +
           '  • Or add --path to the server\'s MCP config args: ["serve", "--mcp", "--path", "/absolute/path/to/your/project"]\n' +
           'If a project simply has no index, use your built-in tools (Read/Grep/Glob) for THAT ' +
           "project (the user can run 'nervura init' there to enable it) — you can still query " +
@@ -3418,10 +3400,6 @@ export class ToolHandler {
       if (err instanceof NotIndexedError || (err as Error | null)?.name === 'RebuildInProgressError') {
         return this.textResult((err as Error).message);
       }
-      // Windows and WSL sharing one index (#995): the user's fix, not a malfunction.
-      if (err instanceof WslSharedIndexError) {
-        return this.textResult(wslSharedIndexGuidance(err));
-      }
       // Security refusal: a clean error, no retry encouragement.
       if (err instanceof PathRefusalError) {
         return this.errorResult(err.message);
@@ -3511,9 +3489,6 @@ export class ToolHandler {
     } catch (err) {
       if (err instanceof NotIndexedError) {
         return this.textResult(err.message);
-      }
-      if (err instanceof WslSharedIndexError) {
-        return this.textResult(wslSharedIndexGuidance(err));
       }
       if (err instanceof PathRefusalError) {
         return this.errorResult(err.message);

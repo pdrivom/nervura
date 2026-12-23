@@ -10,6 +10,8 @@
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { resolve, join, dirname } from 'node:path';
 import { existsSync, readFileSync, appendFileSync } from 'node:fs';
+import { createRequire as requireFrom } from 'node:module';
+const { getCodeGraphDir } = requireFrom(import.meta.url)('../../dist/directory.js');
 
 // Resolve the engine repo from this script's own location (scripts/agent-eval/ -> ../..),
 // overridable with CG_ENGINE. The hook ships inside the repo, so it finds its own dist.
@@ -37,10 +39,10 @@ dbg('gate: structural PASS');
 // Find the index: cwd, then walk up a few levels.
 let root = cwd, found = null;
 for (let i = 0; i < 6 && root; i++) {
-  if (existsSync(join(root, '.nervura'))) { found = root; break; }
+  if (existsSync(getCodeGraphDir(root))) { found = root; break; }
   const parent = resolve(root, '..'); if (parent === root) break; root = parent;
 }
-if (!found) { dbg(`no .nervura found from cwd=${cwd}`); process.exit(0); }
+if (!found) { dbg(`no index found from cwd=${cwd}`); process.exit(0); }
 dbg(`found index at ${found}`);
 
 try {

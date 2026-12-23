@@ -22,6 +22,7 @@ import * as os from 'os';
 import * as path from 'path';
 import CodeGraph from '../src';
 import { WASM_RUNTIME_FLAGS } from '../src/extraction/wasm-runtime-flags';
+import { getCodeGraphDir } from '../src/directory';
 
 const BIN = path.resolve(__dirname, '../dist/bin/codegraph.js');
 const PROXY = path.resolve(__dirname, '../dist/mcp/proxy.js');
@@ -132,7 +133,7 @@ describe('MCP stdio output failure (#2991)', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cg-stdout-direct-'));
     dirs.push(dir);
     CodeGraph.initSync(dir).close();
-    const writerPid = path.join(dir, '.nervura', 'writer.pid');
+    const writerPid = path.join(getCodeGraphDir(dir), 'writer.pid');
 
     // The runtime flags make this child the server itself, not a relauncher.
     const server = start([...WASM_RUNTIME_FLAGS, BIN, 'serve', '--mcp', '--path', dir], { CODEGRAPH_NO_DAEMON: '1' });

@@ -16,6 +16,7 @@ import { QueryBuilder } from '../src/db/queries';
 import { createResolver } from '../src/resolution';
 import { POOL_START_WAIT_MS, ResolverPool, poolStartSettled } from '../src/resolution/resolver-pool';
 import type { UnresolvedReference } from '../src/types';
+import { getCodeGraphDir } from '../src/directory';
 
 // Any run that reaches the check engages: a test can't rely on a measured rate.
 // The wait for a starting pool is watched, and does what it does.
@@ -61,7 +62,7 @@ function indexedGraph(root: string, env: NodeJS.ProcessEnv): { graph: string; lo
   });
   expect(result.status, result.stderr).toBe(0);
   const graph = execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', dump, root], { encoding: 'utf8', maxBuffer: 1 << 28 });
-  fs.rmSync(path.join(root, '.nervura'), { recursive: true, force: true });
+  fs.rmSync(getCodeGraphDir(root), { recursive: true, force: true });
   return { graph, log: result.stderr };
 }
 

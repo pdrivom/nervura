@@ -7,6 +7,7 @@
 #
 # Usage: offload-eval-refs1.sh <indexed-repo> <style> <n> "<question>"
 set -uo pipefail
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/index-dir.sh"
 HERE="$(cd "$(dirname "$0")" && pwd)"; ENGINE="$(cd "$HERE/../.." && pwd)"; BIN="$ENGINE/dist/bin/codegraph.js"
 OUT="${AGENT_EVAL_OUT:-/tmp/cg-offload-eval}"; RUNS="$OUT/runs"; EXTRACT="$HERE/offload-eval-metrics.mjs"
 TARGET="${1:?repo}"; STYLE="${2:?style}"; N="${3:?run-tag}"; Q="${4:?question}"
@@ -28,10 +29,10 @@ else
 fi
 
 # Prewarm a persistent daemon carrying the SAME offload config (it does the reasoning).
-pkill -9 -f "serve --mcp --path $TARGET" 2>/dev/null; rm -f "$TARGET/.nervura/daemon.sock" 2>/dev/null; sleep 0.6
+pkill -9 -f "serve --mcp --path $TARGET" 2>/dev/null; rm -f "$(index_dir "$TARGET")/daemon.sock" 2>/dev/null; sleep 0.6
 env $DAEMON_ENV CODEGRAPH_DAEMON_IDLE_TIMEOUT_MS=1800000 \
   node "$BIN" serve --mcp --path "$TARGET" </dev/null >/dev/null 2>&1 &
-node -e 'const fs=require("fs");let n=0;const t=setInterval(()=>{if(fs.existsSync(process.argv[1]+"/.nervura/daemon.sock")){clearInterval(t);process.exit(0)}if(n++>150){clearInterval(t);process.exit(1)}},100)' "$TARGET" \
+node -e 'const fs=require("fs");let n=0;const t=setInterval(()=>{if(fs.existsSync(require(process.env.NERVURA_DIRECTORY_JS).getCodeGraphDir(process.argv[1])+"/daemon.sock")){clearInterval(t);process.exit(0)}if(n++>150){clearInterval(t);process.exit(1)}},100)' "$TARGET" \
   && echo "daemon warm ($STYLE)" || echo "WARN daemon never bound"
 
 tag="$REPO-$STYLE-$N"
@@ -46,5 +47,5 @@ echo "== run $tag =="
 node "$EXTRACT" --run "$RUNS/$tag.jsonl" --usage "$USAGE" --arm "offload-$STYLE" --rep "$N" \
     --repo "$REPO" --tier "complex" --q "$Q" >> "$RESULTS"
 node -e 'const o=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n").pop());console.log(`  [${o.arm} #${o.rep}] ${o.durationSec}s | main $${o.costUsdMain} ${o.tokBillable} tok | read=${o.read} grep=${o.grep} explore=${o.explore} offload=${o.offloadFired} | AI ${o.ai.calls}call/${o.ai.totalTokens}tok/$${o.ai.costUsd.toFixed(4)} | ok=${o.ok}`)' "$RESULTS"
-pkill -9 -f "serve --mcp --path $TARGET" 2>/dev/null; rm -f "$TARGET/.nervura/daemon.sock" 2>/dev/null
+pkill -9 -f "serve --mcp --path $TARGET" 2>/dev/null; rm -f "$(index_dir "$TARGET")/daemon.sock" 2>/dev/null
 echo "raw transcript: $RUNS/$tag.jsonl"

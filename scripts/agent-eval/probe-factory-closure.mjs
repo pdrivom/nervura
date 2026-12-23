@@ -22,6 +22,8 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createRequire as requireFrom } from 'node:module';
+const { getCodeGraphDir } = requireFrom(import.meta.url)('../../dist/directory.js');
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '../..');
@@ -53,7 +55,7 @@ const ToolHandler = toolsMod.ToolHandler ?? toolsMod.default?.ToolHandler;
 
 const dir = mkdtempSync(join(tmpdir(), 'cg-factory-'));
 cpSync(FIXTURE, dir, { recursive: true });
-rmSync(join(dir, '.nervura'), { recursive: true, force: true });
+rmSync(getCodeGraphDir(dir), { recursive: true, force: true });
 
 let out;
 try {

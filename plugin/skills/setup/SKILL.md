@@ -12,8 +12,8 @@ about 60 MB, so allow it a few minutes.
 
 1. Find the project's root folder. If it is a home folder or holds several unrelated
    projects, ask the user which project they mean.
-2. Run `<plugin>/bin/nervura init --yes --local-only <project>`. The graph goes into
-   `<project>/.nervura/`, which git ignores.
+2. Run `<plugin>/bin/nervura init --yes <project>`. The graph goes into
+   `~/.nervura/`, outside the project.
 3. Run `<plugin>/bin/nervura status <project>` and tell the user how many files were
    indexed and any warning it prints.
 

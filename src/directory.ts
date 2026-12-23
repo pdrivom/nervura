@@ -1,166 +1,71 @@
 /**
- * Directory Management
- *
- * Manages the .codegraph/ directory structure for CodeGraph data.
+ * Where each project's index lives, and how one is found.
  */
 
-import { git } from './git';
+import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { isWslWindowsDrive } from './sync/watch-policy';
 import { loadNodeSqlite } from './db/node-sqlite';
 import { sensitiveDirectoryRefusal } from './utils';
-import { readRegularFileSync, writeRegularFileSync } from './file-limits';
-
-/** The default per-project data directory name. */
-export const DEFAULT_CODEGRAPH_DIR = '.nervura';
 
 /**
- * The data directory name WSL gives a fresh project on a Windows drive, so it
- * never shares one index with CodeGraph on Windows (issue #995). Indexing and
- * watching skip every `.codegraph-*` sibling on both sides (#636).
- */
-export const WSL_CODEGRAPH_DIR = '.nervura-wsl';
-
-let warnedBadDirName = false;
-
-/**
- * Resolve the per-project data directory name, honoring the `CODEGRAPH_DIR`
- * environment override (default `.codegraph`). The override is a single path
- * segment that lives in the project root.
- *
- * Why this exists: two environments that share one working tree must NOT share
- * one `.codegraph/` — most concretely Windows-native and WSL (issue #636). The
- * daemon lockfile (`.codegraph/daemon.pid`) records a platform-specific pid and
- * socket path (a Windows named pipe vs a WSL Unix socket), and SQLite file
- * locking across the WSL2 ↔ Windows filesystem boundary is unreliable, so two
- * daemons sharing one index risks corruption. Setting `CODEGRAPH_DIR=.codegraph-win`
- * on one side gives each environment its own index in the same tree.
- *
- * Read live (not captured at load) so it is both process-accurate and testable.
- * An override that isn't a plain directory name — empty, containing a path
- * separator, `.`, `..`/traversal, or absolute — is ignored (we keep the
- * default) rather than risk writing the index outside the project or into the
- * project root itself; we warn once to stderr so the misconfiguration is seen.
- */
-export function codeGraphDirName(): string {
-  const raw = process.env.CODEGRAPH_DIR?.trim();
-  if (!raw) return DEFAULT_CODEGRAPH_DIR;
-  const invalid =
-    raw === '.' ||
-    raw.includes('..') ||
-    raw.includes('/') ||
-    raw.includes('\\') ||
-    path.isAbsolute(raw);
-  if (invalid) {
-    if (!warnedBadDirName) {
-      warnedBadDirName = true;
-      // stderr only — stdout is the MCP protocol channel.
-      console.warn(
-        `[nervura] Ignoring invalid CODEGRAPH_DIR="${raw}" — it must be a plain ` +
-          `directory name (no path separators, no "..", not absolute). Using "${DEFAULT_CODEGRAPH_DIR}".`
-      );
-    }
-    return DEFAULT_CODEGRAPH_DIR;
-  }
-  return raw;
-}
-
-/**
- * CodeGraph directory name — a load-time snapshot of {@link codeGraphDirName}.
- * A running process's environment is fixed, so this equals the live value;
- * it's kept as a stable string export for backward compatibility. Internal code
- * resolves the name through {@link codeGraphDirName} / {@link getCodeGraphDir}
- * so the `CODEGRAPH_DIR` override always applies.
- */
-export const CODEGRAPH_DIR = codeGraphDirName();
-
-/**
- * Is `name` (a single path segment) a CodeGraph data directory? Matches the
- * default `.codegraph`, the active `CODEGRAPH_DIR` override, and any
- * `.codegraph-*` sibling. File-watching and the indexer skip ALL of these, so
- * when two environments share one working tree (Windows + WSL, issue #636)
- * neither indexes or watches the other's index directory.
+ * Is `name` (a single path segment) an index folder an older version or
+ * CodeGraph itself put in a project? File-watching and the indexer skip these:
+ * whatever holds one, it is never source.
  */
 export function isCodeGraphDataDir(name: string): boolean {
-  return (
-    name === DEFAULT_CODEGRAPH_DIR ||
-    name === codeGraphDirName() ||
-    name.startsWith(DEFAULT_CODEGRAPH_DIR + '-') ||
-    // An upstream CodeGraph index in the same tree is never source either.
-    name === '.codegraph' || name.startsWith('.codegraph-') // rebrand-keep
-  );
+  return /^\.(?:nervura|codegraph)(?:-|$)/.test(name); // rebrand-keep
+}
+
+/** Every project's index folder is in this one, in the user's home. */
+function indexesDir(): string {
+  return path.join(os.homedir(), '.nervura', 'indexes');
 }
 
 /**
- * The data directory name for one project: {@link codeGraphDirName}, except
- * for a project on a Windows drive under WSL (`/mnt/c/...`) with no
- * `CODEGRAPH_DIR` set. Windows-native CodeGraph opens `.codegraph` in that
- * same tree, and SQLite's locking doesn't hold across the 9p/DrvFs bridge, so
- * the two sharing one index fails with "disk I/O error" (issue #995). There:
+ * The folder that holds a project's index, whether or not it is there yet.
  *
- *   1. `.codegraph-wsl/` exists → it. Once WSL has its own index it keeps it,
- *      even after Windows builds a `.codegraph` beside it.
- *   2. `.codegraph/codegraph.db` exists → `.codegraph`. An index built before
- *      this default is kept rather than silently rebuilt somewhere else.
- *   3. neither → `.codegraph-wsl`, so a fresh WSL index never shares.
- *
- * Every other host keeps the plain name without a stat: the WSL check is
- * cached per process.
- */
-export function codeGraphDirNameFor(projectRoot: string): string {
-  if (process.env.CODEGRAPH_DIR?.trim() || !isWslWindowsDrive(projectRoot)) return codeGraphDirName();
-  try {
-    if (fs.statSync(path.join(projectRoot, WSL_CODEGRAPH_DIR)).isDirectory()) return WSL_CODEGRAPH_DIR;
-  } catch {
-    // absent — fall through
-  }
-  if (fs.existsSync(path.join(projectRoot, DEFAULT_CODEGRAPH_DIR, 'codegraph.db'))) return DEFAULT_CODEGRAPH_DIR;
-  return WSL_CODEGRAPH_DIR;
-}
-
-/**
- * Get the .codegraph directory path for a project
+ * It is in the user's home and never in the project, because a repository is
+ * someone else's input: a clone or a pull can put a file, a link or a whole
+ * index in any folder of the project, also between a check of that folder and
+ * its use. Named after the checkout's own path, so each worktree has its own.
  */
 export function getCodeGraphDir(projectRoot: string): string {
-  return path.join(projectRoot, codeGraphDirNameFor(projectRoot));
+  const root = canonicalProjectRoot(projectRoot);
+  const id = crypto.createHash('sha256').update(root).digest('hex').slice(0, 16);
+  return path.join(indexesDir(), `${path.basename(root).replace(/[^\w.-]/g, '_').slice(0, 24)}-${id}`);
 }
 
-/** What ends a SQLite rollback journal that names a super-journal. */
-const SUPER_JOURNAL_END = Buffer.from('d9d505f920a163d7', 'hex');
+/** In each index folder, the path of the project it belongs to. */
+const PROJECT_FILE = 'project';
+
+/** Make a project's index folder, for this user alone, and return its path. */
+export function makeIndexFolder(projectRoot: string): string {
+  removeIndexesOfGoneProjects();
+  const dir = getCodeGraphDir(projectRoot);
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(dir, PROJECT_FILE), canonicalProjectRoot(projectRoot));
+  return dir;
+}
 
 /**
- * What in the index folder could make Nervura write or delete elsewhere, as a
- * sentence, or null. Nervura makes neither of these, but a repository can carry
- * them, so such a folder is neither an index nor a place to put one:
- *   - a symbolic link: the database, log and locks would land where it points;
- *   - a rollback journal naming a super-journal: SQLite up to at least 3.53.1
- *     deletes the file it names, whatever that is, when the database is opened.
+ * Remove the index of each project whose folder was deleted, as a finished
+ * worktree's is: nothing else would ever free it. A project on a disk that is
+ * not mounted keeps its index, because the folder it was in is missing too.
  */
-export function plantedInIndexFolder(dir: string): string | null {
-  const stat = fs.lstatSync(dir, { throwIfNoEntry: false });
-  if (stat?.isSymbolicLink()) return `${dir} is a symbolic link`;
-  if (!stat?.isDirectory()) return null;
-  const link = fs.readdirSync(dir, { withFileTypes: true }).find((entry) => entry.isSymbolicLink());
-  if (link) return `${path.join(dir, link.name)} is a symbolic link`;
-
-  const journal = path.join(dir, 'codegraph.db-journal');
-  const journalStat = fs.lstatSync(journal, { throwIfNoEntry: false });
-  if (!journalStat) return null;
-  if (!journalStat.isFile()) return `${journal} is not a file`;
-  const end = Buffer.alloc(SUPER_JOURNAL_END.length);
-  try {
-    const fd = fs.openSync(journal, 'r');
+function removeIndexesOfGoneProjects(): void {
+  let names: string[];
+  try { names = fs.readdirSync(indexesDir()); } catch { return; }
+  for (const name of names) {
+    const dir = path.join(indexesDir(), name);
     try {
-      fs.readSync(fd, end, 0, end.length, Math.max(0, journalStat.size - end.length));
-    } finally {
-      fs.closeSync(fd);
-    }
-  } catch {
-    return `${journal} cannot be read`;
+      const project = fs.readFileSync(path.join(dir, PROJECT_FILE), 'utf8');
+      if (path.isAbsolute(project) && !fs.existsSync(project) && fs.existsSync(path.dirname(project))) {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    } catch { /* not an index folder, or in use: it stays */ }
   }
-  return end.equals(SUPER_JOURNAL_END) ? `${journal} names another file to delete` : null;
 }
 
 /**
@@ -182,11 +87,8 @@ export function plantedInIndexFolder(dir: string): string | null {
  */
 export function isInitialized(projectRoot: string): boolean {
   const codegraphDir = getCodeGraphDir(projectRoot);
-  if (!fs.existsSync(codegraphDir) || !fs.statSync(codegraphDir).isDirectory()) {
-    return false;
-  }
-  if (plantedInIndexFolder(codegraphDir)) return false;
-  // Must have codegraph.db, not just .codegraph folder
+  // The index outlives a deleted project, which is not one to open.
+  if (!fs.existsSync(projectRoot)) return false;
   const dbPath = path.join(codegraphDir, 'codegraph.db');
   let st: fs.Stats;
   try {
@@ -375,8 +277,8 @@ export function canonicalProjectRoot(projectRoot: string): string {
   try {
     canonical = fs.realpathSync.native(resolved);
   } catch {
-    // ENOENT/EACCES/ELOOP — the root is normally there (`.codegraph/` lives in
-    // it), so this is a fallback rather than a path we expect to take.
+    // ENOENT/EACCES/ELOOP — the root is normally there, so this is a fallback
+    // rather than a path we expect to take.
   }
   return process.platform === 'win32' ? canonical.toLowerCase() : canonical;
 }
@@ -451,7 +353,7 @@ function escapeRegExp(s: string): string {
 /**
  * Indexed sub-project roots beneath `root` (bounded breadth-first scan). For
  * the monorepo case behind #964: the index lives in a CHILD
- * (`packages/x/.codegraph/`), not at the workspace root the agent's cwd points
+ * (`packages/x`), not at the workspace root the agent's cwd points
  * at. Descent stops at the first indexed directory on a branch (a project's
  * own sub-dirs aren't separate projects) and is bounded by depth + count so it
  * never turns into a full-tree crawl on a large repo.
@@ -942,173 +844,26 @@ export function planFrontload(cwd: string, prompt: string): FrontloadPlan {
 }
 
 /**
- * Contents of `.codegraph/.gitignore`. A single wildcard ignore keeps every
- * transient file in the index dir — the database, `daemon.pid`, the socket,
- * logs, cache, and anything future versions add — out of git, without having
- * to enumerate each name (issues #788, #492, #484). Older versions wrote an
- * explicit allowlist that never listed `daemon.pid` or the socket, so those
- * runtime files were silently committed.
- */
-const GITIGNORE_CONTENT = `# Nervura data files — local to each machine, not for committing.
-# Ignore everything in .nervura/ except this file itself, so transient
-# files (the database, daemon.pid, sockets, logs) never show up in git.
-*
-!.gitignore
-`;
-
-/** Header line that prefixes every .gitignore CodeGraph has auto-generated. */
-const GITIGNORE_MARKER = '# Nervura data files';
-
-/**
- * Is `content` a stale CodeGraph-generated `.gitignore` that should be
- * regenerated in place? True when it carries our header but predates the
- * wildcard ignore (it has no bare `*` line) — i.e. one of the old explicit
- * allowlists (`*.db`, `cache/`, `.dirty`, …) that never ignored `daemon.pid`
- * or the socket (issue #788). A file WITHOUT our header is user-authored and
- * is left untouched; one that already has the wildcard is current. Matching
- * on the header (not a byte-exact list of past defaults) heals every old
- * variant — v0.7.x through 0.9.9 — and is idempotent once upgraded.
- */
-function isStaleDefaultGitignore(content: string): boolean {
-  if (!content.trimStart().startsWith(GITIGNORE_MARKER)) return false;
-  return !content.split('\n').some((line) => line.trim() === '*');
-}
-
-/**
- * Write `.codegraph/.gitignore` if it's absent, or upgrade a stale
- * CodeGraph-generated default in place; a user-customized file is left alone.
- * Best-effort — returns `false` only if a needed write failed.
- */
-function ensureGitignore(gitignorePath: string): boolean {
-  let existing: string | null;
-  try {
-    existing = readRegularFileSync(gitignorePath, 'utf-8');
-  } catch {
-    existing = null; // absent (ENOENT), unreadable, or no regular file — (re)create below
-  }
-  // Current default or a user-authored file: nothing to do.
-  if (existing !== null && !isStaleDefaultGitignore(existing)) return true;
-  try {
-    writeRegularFileSync(gitignorePath, GITIGNORE_CONTENT);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * The local-only `.codegraph/.gitignore` (#910): the wildcard alone, which
- * ignores this file too, so nothing of CodeGraph's shows in `git status` and
- * nothing asks to be committed. It carries no header, so `ensureGitignore`
- * treats it as the user's own and leaves it alone from then on.
- */
-export const LOCAL_ONLY_GITIGNORE_CONTENT = '*\n';
-
-/** What `makeGitignoreLocalOnly` did. */
-export type LocalOnlyGitignoreResult =
-  /** The file is local-only now. */
-  | 'written'
-  /** It already was. */
-  | 'unchanged'
-  /** It holds rules CodeGraph didn't write, so it was left alone. */
-  | 'customized'
-  /** It is committed, so rewriting it would show up as a change. Left alone. */
-  | 'tracked';
-
-/** Whether git tracks `file`. False outside a repository, or without git. */
-function isTrackedByGit(file: string): boolean {
-  try {
-    git(['ls-files', '--error-unmatch', '--', path.basename(file)], {
-      cwd: path.dirname(file),
-      stdio: 'ignore',
-      windowsHide: true,
-      timeout: 10_000,
-    });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Make `.codegraph/.gitignore` local-only, for `codegraph init --local-only`.
- * Only a file CodeGraph generated is replaced: anything else, or one a project
- * has committed to share the rule, stays as it is and the caller says why.
- */
-export function makeGitignoreLocalOnly(projectRoot: string): LocalOnlyGitignoreResult {
-  const gitignorePath = path.join(getCodeGraphDir(projectRoot), '.gitignore');
-  let existing: string | null;
-  try {
-    existing = readRegularFileSync(gitignorePath, 'utf-8').replace(/\r\n/g, '\n');
-  } catch {
-    existing = null;
-  }
-  if (existing === LOCAL_ONLY_GITIGNORE_CONTENT) return 'unchanged';
-  if (existing !== null) {
-    if (existing !== GITIGNORE_CONTENT && !isStaleDefaultGitignore(existing)) return 'customized';
-    if (isTrackedByGit(gitignorePath)) return 'tracked';
-  }
-  writeRegularFileSync(gitignorePath, LOCAL_ONLY_GITIGNORE_CONTENT);
-  return 'written';
-}
-
-/**
- * Create the .codegraph directory structure
- * Note: Only throws if codegraph.db already exists, not just if .codegraph/ exists.
+ * Create a project's index folder. Throws when it already holds an index.
  */
 export function createDirectory(projectRoot: string): void {
-  const codegraphDir = getCodeGraphDir(projectRoot);
-
-  // Only throw if CodeGraph is actually initialized (db with a schema).
-  // .codegraph/ folder alone — or a schema-less codegraph.db left by an
-  // interrupted init (#1895) — is fine: initialize() adds the schema to it.
+  // A schema-less codegraph.db left by an interrupted init (#1895) is fine:
+  // initialize() adds the schema to it.
   if (isInitialized(projectRoot)) {
     throw new Error(`Nervura already initialized in ${projectRoot}`);
   }
-
-  const planted = plantedInIndexFolder(codegraphDir);
-  if (planted) {
-    throw new Error(`${planted}, so nothing is written there. Remove it, then run init again.`);
-  }
-
-  // Create main directory (if it doesn't exist)
-  fs.mkdirSync(codegraphDir, { recursive: true });
-
-  // Write .gitignore inside .codegraph (create if absent, upgrade a stale
-  // pre-wildcard default left by an older version — issue #788).
-  ensureGitignore(path.join(codegraphDir, '.gitignore'));
+  makeIndexFolder(projectRoot);
 }
 
 /**
- * Remove the .codegraph directory
+ * Remove a project's index folder
  */
 export function removeDirectory(projectRoot: string): void {
-  const codegraphDir = getCodeGraphDir(projectRoot);
-
-  if (!fs.existsSync(codegraphDir)) {
-    return;
-  }
-
-  // Verify .codegraph is a real directory, not a symlink pointing elsewhere
-  const lstat = fs.lstatSync(codegraphDir);
-  if (lstat.isSymbolicLink()) {
-    // Only remove the symlink itself, never follow it for recursive delete
-    fs.unlinkSync(codegraphDir);
-    return;
-  }
-
-  if (!lstat.isDirectory()) {
-    // Not a directory - remove the single file
-    fs.unlinkSync(codegraphDir);
-    return;
-  }
-
-  // Recursively remove directory
-  fs.rmSync(codegraphDir, { recursive: true, force: true });
+  fs.rmSync(getCodeGraphDir(projectRoot), { recursive: true, force: true });
 }
 
 /**
- * Get all files in the .codegraph directory
+ * Get all files in the index folder
  */
 export function listDirectoryContents(projectRoot: string): string[] {
   const codegraphDir = getCodeGraphDir(projectRoot);
@@ -1143,7 +898,7 @@ export function listDirectoryContents(projectRoot: string): string[] {
 }
 
 /**
- * Get the total size of the .codegraph directory in bytes
+ * Get the total size of the index folder in bytes
  */
 export function getDirectorySize(projectRoot: string): number {
   const codegraphDir = getCodeGraphDir(projectRoot);
@@ -1179,7 +934,7 @@ export function getDirectorySize(projectRoot: string): number {
 }
 
 /**
- * Ensure a subdirectory exists within .codegraph
+ * Ensure a subdirectory exists within the index folder
  */
 export function ensureSubdirectory(projectRoot: string, subdirName: string): string {
   if (subdirName.includes('..') || subdirName.includes(path.sep) || subdirName.includes('/')) {
@@ -1196,7 +951,7 @@ export function ensureSubdirectory(projectRoot: string, subdirName: string): str
 }
 
 /**
- * Check if the .codegraph directory has valid structure
+ * Check if the index folder has valid structure
  */
 export function validateDirectory(projectRoot: string): {
   valid: boolean;
@@ -1211,19 +966,7 @@ export function validateDirectory(projectRoot: string): {
   }
 
   if (!fs.statSync(codegraphDir).isDirectory()) {
-    errors.push('.nervura exists but is not a directory');
-    return { valid: false, errors };
-  }
-
-  // Auto-repair / upgrade .gitignore (non-critical file). A missing one is
-  // recreated; a stale pre-wildcard default that never ignored daemon.pid is
-  // regenerated in place (issue #788); a user-authored file is left alone.
-  const gitignorePath = path.join(codegraphDir, '.gitignore');
-  const existedBefore = fs.existsSync(gitignorePath);
-  if (!ensureGitignore(gitignorePath) && !existedBefore) {
-    // Only a missing-and-uncreatable file is surfaced; a failed in-place
-    // upgrade of an existing file is non-fatal — the index still works.
-    errors.push('.gitignore missing in .nervura directory and could not be created');
+    errors.push(`${codegraphDir} is not a directory`);
   }
 
   return {

@@ -35,6 +35,7 @@ import * as path from 'path';
 import * as os from 'os';
 import CodeGraph from '../src/index';
 import { ToolHandler } from '../src/mcp/tools';
+import { getCodeGraphDir } from '../src/directory';
 
 const FIXTURE = 'tail-render-ts';
 const TARGET = 'src/lib/session-store.ts';
@@ -63,7 +64,7 @@ function defLineOf(name: string): number {
 beforeAll(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cg38-'));
   fs.cpSync(path.join(__dirname, 'fixtures', FIXTURE), dir, { recursive: true });
-  fs.rmSync(path.join(dir, '.nervura'), { recursive: true, force: true });
+  fs.rmSync(getCodeGraphDir(dir), { recursive: true, force: true });
   cg = CodeGraph.initSync(dir);
   await cg.indexAll();
 }, 180_000);

@@ -13,6 +13,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import CodeGraph from '../src/index';
+import { getCodeGraphDir } from '../src/directory';
 
 let tempDir: string;
 let cg: CodeGraph | null = null;
@@ -121,7 +122,7 @@ describe('the module of a Python from-import links its file', () => {
     await cg!.sync();
     const synced = importEdges('packs.py');
     cg!.close();
-    fs.rmSync(path.join(tempDir, '.nervura'), { recursive: true, force: true });
+    fs.rmSync(getCodeGraphDir(tempDir), { recursive: true, force: true });
     cg = await CodeGraph.init(tempDir, { index: true });
     expect(synced).toEqual(importEdges('packs.py'));
     expect(synced).toEqual(['class:Registry@loader.py', 'file:loader.py@loader.py']);

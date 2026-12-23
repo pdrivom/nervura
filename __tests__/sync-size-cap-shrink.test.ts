@@ -17,6 +17,7 @@ import * as os from 'os';
 import * as path from 'path';
 import CodeGraph from '../src/index';
 import { MAX_SOURCE_FILE_SIZE_BYTES } from '../src/file-limits';
+import { getCodeGraphDir } from '../src/directory';
 
 /** Every node and edge by natural key, so two indexes of the same files compare directly. */
 function graphOf(cg: CodeGraph): { nodes: string[]; edges: string[] } {
@@ -91,7 +92,7 @@ describe('sync links the importers of a file that shrinks under the size limit',
     // nodes, so the same importers wait on it.
     cg.close();
     const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
-    const db = new DatabaseSync(path.join(dir, '.nervura', 'codegraph.db'));
+    const db = new DatabaseSync(path.join(getCodeGraphDir(dir), 'codegraph.db'));
     db.prepare(`UPDATE files SET errors = ? WHERE path = 'big.ts'`)
       .run(JSON.stringify([{ message: 'parse failed', filePath: 'big.ts', severity: 'error', code: 'parse_error' }]));
     db.close();

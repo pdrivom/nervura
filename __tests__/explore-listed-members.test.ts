@@ -17,6 +17,7 @@ import CodeGraph from '../src/index';
 import { ToolHandler } from '../src/mcp/tools';
 import { DatabaseConnection } from '../src/db';
 import { CURRENT_SCHEMA_VERSION, getCurrentVersion, runMigrations } from '../src/db/migrations';
+import { getCodeGraphDir } from '../src/directory';
 
 // Long enough that an answer is the lines around a field: a file of a few
 // hundred lines is shown whole, whatever was asked of it.
@@ -194,7 +195,7 @@ describe('an index made before the lists (#3408)', () => {
 
   /** Take the lists out of an index and set it back a schema version, as one an older release made. */
   function makeOlder(): void {
-    const db = DatabaseConnection.open(path.join(dir, '.nervura', 'codegraph.db'));
+    const db = DatabaseConnection.open(path.join(getCodeGraphDir(dir), 'codegraph.db'));
     db.getDb().exec(`DROP TRIGGER object_members_ai; DROP TRIGGER object_members_ad;
       DROP TABLE object_members_fts; DROP TABLE object_members;
       DELETE FROM schema_versions WHERE version >= 17;
@@ -212,7 +213,7 @@ describe('an index made before the lists (#3408)', () => {
     makeOlder();
 
     // Opened to read, as a query worker opens it: nothing is migrated, and nothing fails.
-    const readOnly = DatabaseConnection.open(path.join(dir, '.nervura', 'codegraph.db'), { readOnly: true });
+    const readOnly = DatabaseConnection.open(path.join(getCodeGraphDir(dir), 'codegraph.db'), { readOnly: true });
     expect(tables(readOnly)).toEqual([]);
     readOnly.close();
 
@@ -222,7 +223,7 @@ describe('an index made before the lists (#3408)', () => {
     expect(cg.searchNodes('SETTINGS').map((r) => r.node.name)).toContain('SETTINGS');
     cg.close();
 
-    const db = DatabaseConnection.open(path.join(dir, '.nervura', 'codegraph.db'));
+    const db = DatabaseConnection.open(path.join(getCodeGraphDir(dir), 'codegraph.db'));
     expect(getCurrentVersion(db.getDb())).toBe(CURRENT_SCHEMA_VERSION);
     expect(tables(db)).toEqual(['object_members', 'object_members_ad', 'object_members_ai', 'object_members_fts']);
     expect(db.getDb().prepare('SELECT count(*) AS c FROM object_members').get()).toEqual({ c: 0 });
@@ -259,7 +260,7 @@ describe('an index made before the lists (#3408)', () => {
 
   it('clears a list from the text index when its owner goes, by any road', () => {
     // (The index the test before left: its one list is the settings object's.)
-    const db = DatabaseConnection.open(path.join(dir, '.nervura', 'codegraph.db'));
+    const db = DatabaseConnection.open(path.join(getCodeGraphDir(dir), 'codegraph.db'));
     const raw = db.getDb();
     const lists = () => (raw.prepare('SELECT count(*) AS c FROM object_members').get() as { c: number }).c;
     const matches = (word: string) => (raw.prepare('SELECT count(*) AS c FROM object_members_fts WHERE object_members_fts MATCH ?').get(`"${word}"`) as { c: number }).c;

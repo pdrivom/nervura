@@ -35,6 +35,7 @@ import {
   viewForProject,
   type ExploreEmission,
 } from '../src/mcp/explore-session-state';
+import { getCodeGraphDir } from '../src/directory';
 
 const FIXTURE_SRC = path.join(__dirname, 'fixtures', 'payroll-go');
 const QUERY = 'how does payroll cycle create and calculate payslips?';
@@ -243,7 +244,7 @@ describe('explore records what it actually served', () => {
   beforeAll(async () => {
     testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cg17-'));
     fs.cpSync(FIXTURE_SRC, testDir, { recursive: true });
-    fs.rmSync(path.join(testDir, '.nervura'), { recursive: true, force: true });
+    fs.rmSync(getCodeGraphDir(testDir), { recursive: true, force: true });
     cg = CodeGraph.initSync(testDir);
     await cg.indexAll();
     handler = new ToolHandler(cg);

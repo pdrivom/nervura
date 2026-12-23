@@ -5,6 +5,7 @@ import { CodeGraph } from '../../src/index.js';
 import { scoreSearchNodes, scoreFindRelevantContext } from './scoring.js';
 import { testCases } from './test-cases.js';
 import type { EvalReport, EvalResult } from './types.js';
+import { getCodeGraphDir } from '../../src/directory';
 
 const codebasePath = process.env.EVAL_CODEBASE || process.argv[2];
 if (!codebasePath) {
@@ -14,7 +15,7 @@ if (!codebasePath) {
 }
 
 const resolvedPath = path.resolve(codebasePath);
-if (!fs.existsSync(path.join(resolvedPath, '.nervura', 'codegraph.db'))) {
+if (!fs.existsSync(path.join(getCodeGraphDir(resolvedPath), 'codegraph.db'))) {
   console.error(`No .nervura/codegraph.db found at ${resolvedPath}`);
   process.exit(1);
 }

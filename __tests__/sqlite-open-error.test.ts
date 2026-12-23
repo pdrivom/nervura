@@ -18,8 +18,7 @@ import * as path from 'path';
 import CodeGraph from '../src/index';
 import { DatabaseConnection, DatabaseOpenError, NodeSqliteUnavailableError, getDatabasePath } from '../src/db';
 import { toDatabaseOpenError } from '../src/db/open-error';
-import { WslSharedIndexError } from '../src/db/wsl-shared-index';
-import { __setWslWindowsDriveForTests } from '../src/sync/watch-policy';
+import { getCodeGraphDir } from '../src/directory';
 
 // Through require: vite does not resolve the node:sqlite builtin.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -36,7 +35,6 @@ const dirs: string[] = [];
 const cleanups: Array<() => void | Promise<void>> = [];
 afterEach(async () => {
   for (const fn of cleanups.splice(0).reverse()) await fn();
-  __setWslWindowsDriveForTests(null);
   for (const dir of dirs.splice(0)) {
     const deadline = Date.now() + 10_000;
     for (;;) {
@@ -102,7 +100,7 @@ function thrownBy(fn: () => unknown): unknown {
 }
 
 describe('naming a failed open', () => {
-  const dbPath = path.join('/projects', 'app', '.nervura', 'codegraph.db');
+  const dbPath = path.join(getCodeGraphDir(path.join('/projects', 'app')), 'codegraph.db');
 
   it.each([
     [14, 'unable to open database file', 'SQLITE_CANTOPEN', 'Check that the folder exists'],
@@ -138,13 +136,6 @@ describe('naming a failed open', () => {
     expect(toDatabaseOpenError(plain, dbPath)).toBe(plain);
     const missing = new NodeSqliteUnavailableError(new Error('No such built-in module: node:sqlite'));
     expect(toDatabaseOpenError(missing, dbPath)).toBe(missing);
-  });
-
-  it('keeps the Windows/WSL guidance for an index the two share', () => {
-    __setWslWindowsDriveForTests(() => true);
-    const err = toDatabaseOpenError(sqliteError(10, 'disk I/O error'), '/mnt/c/app/.nervura/codegraph.db');
-    expect(err).toBeInstanceOf(WslSharedIndexError);
-    expect(toDatabaseOpenError(err, '/mnt/c/app/.nervura/codegraph.db')).toBe(err);
   });
 
   it('keeps the node:sqlite explanation for a runtime that cannot load it', () => {

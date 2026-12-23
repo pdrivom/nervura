@@ -21,6 +21,7 @@ import * as os from 'os';
 import { CodeGraph } from '../src';
 import { DatabaseConnection, getDatabasePath } from '../src/db';
 import { encodeLockInfo, getDaemonPidPath } from '../src/mcp/daemon-paths';
+import { getCodeGraphDir } from '../src/directory';
 
 const BIN = path.resolve(__dirname, '../dist/bin/codegraph.js');
 
@@ -184,7 +185,7 @@ describe('nervura index — full re-index keeps the graph populated (#874)', () 
       encodeLockInfo({
         pid: daemonPid,
         version: 'test',
-        socketPath: path.join(tempDir, '.nervura', 'missing.sock'),
+        socketPath: path.join(getCodeGraphDir(tempDir), 'missing.sock'),
         startedAt: Date.now(),
       }),
     );
@@ -213,7 +214,7 @@ describe('nervura index — full re-index keeps the graph populated (#874)', () 
  */
 describe('nervura index — recovers a stale/oversized prior index (#1067)', () => {
   let tempDir: string;
-  const dbPath = (dir: string) => path.join(dir, '.nervura', 'codegraph.db');
+  const dbPath = (dir: string) => path.join(getCodeGraphDir(dir), 'codegraph.db');
 
   beforeEach(() => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-index-recover-'));

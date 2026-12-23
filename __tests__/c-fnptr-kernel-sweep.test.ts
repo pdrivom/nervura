@@ -21,6 +21,7 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 import { CodeGraph } from '../src';
 import { getKernel } from '../src/extraction/kernel/loader';
+import { getCodeGraphDir } from '../src/directory';
 
 const kernel = getKernel();
 const nativeAvailable = !!kernel && typeof kernel.cfnptrScanFiles === 'function';
@@ -47,7 +48,7 @@ describe.runIf(nativeAvailable)('cFnPtr sweep: native vs JS differential', () =>
   };
 
   const indexAndCollect = async (): Promise<{ edges: EdgeRow[]; nodes: number }> => {
-    fs.rmSync(path.join(dir, '.nervura'), { recursive: true, force: true });
+    fs.rmSync(getCodeGraphDir(dir), { recursive: true, force: true });
     const cg = await CodeGraph.init(dir, { silent: true });
     await cg.indexAll();
     const db = (cg as any).db.db;

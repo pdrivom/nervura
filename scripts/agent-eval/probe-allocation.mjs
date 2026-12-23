@@ -34,6 +34,8 @@ import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, existsSync } from
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createRequire as requireFrom } from 'node:module';
+const { getCodeGraphDir } = requireFrom(import.meta.url)('../../dist/directory.js');
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '../..');
@@ -118,7 +120,7 @@ async function materializeFixture({ CodeGraph }, fixturePath) {
   const dir = mkdtempSync(join(tmpdir(), 'cg-alloc-'));
   cpSync(src, dir, { recursive: true });
   // A stray index inside the checked-in tree would be copied in and reused.
-  rmSync(join(dir, '.nervura'), { recursive: true, force: true });
+  rmSync(getCodeGraphDir(dir), { recursive: true, force: true });
   const cg = CodeGraph.initSync(dir);
   await cg.indexAll();
   cg.close?.();
@@ -280,8 +282,8 @@ async function main() {
       temps.push(repoPath);
     } else {
       repoPath = resolve(REPO_ROOT, fixture.path);
-      if (!existsSync(join(repoPath, '.nervura'))) {
-        console.error(`${fixture.id}: ${repoPath} has no .nervura index — run \`nervura init\` there first.`);
+      if (!existsSync(getCodeGraphDir(repoPath))) {
+        console.error(`${fixture.id}: ${repoPath} has no index — run \`nervura init\` there first.`);
         process.exit(2);
       }
     }

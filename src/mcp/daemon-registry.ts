@@ -54,8 +54,7 @@ export interface DaemonRecord {
 }
 
 /**
- * `~/.codegraph/daemons` — GLOBAL, keyed off the home install dir. (The
- * `CODEGRAPH_DIR` env var only renames the per-project index dir, not this.)
+ * `~/.codegraph/daemons` — GLOBAL, keyed off the home install dir.
  */
 export function getRegistryDir(): string {
   return path.join(os.homedir(), '.nervura', 'daemons');

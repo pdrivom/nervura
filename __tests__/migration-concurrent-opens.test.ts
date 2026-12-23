@@ -19,6 +19,7 @@ import CodeGraph from '../src';
 import { DatabaseConnection } from '../src/db';
 import { createDatabase } from '../src/db/sqlite-adapter';
 import { CURRENT_SCHEMA_VERSION, getCurrentVersion } from '../src/db/migrations';
+import { getCodeGraphDir } from '../src/directory';
 
 const DIST_INDEX = path.resolve(__dirname, '../dist/index.js');
 /** The index migration 16 adds: the one migration the fixture leaves pending. */
@@ -80,7 +81,7 @@ describe('opening an index with a pending migration from several processes (#298
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cg-migrate-'));
     CodeGraph.initSync(dir).close();
-    dbPath = path.join(dir, '.nervura', 'codegraph.db');
+    dbPath = path.join(getCodeGraphDir(dir), 'codegraph.db');
   });
 
   afterEach(async () => {

@@ -16,6 +16,7 @@
  * `configureConnection`, `wal_autocheckpoint = 0` (deferred-checkpoint sync
  * mode, #1248), bulk writes, then SIGKILL mid-session with the connection open.
  */
+import { getCodeGraphDir } from '../src/directory';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -177,7 +178,7 @@ describe('daemon observability for watchdog kills (#1431)', () => {
     try {
       const { progressPaths } = watchdogProgressPaths(dir);
       expect(progressPaths).toHaveLength(2);
-      expect(progressPaths![0].endsWith(path.join('.nervura', 'codegraph.db'))).toBe(true);
+      expect(progressPaths![0]).toBe(path.join(getCodeGraphDir(dir), 'codegraph.db'));
       expect(progressPaths![1]).toBe(`${progressPaths![0]}-wal`);
       expect(watchdogProgressPaths(null)).toEqual({});
     } finally {

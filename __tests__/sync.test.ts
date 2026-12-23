@@ -15,6 +15,7 @@ import CodeGraph, { LockUnavailableError } from '../src/index';
 import { QueryBuilder } from '../src/db/queries';
 import { MAX_SOURCE_FILE_SIZE_BYTES } from '../src/file-limits';
 import { __emitWatchEventForTests } from '../src/sync/watcher';
+import { getCodeGraphDir } from '../src/directory';
 
 /**
  * Index `cg`'s project again from an empty database, as `codegraph index`
@@ -127,7 +128,7 @@ describe('Sync Module', () => {
 
     describe('sync()', () => {
       it('rejects a live lock and applies the pending edit after release (#1361)', async () => {
-        const lockPath = path.join(testDir, '.nervura', 'codegraph.lock');
+        const lockPath = path.join(getCodeGraphDir(testDir), 'codegraph.lock');
         fs.writeFileSync(path.join(testDir, 'src', 'index.ts'),
           'export function changedUnderLock() { return 2; }');
         fs.writeFileSync(lockPath, String(process.pid));
@@ -143,14 +144,14 @@ describe('Sync Module', () => {
       });
 
       it('open with sync rejects contention without removing the held lock (#1361)', async () => {
-        const lockPath = path.join(testDir, '.nervura', 'codegraph.lock');
+        const lockPath = path.join(getCodeGraphDir(testDir), 'codegraph.lock');
         fs.writeFileSync(lockPath, String(process.pid));
         await expect(CodeGraph.open(testDir, { sync: true })).rejects.toBeInstanceOf(LockUnavailableError);
         expect(fs.readFileSync(lockPath, 'utf8')).toBe(String(process.pid));
       });
 
       it('watch retains pending edits under a live lock and retries after release (#1361)', async () => {
-        const lockPath = path.join(testDir, '.nervura', 'codegraph.lock');
+        const lockPath = path.join(getCodeGraphDir(testDir), 'codegraph.lock');
         const sync = vi.spyOn(cg, 'sync');
         const onSyncComplete = vi.fn();
         const onSyncError = vi.fn();

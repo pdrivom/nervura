@@ -37,6 +37,7 @@ import {
   subtractRange,
   symbolsInSpans,
 } from '../src/mcp/explore-dedup';
+import { getCodeGraphDir } from '../src/directory';
 
 const FIXTURE_SRC = path.join(__dirname, 'fixtures', 'payroll-go');
 const QUERY = 'how does payroll cycle create and calculate payslips?';
@@ -243,7 +244,7 @@ describe('a second call against a real index', () => {
     process.env.CODEGRAPH_EXPLORE_DEDUP = '1';
     testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cg18-'));
     fs.cpSync(FIXTURE_SRC, testDir, { recursive: true });
-    fs.rmSync(path.join(testDir, '.nervura'), { recursive: true, force: true });
+    fs.rmSync(getCodeGraphDir(testDir), { recursive: true, force: true });
     normalizeLineEndings(testDir);
     cg = CodeGraph.initSync(testDir);
     await cg.indexAll();

@@ -28,6 +28,7 @@
 #        MODEL / EFFORT  claude model/effort (default: sonnet / high — the
 #                        standing A/B policy; see CLAUDE.md, don't raise)
 set -uo pipefail
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/index-dir.sh"
 
 REPO="${1:?usage: run-all.sh <repo-path> \"<question>\" [headless|tmux|all]}"
 Q="${2:?question required}"
@@ -62,7 +63,7 @@ export CODEGRAPH_NO_PROMPT_HOOK=1
 cg_no_cli_setup "$OUT" || exit 1
 
 [ -n "$CG_BIN" ] || { echo "no nervura binary on PATH (set CG_BIN)"; exit 1; }
-[ -d "$REPO/.nervura" ] || { echo "no .nervura index at $REPO — index it first"; exit 1; }
+[ -d "$(index_dir "$REPO")" ] || { echo "no index for $REPO — index it first"; exit 1; }
 case "$MODE" in headless|tmux|all) ;; *) echo "mode must be headless|tmux|all (got '$MODE')"; exit 1;; esac
 
 # MCP config files (path form avoids inline-JSON quoting through tmux).

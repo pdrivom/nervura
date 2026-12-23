@@ -14,11 +14,12 @@
 # not claude's init snapshot (which can read pending even when it then connects).
 #
 # Usage: ab-hook.sh <indexed-repo> "<implementation task>" [runs-per-arm]
-#   <indexed-repo>  a repo with a .nervura index (copied per arm; never mutated)
+#   <indexed-repo>  an indexed repo (copied per arm; never mutated)
 #   "<task>"        a GENUINELY-NEW implementation task (verify it isn't already done)
 #   [runs-per-arm]  default 2 (n=1 is noisy — the doctrine says >=2)
 # Env: AGENT_EVAL_OUT (default: /tmp/ab-hook)
 set -uo pipefail
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/index-dir.sh"
 
 TARGET="${1:?usage: ab-hook.sh <indexed-repo> \"<task>\" [runs-per-arm]}"
 TASK="${2:?task required}"
@@ -31,7 +32,7 @@ PARSE="$ENGINE/scripts/agent-eval/parse-run.mjs"
 
 command -v claude >/dev/null || { echo "claude CLI not on PATH"; exit 1; }
 command -v jq >/dev/null || { echo "jq not on PATH (the hook needs it)"; exit 1; }
-[ -d "$TARGET/.nervura" ] || { echo "target not indexed: run 'nervura init $TARGET' first"; exit 1; }
+[ -d "$(index_dir "$TARGET")" ] || { echo "target not indexed: run 'nervura init $TARGET' first"; exit 1; }
 chmod +x "$HOOK"
 
 cleanup() { pkill -9 -f "serve --mcp --path $OUT/" 2>/dev/null; }
@@ -53,7 +54,7 @@ jq -n --arg cmd "bash $HOOK" \
 prewarm() { # target — spawn a persistent daemon and wait for its socket
   pkill -9 -f "serve --mcp --path $1" 2>/dev/null
   CODEGRAPH_DAEMON_IDLE_TIMEOUT_MS=1800000 node "$BIN" serve --mcp --path "$1" </dev/null >/dev/null 2>&1 &
-  node -e 'const fs=require("fs");let n=0;const t=setInterval(()=>{if(fs.existsSync(process.argv[1]+"/.nervura/daemon.sock")){clearInterval(t);process.exit(0)}if(n++>150){clearInterval(t);process.exit(1)}},100)' "$1" \
+  node -e 'const fs=require("fs");let n=0;const t=setInterval(()=>{if(fs.existsSync(require(process.env.NERVURA_DIRECTORY_JS).getCodeGraphDir(process.argv[1])+"/daemon.sock")){clearInterval(t);process.exit(0)}if(n++>150){clearInterval(t);process.exit(1)}},100)' "$1" \
     && echo "  daemon warm: $1" || echo "  WARN: daemon never bound for $1"
 }
 

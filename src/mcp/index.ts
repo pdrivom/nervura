@@ -514,7 +514,7 @@ export class MCPServer {
     if (!root) {
       // No initialized project found — daemon mode has nowhere to put its
       // socket. The fresh-checkout / outside-project case; behave as before.
-      return this.startDirect('no .nervura/ root found');
+      return this.startDirect('no indexed project found');
     }
 
     try {

@@ -35,6 +35,7 @@ import CodeGraph from '../src/index';
 import { ToolHandler } from '../src/mcp/tools';
 import { attributeSourceBytes } from '../src/mcp/explore-diagnostics';
 import type { ExploreDiagnosticReport, ExploreDiagnosticFile } from '../src/mcp/explore-diagnostics';
+import { getCodeGraphDir } from '../src/directory';
 
 const FIXTURE_SRC = path.join(__dirname, 'fixtures', 'oversize-member-ts');
 
@@ -67,7 +68,7 @@ describe('CG-30 — an oversize cluster member is bounded, not unbounded', () =>
   beforeAll(async () => {
     testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cg30-'));
     fs.cpSync(FIXTURE_SRC, testDir, { recursive: true });
-    fs.rmSync(path.join(testDir, '.nervura'), { recursive: true, force: true });
+    fs.rmSync(getCodeGraphDir(testDir), { recursive: true, force: true });
 
     cg = CodeGraph.initSync(testDir);
     await cg.indexAll();

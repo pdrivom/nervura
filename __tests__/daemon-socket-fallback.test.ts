@@ -28,7 +28,7 @@
  * can run in CI.)
  */
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as net from 'net';
 import * as os from 'os';
@@ -46,6 +46,7 @@ import {
   clearStaleDaemonLock,
   tryAcquireDaemonLock,
 } from '../src/mcp/daemon';
+import { getCodeGraphDir } from '../src/directory';
 
 const POSIX = process.platform !== 'win32';
 
@@ -72,12 +73,14 @@ function errno(code: string): NodeJS.ErrnoException {
 
 describe('getDaemonSocketCandidates (#997)', () => {
   it.runIf(POSIX)('returns [in-project, tmpdir] for a normal short path', () => {
+    vi.stubEnv('HOME', '/tmp');
     const root = path.join(os.tmpdir(), 'cg-cand-short');
     const candidates = getDaemonSocketCandidates(root);
     expect(candidates).toHaveLength(2);
-    expect(candidates[0]).toBe(path.join(root, '.nervura', 'daemon.sock'));
+    expect(candidates[0]).toBe(path.join(getCodeGraphDir(root), 'daemon.sock'));
     expect(candidates[1]!.startsWith(os.tmpdir())).toBe(true);
     expect(path.basename(candidates[1]!)).toMatch(/^nervura-[0-9a-f]{16}\.sock$/);
+    vi.unstubAllEnvs();
   });
 
   it.runIf(POSIX)('drops straight to [tmpdir] when the in-project path is too long', () => {

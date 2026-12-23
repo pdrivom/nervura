@@ -5,6 +5,7 @@
 # Output -> /tmp/ab-why/<repo>/with<n>.jsonl
 # Usage: bench-why-repo.sh <repo-path> "<query>" [N]
 set -uo pipefail
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/index-dir.sh"
 REPO="$1"; Q="$2"; N="${3:-4}"
 NAME="$(basename "$REPO")"
 CG="/Users/colby/Development/Personal/codegraph/dist/bin/codegraph.js"
@@ -13,7 +14,7 @@ WHY=$'\n\nIMPORTANT — diagnostic: if you use the Read or Grep tool at ANY poin
 printf '{"mcpServers":{"nervura":{"command":"%s","args":["serve","--mcp","--path","%s"]}}}' "$CG" "$REPO" > "$OUT/cg.json"
 
 for i in $(seq 1 "$N"); do
-  pkill -f "serve --mcp" 2>/dev/null; sleep 1; rm -f "$REPO/.nervura/daemon.sock"
+  pkill -f "serve --mcp" 2>/dev/null; sleep 1; rm -f "$(index_dir "$REPO")/daemon.sock"
   ( cd "$REPO" && claude -p "$Q$WHY" --output-format stream-json --verbose \
       --permission-mode bypassPermissions --model "${MODEL:-sonnet}" --effort "${EFFORT:-high}" --max-budget-usd 4 \
       --strict-mcp-config --mcp-config "$OUT/cg.json" > "$OUT/with$i.jsonl" 2>"$OUT/with$i.err" )

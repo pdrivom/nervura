@@ -7,6 +7,7 @@ import { CodeGraph } from '../src';
 import { stopDaemonAt, isProcessAlive } from '../src/mcp/daemon-registry';
 import { readWriterLock, releaseWriterLock, tryAcquireWriterLock } from '../src/mcp/writer-lock';
 import { recordedPids, recordSpawns, removeSpawnLog } from './daemon-candidates';
+import { getCodeGraphDir } from '../src/directory';
 
 const bin = path.resolve(__dirname, '../dist/bin/codegraph.js');
 let root: string;
@@ -92,7 +93,7 @@ afterEach(async () => {
 
 it.runIf(process.platform === 'win32')('rebuilds after the real MCP client closes with SQLite held by its daemon (#1325)', async () => {
   const server = await client();
-  const pid = JSON.parse(fs.readFileSync(path.join(root, '.nervura/daemon.pid'), 'utf8')).pid;
+  const pid = JSON.parse(fs.readFileSync(path.join(getCodeGraphDir(root), 'daemon.pid'), 'utf8')).pid;
   server.child.stdin.end();
   await until(() => server.child.exitCode !== null);
   expect(isProcessAlive(pid)).toBe(true);
@@ -125,13 +126,13 @@ it('keeps an active client from reopening SQLite during rebuild and serves the n
 
 it('preserves a foreign writer and the existing database', async () => {
   expect(tryAcquireWriterLock(root, 'direct').kind).toBe('acquired');
-  const before = fs.readFileSync(path.join(root, '.nervura/codegraph.db'));
+  const before = fs.readFileSync(path.join(getCodeGraphDir(root), 'codegraph.db'));
   try {
     const cmd = start(['index', '--quiet']);
     await until(() => cmd.child.exitCode !== null);
     expect(cmd.child.exitCode).toBe(1);
     expect(cmd.errors()).toContain('writer lock held');
     expect(readWriterLock(root)?.pid).toBe(process.pid);
-    expect(fs.readFileSync(path.join(root, '.nervura/codegraph.db'))).toEqual(before);
+    expect(fs.readFileSync(path.join(getCodeGraphDir(root), 'codegraph.db'))).toEqual(before);
   } finally { releaseWriterLock(root); }
 });

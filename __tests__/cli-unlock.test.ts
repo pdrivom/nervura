@@ -7,6 +7,7 @@ import * as path from 'path';
 import { CodeGraph } from '../src';
 import { getDaemonPidPath, getDaemonSocketPath } from '../src/mcp/daemon-paths';
 import { CodeGraphPackageVersion } from '../src/mcp/version';
+import { getCodeGraphDir } from '../src/directory';
 
 const BIN = path.resolve(__dirname, '../dist/bin/codegraph.js');
 
@@ -47,7 +48,7 @@ describe('nervura unlock — daemon artifact recovery (#1553)', () => {
   });
 
   it('removes indexing and phantom-daemon artifacts, then permits indexing', () => {
-    const graphDir = path.join(tempDir, '.nervura');
+    const graphDir = getCodeGraphDir(tempDir);
     const pidPath = getDaemonPidPath(tempDir);
     const socketPath = getDaemonSocketPath(tempDir);
     fs.writeFileSync(path.join(graphDir, 'codegraph.lock'), 'stale\n');

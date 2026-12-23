@@ -37,6 +37,7 @@ import CodeGraph from '../src/index';
 import { ToolHandler } from '../src/mcp/tools';
 import { attributeSourceBytes } from '../src/mcp/explore-diagnostics';
 import type { ExploreDiagnosticReport, ExploreDiagnosticFile } from '../src/mcp/explore-diagnostics';
+import { getCodeGraphDir } from '../src/directory';
 
 const FIXTURE_SRC = path.join(__dirname, 'fixtures', 'displacement-ts');
 
@@ -83,7 +84,7 @@ describe('CG-31 — the cluster path holds back what is still owed below it', ()
   beforeAll(async () => {
     testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cg31-'));
     fs.cpSync(FIXTURE_SRC, testDir, { recursive: true });
-    fs.rmSync(path.join(testDir, '.nervura'), { recursive: true, force: true });
+    fs.rmSync(getCodeGraphDir(testDir), { recursive: true, force: true });
 
     const filler = path.join(testDir, 'src', 'generated');
     fs.mkdirSync(filler, { recursive: true });

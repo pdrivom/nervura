@@ -10,6 +10,7 @@
 #   [mode]       headless (default) | all (also the interactive tmux arms)
 # Env: CORPUS  corpus dir (default: /tmp/codegraph-corpus)
 set -uo pipefail
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/index-dir.sh"
 
 VERSION="${1:?usage: audit.sh <version> <repo-name> <repo-url> \"<question>\" [mode]}"
 NAME="${2:?repo-name required}"
@@ -51,8 +52,8 @@ fi
 #    binary that serves it — different versions extract differently).
 #    Keep -i: <version> may predate 0.9.8, where `init` built the index only
 #    with it. Newer versions index by default and still accept the flag.
-echo "→ [3/4] wiping .nervura and re-indexing with $ACTUAL"
-rm -rf "$REPO/.nervura"
+echo "→ [3/4] wiping the index and re-indexing with $ACTUAL"
+rm -rf "$(index_dir "$REPO")"
 ( cd "$REPO" && nervura init -i ) || { echo "indexing failed"; exit 1; }
 
 # 4. Run the with/without A/B.

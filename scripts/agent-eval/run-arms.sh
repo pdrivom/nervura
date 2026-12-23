@@ -16,12 +16,13 @@
 #
 # Usage: run-arms.sh <repo-path> "<question>" <A|B|C|D|E> [run-id]
 set -uo pipefail
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/index-dir.sh"
 REPO="${1:?repo path}"; Q="${2:?question}"; ARM="${3:?arm A-E}"; RID="${4:-1}"
 CG_BIN="${CG_BIN:-$(command -v nervura)}"
 OUT="${ARMS_OUT:-/tmp/arms}/$(basename "$REPO")"
 mkdir -p "$OUT"
 [ -n "$CG_BIN" ] || { echo "no nervura binary (set CG_BIN)"; exit 1; }
-[ -d "$REPO/.nervura" ] || { echo "no .nervura index at $REPO"; exit 1; }
+[ -d "$(index_dir "$REPO")" ] || { echo "no index for $REPO"; exit 1; }
 
 STEER='Flow questions ("how does X reach/become Y", "trace the flow", request to handler, state to render): call nervura_trace(from,to) FIRST — one call returns the whole path. Use nervura_context/search only to locate the two endpoint symbols if you do not know them. Do NOT reconstruct the path with repeated search/callers/explore.'
 KEEP_NO_EXPLORE="trace,search,node,context,callers,callees,impact,files,status"

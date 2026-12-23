@@ -13,6 +13,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { CodeGraph } from '../src';
+import { getCodeGraphDir } from '../src/directory';
 
 const BIN = path.resolve(__dirname, '../dist/bin/codegraph.js');
 
@@ -47,14 +48,14 @@ describe('nervura index <path> (#1524)', () => {
   });
 
   it('refuses an explicit path that has no index of its own, naming the ancestor it would have rebuilt', () => {
-    const before = fs.statSync(path.join(parent, '.nervura', 'codegraph.db')).mtimeMs;
+    const before = fs.statSync(path.join(getCodeGraphDir(parent), 'codegraph.db')).mtimeMs;
     const r = run(root, ['index', child, '--quiet']);
     expect(r.status).toBe(1);
     expect(r.out).toContain(`not initialized in ${child}`);
     expect(r.out).toContain(parent);
     // The parent's index was not touched.
-    expect(fs.statSync(path.join(parent, '.nervura', 'codegraph.db')).mtimeMs).toBe(before);
-    expect(fs.existsSync(path.join(child, '.nervura'))).toBe(false);
+    expect(fs.statSync(path.join(getCodeGraphDir(parent), 'codegraph.db')).mtimeMs).toBe(before);
+    expect(fs.existsSync(getCodeGraphDir(child))).toBe(false);
   });
 
   it('rebuilds the explicit path when it is initialized, and a bare `index` still resolves upward from a subdirectory', () => {

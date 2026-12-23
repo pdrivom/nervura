@@ -36,7 +36,7 @@
 # parse-run.mjs's "by type", not the init line.
 #
 # Usage: ab-new-vs-baseline.sh <indexed-repo> "<task>" [baseline-ref]
-#   <indexed-repo>  a repo with a .nervura index (copied per arm)
+#   <indexed-repo>  an indexed repo (copied per arm)
 #   "<task>"        an implementation task, e.g. "Add X to Y and wire it through"
 #   [baseline-ref]  git ref for the BEFORE build (default: HEAD~1)
 # Env:
@@ -53,6 +53,7 @@
 # dist/, so leaving it on injects context through a second, uncontrolled channel
 # and confounds the tool-call counts this script exists to compare.
 set -uo pipefail
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/index-dir.sh"
 
 TARGET="${1:?usage: ab-new-vs-baseline.sh <indexed-repo> \"<task>\" [baseline-ref]}"
 TASK="${2:?task required}"
@@ -64,7 +65,7 @@ OUT="${AGENT_EVAL_OUT:-/tmp/ab-new-vs-baseline}"
 PARSE="$HARNESS/parse-run.mjs"
 
 command -v claude >/dev/null || { echo "claude CLI not on PATH"; exit 1; }
-[ -d "$TARGET/.nervura" ] || { echo "target not indexed: run 'nervura init $TARGET' first"; exit 1; }
+[ -d "$(index_dir "$TARGET")" ] || { echo "target not indexed: run 'nervura init $TARGET' first"; exit 1; }
 if ! git -C "$ENGINE" diff --quiet || ! git -C "$ENGINE" diff --cached --quiet; then
   echo "engine repo has uncommitted changes — commit or stash first (this script checks files out)"; exit 1
 fi
@@ -102,7 +103,7 @@ cp -R "$OUT/t-new" "$OUT/t-base"
 prewarm() { # target — spawn a persistent daemon (current $BIN) and wait for its socket
   pkill -9 -f "serve --mcp --path $1" 2>/dev/null
   CODEGRAPH_DAEMON_IDLE_TIMEOUT_MS=1800000 node "$BIN" serve --mcp --path "$1" </dev/null >/dev/null 2>&1 &
-  node -e 'const fs=require("fs");let n=0;const t=setInterval(()=>{if(fs.existsSync(process.argv[1]+"/.nervura/daemon.sock")){clearInterval(t);process.exit(0)}if(n++>150){clearInterval(t);process.exit(1)}},100)' "$1" \
+  node -e 'const fs=require("fs");let n=0;const t=setInterval(()=>{if(fs.existsSync(require(process.env.NERVURA_DIRECTORY_JS).getCodeGraphDir(process.argv[1])+"/daemon.sock")){clearInterval(t);process.exit(0)}if(n++>150){clearInterval(t);process.exit(1)}},100)' "$1" \
     && echo "  daemon warm: $1" || echo "  WARN: daemon never bound for $1 (arm may run without nervura)"
 }
 

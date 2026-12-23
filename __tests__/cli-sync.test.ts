@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import CodeGraph from '../src/index';
+import { getCodeGraphDir } from '../src/directory';
 
 const BIN = path.resolve(__dirname, '../dist/bin/codegraph.js');
 
@@ -71,7 +72,7 @@ describe('nervura sync reporting', () => {
 
   it.each([false, true])('reports contention and recovers after release (quiet=%s)', (quiet) => {
     fs.writeFileSync(path.join(testDir, 'index.ts'), 'export function changedUnderLock() { return 2; }');
-    const lockPath = path.join(testDir, '.nervura', 'codegraph.lock');
+    const lockPath = path.join(getCodeGraphDir(testDir), 'codegraph.lock');
     fs.writeFileSync(lockPath, String(process.pid));
 
     const locked = sync(quiet);

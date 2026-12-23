@@ -11,6 +11,8 @@ import { resolve, dirname, join } from 'node:path';
 import { readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { tmpdir } from 'node:os';
+import { createRequire as requireFrom } from 'node:module';
+const { getCodeGraphDir } = requireFrom(import.meta.url)('../../dist/directory.js');
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ENGINE = process.env.CG_ENGINE || resolve(HERE, '..', '..');
@@ -60,7 +62,7 @@ const records = [];
 for (const repo of Object.keys(GT)) {
   if (ONLY && !ONLY.has(repo)) continue;
   const dir = join(REPOS, repo);
-  if (!existsSync(join(dir, '.nervura'))) { console.error('skip (not indexed):', repo); continue; }
+  if (!existsSync(getCodeGraphDir(dir))) { console.error('skip (not indexed):', repo); continue; }
   const cg = CodeGraph.openSync(dir);
   const h = new ToolHandler(cg);
   for (const effort of EFFORTS) {

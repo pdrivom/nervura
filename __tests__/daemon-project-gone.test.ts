@@ -25,6 +25,7 @@ import { Daemon, projectGoneReason } from '../src/mcp/daemon';
 import { encodeLockInfo, getDaemonPidPath } from '../src/mcp/daemon-paths';
 import { deregisterDaemon, listDaemons, registerDaemon } from '../src/mcp/daemon-registry';
 import { WASM_RUNTIME_FLAGS } from '../src/extraction/wasm-runtime-flags';
+import { getCodeGraphDir } from '../src/directory';
 
 const BIN = path.resolve(__dirname, '../dist/bin/codegraph.js');
 
@@ -40,7 +41,7 @@ describe('projectGoneReason (#3245)', () => {
 
   beforeEach(() => {
     root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cg-project-gone-')));
-    fs.mkdirSync(path.join(root, '.nervura'));
+    fs.mkdirSync(getCodeGraphDir(root), { recursive: true });
     pidPath = writeLock(root, 4242);
   });
 
@@ -48,7 +49,7 @@ describe('projectGoneReason (#3245)', () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  it('is null while the folder, .nervura/ and a lock naming this daemon are there', () => {
+  it('is null while the folder, its index folder and a lock naming this daemon are there', () => {
     expect(projectGoneReason(root, pidPath, 4242)).toBeNull();
   });
 
@@ -57,9 +58,9 @@ describe('projectGoneReason (#3245)', () => {
     expect(projectGoneReason(root, pidPath, 4242)).toMatch(/was removed/);
   });
 
-  it('reports .nervura/ removed', () => {
-    fs.rmSync(path.join(root, '.nervura'), { recursive: true, force: true });
-    expect(projectGoneReason(root, pidPath, 4242)).toMatch(/\.nervura was removed/);
+  it('reports the index folder removed', () => {
+    fs.rmSync(getCodeGraphDir(root), { recursive: true, force: true });
+    expect(projectGoneReason(root, pidPath, 4242)).toMatch(/indexes.* was removed/);
   });
 
   it('reports the lock file removed, as deleting the folder does on Windows', () => {

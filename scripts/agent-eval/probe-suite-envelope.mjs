@@ -23,6 +23,8 @@ import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { createRequire as requireFrom } from 'node:module';
+const { getCodeGraphDir } = requireFrom(import.meta.url)('../../dist/directory.js');
 
 const CORPUS = process.env.CORPUS ?? '/tmp/codegraph-corpus';
 
@@ -60,7 +62,7 @@ try {
   for (const { id, q } of SUITE) {
     if (only.length > 0 && !only.includes(id)) continue;
     const repo = join(CORPUS, id);
-    if (!existsSync(join(repo, '.nervura', 'codegraph.db'))) {
+    if (!existsSync(join(getCodeGraphDir(repo), 'codegraph.db'))) {
       say(`${id}: no index at ${repo} — skipped`);
       continue;
     }

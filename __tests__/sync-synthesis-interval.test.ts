@@ -13,6 +13,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { CodeGraph, parseSynthMinIntervalEnv } from '../src';
 import { createDatabase } from '../src/db/sqlite-adapter';
+import { getCodeGraphDir } from '../src/directory';
 
 // A sync on a saturated machine can take seconds, and it has to fall inside this.
 const HOLD_MS = 10_000;
@@ -52,7 +53,7 @@ function addRemovedEvent(dir: string): void {
 
 /** `synthesis_pending` as stored, read through a connection of its own. */
 function pending(dir: string): string | null {
-  const { db } = createDatabase(path.join(dir, '.nervura', 'codegraph.db'), { readOnly: true });
+  const { db } = createDatabase(path.join(getCodeGraphDir(dir), 'codegraph.db'), { readOnly: true });
   try {
     const row = db.prepare("SELECT value FROM project_metadata WHERE key = 'synthesis_pending'").get() as { value: string } | undefined;
     return row?.value ?? null;

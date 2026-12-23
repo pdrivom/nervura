@@ -4,12 +4,10 @@
  * every such failure came out as "CodeGraph requires node:sqlite (Node.js
  * 22.5+)", which sent users after their Node version when the file was locked,
  * unreadable, or on a network share. That hint is now only for a runtime that
- * cannot load `node:sqlite` at all (./node-sqlite.ts); an index Windows and WSL
- * share keeps its own guidance (./wsl-shared-index.ts).
+ * cannot load `node:sqlite` at all (./node-sqlite.ts).
  */
 
 import { NodeSqliteUnavailableError } from './node-sqlite';
-import { toWslSharedIndexError, WslSharedIndexError } from './wsl-shared-index';
 
 /** SQLite's primary result codes, by number. node:sqlite reports the extended code; its low byte is the primary one. */
 const SQLITE_CODE_NAMES: readonly string[] = [
@@ -67,17 +65,14 @@ export class DatabaseOpenError extends Error {
 
 /**
  * The error to throw for `err`, raised while opening the database at
- * `dbPath`: the Windows/WSL guidance for an index the two share, a
- * {@link DatabaseOpenError} for any other failure SQLite reported (it carries
+ * `dbPath`: a {@link DatabaseOpenError} for any other failure SQLite reported (it carries
  * a result code), and anything else unchanged, the missing-`node:sqlite`
  * explanation included.
  */
 export function toDatabaseOpenError(err: unknown, dbPath: string): unknown {
-  if (err instanceof DatabaseOpenError || err instanceof WslSharedIndexError || err instanceof NodeSqliteUnavailableError) {
+  if (err instanceof DatabaseOpenError || err instanceof NodeSqliteUnavailableError) {
     return err;
   }
-  const shared = toWslSharedIndexError(err, dbPath);
-  if (shared) return shared;
   if (err instanceof Error && typeof (err as { errcode?: unknown }).errcode === 'number') {
     return new DatabaseOpenError(err, dbPath);
   }
@@ -86,7 +81,7 @@ export function toDatabaseOpenError(err: unknown, dbPath: string): unknown {
 
 /**
  * A project's index exists but could not be opened: what a caller reports as
- * that, not as "no index here". The Windows/WSL case has its own guidance.
+ * that, not as "no index here".
  */
 export function isDatabaseOpenFailure(err: unknown): err is DatabaseOpenError | NodeSqliteUnavailableError {
   return err instanceof DatabaseOpenError || err instanceof NodeSqliteUnavailableError;

@@ -10,11 +10,8 @@
  * wasm fallback. When run from source instead, it requires Node >= 22.5.
  */
 
-import * as path from 'path';
 import { loadNodeSqlite } from './node-sqlite';
-import { plantedInIndexFolder } from '../directory';
 import { toDatabaseOpenError } from './open-error';
-import { toWslSharedIndexError } from './wsl-shared-index';
 
 export interface SqliteStatement {
   run(...params: any[]): { changes: number; lastInsertRowid: number | bigint };
@@ -76,24 +73,10 @@ export type SqliteBackend = 'node-sqlite';
 class NodeSqliteAdapter implements SqliteDatabase {
   private _db: any;
   private _txDepth = 0;
-  private readonly _dbPath: string;
 
   constructor(dbPath: string, opts?: { readOnly?: boolean }) {
     const { DatabaseSync } = loadNodeSqlite();
-    this._dbPath = dbPath;
     this._db = opts?.readOnly ? new DatabaseSync(dbPath, { readOnly: true }) : new DatabaseSync(dbPath);
-  }
-
-  /**
-   * What a failed call throws: the error itself, or — for a "disk I/O error"
-   * on a WSL index that Windows CodeGraph shares — the actionable rewrite
-   * (#995). Every open runs its PRAGMAs and first reads through the methods
-   * below, and so does every later query. `iterate()` is left raw: a
-   * row-by-row wrapper would tax the unbounded scans it exists for, and a
-   * session reads through `get`/`all` long before it reaches one.
-   */
-  private failure(err: unknown): unknown {
-    return toWslSharedIndexError(err, this._dbPath) ?? err;
   }
 
   get inTransaction(): boolean | undefined {
@@ -108,39 +91,20 @@ class NodeSqliteAdapter implements SqliteDatabase {
     // node:sqlite matches better-sqlite3's calling convention (variadic
     // positional args, or a single object for @named params), so params forward
     // through unchanged.
-    let stmt: any;
-    try {
-      stmt = this._db.prepare(sql);
-    } catch (err) {
-      throw this.failure(err);
-    }
-    const failure = (err: unknown): unknown => this.failure(err);
+    const stmt: any = this._db.prepare(sql);
     return {
       run(...params: any[]) {
-        let r: any;
-        try {
-          r = stmt.run(...params);
-        } catch (err) {
-          throw failure(err);
-        }
+        const r = stmt.run(...params);
         return {
           changes: Number(r?.changes ?? 0),
           lastInsertRowid: r?.lastInsertRowid ?? 0,
         };
       },
       get(...params: any[]) {
-        try {
-          return stmt.get(...params);
-        } catch (err) {
-          throw failure(err);
-        }
+        return stmt.get(...params);
       },
       all(...params: any[]) {
-        try {
-          return stmt.all(...params);
-        } catch (err) {
-          throw failure(err);
-        }
+        return stmt.all(...params);
       },
       iterate(...params: any[]) {
         return stmt.iterate(...params);
@@ -154,11 +118,7 @@ class NodeSqliteAdapter implements SqliteDatabase {
   }
 
   exec(sql: string): void {
-    try {
-      this._db.exec(sql);
-    } catch (err) {
-      throw this.failure(err);
-    }
+    this._db.exec(sql);
   }
 
   pragma(str: string, options?: { simple?: boolean }): any {
@@ -216,15 +176,6 @@ class NodeSqliteAdapter implements SqliteDatabase {
 }
 
 /**
- * Before every open, not only a project's first: a checkout can replace the
- * index folder's files while a server has the project open.
- */
-export function refusePlanted(dbPath: string): void {
-  const planted = plantedInIndexFolder(path.dirname(dbPath));
-  if (planted) throw new Error(`${planted}, so the index is not opened. Remove it, then run init again.`);
-}
-
-/**
  * Create a database connection backed by `node:sqlite`.
  *
  * Returns the active backend alongside the db so each `DatabaseConnection` can
@@ -232,7 +183,6 @@ export function refusePlanted(dbPath: string): void {
  * a process-global would race.
  */
 export function createDatabase(dbPath: string, opts?: { readOnly?: boolean }): { db: SqliteDatabase; backend: SqliteBackend } {
-  refusePlanted(dbPath);
   try {
     return { db: new NodeSqliteAdapter(dbPath, opts), backend: 'node-sqlite' };
   } catch (error) {

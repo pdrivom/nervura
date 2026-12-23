@@ -18,6 +18,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { createRequire } from 'node:module';
 
 const arg = process.argv[2];
 if (!arg) {
@@ -26,7 +27,8 @@ if (!arg) {
 }
 let dbPath = arg;
 if (fs.statSync(arg).isDirectory()) {
-  dbPath = path.join(arg, '.nervura', 'codegraph.db');
+  const { getCodeGraphDir } = createRequire(import.meta.url)('../dist/directory.js');
+  dbPath = path.join(getCodeGraphDir(arg), 'codegraph.db');
 }
 const db = new DatabaseSync(dbPath, { readOnly: true });
 
