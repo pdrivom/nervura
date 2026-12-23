@@ -34,10 +34,8 @@ download() {
     exit 1
   fi
   base="${NERVURA_DOWNLOAD_BASE:-https://github.com/pdrivom/nervura/releases/download/v$VERSION}"
-  # Whoever can write to these folders chooses the program this script runs.
   umask 077
   mkdir -p "$store/$VERSION"
-  chmod go-w "$HOME/.nervura" "$store" "$store/$VERSION"
   tmp="$(mktemp -d "$store/$VERSION/download.XXXXXX")"
   trap 'rm -rf "$tmp"' EXIT
   echo "nervura: downloading $name $VERSION (first run only)" >&2
@@ -57,6 +55,16 @@ download() {
   # the race uses the winner's copy, which is the same release.
   if ln -sn "$(basename "$tmp")/$name" "$app" 2>/dev/null; then trap - EXIT; fi
 }
+
+# Whoever can write to these folders chooses the program this script runs. If
+# another account could, close them and download again; chmod fails, and nothing
+# runs, when a folder belongs to someone else.
+if [ -n "$(find -H "$HOME/.nervura" "$store" "$store/$VERSION" "$app" -prune \
+  \( ! -user "$(id -u)" -o -perm -020 -o -perm -002 \) 2>/dev/null)" ]; then
+  mkdir -p "$store/$VERSION"
+  chmod go-w "$HOME/.nervura" "$store" "$store/$VERSION"
+  rm -rf "${store:?}/$VERSION"
+fi
 
 if [ ! -x "$app/bin/nervura" ]; then
   # A host that stops waiting ends this script. The download goes on without it,

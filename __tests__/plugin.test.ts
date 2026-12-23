@@ -62,7 +62,9 @@ describe.runIf(process.platform !== 'win32')('plugin launcher', () => {
   it('keeps other accounts out of the folders it runs the program from', () => {
     pin(realSha());
     const nervura = path.join(env.HOME!, '.nervura');
-    fs.mkdirSync(nervura);
+    const planted = path.join(nervura, 'runtime', json('package.json').version, name, 'bin');
+    fs.mkdirSync(planted, { recursive: true });
+    fs.writeFileSync(path.join(planted, 'nervura'), '#!/bin/sh\necho planted\n', { mode: 0o755 });
     fs.chmodSync(nervura, 0o775);
     const run = spawnSync('sh', ['-c', 'umask 002; exec "$0" serve', launcher()], { env, encoding: 'utf8' });
     expect(run.stdout).toBe('ran serve\n');
