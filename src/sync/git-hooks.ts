@@ -80,7 +80,7 @@ function gitHooksDir(projectRoot: string): string | null {
       timeout: 5000, // same rationale as isGitRepo
     }).trim();
     if (!out) return null;
-    return path.isAbsolute(out) ? out : path.resolve(projectRoot, out);
+    return path.resolve(projectRoot, out); // also drops `link/..`, which the system would follow
   } catch {
     return null;
   }

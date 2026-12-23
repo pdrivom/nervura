@@ -303,6 +303,14 @@ describe('init --yes with the watcher off', () => {
     expect(fs.readdirSync(elsewhere)).toEqual([]);
   });
 
+  it.runIf(process.platform !== 'win32')('makes no folder outside through a link and `..`', async () => {
+    fs.mkdirSync(path.join(elsewhere, 'inner'));
+    fs.symlinkSync(path.join(elsewhere, 'inner'), path.join(project, 'l'));
+    execFileSync('git', ['config', 'core.hooksPath', `${project}/l/../made`], { cwd: project });
+    await offerWatchFallback(clack, project, { yes: true });
+    expect(fs.readdirSync(elsewhere)).toEqual(['inner']);
+  });
+
   it.runIf(process.platform !== 'win32')('writes nothing through a hook that is a link', async () => {
     fs.mkdirSync(path.join(project, '.git', 'hooks'), { recursive: true });
     for (const [name, content] of [['full', '# mine\n'], ['missing', null]] as const) {

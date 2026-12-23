@@ -127,19 +127,37 @@ export function getCodeGraphDir(projectRoot: string): string {
   return path.join(projectRoot, codeGraphDirNameFor(projectRoot));
 }
 
+/** What ends a SQLite rollback journal that names a super-journal. */
+const SUPER_JOURNAL_END = Buffer.from('d9d505f920a163d7', 'hex');
+
 /**
- * The first symbolic link standing where the index folder or an entry of it
- * should be, or null. Nervura makes none. A repository can carry them, and the
- * files written here (database, log, locks) would land wherever they point, so
- * such a folder is neither an index nor a place to put one.
+ * What in the index folder could make Nervura write or delete elsewhere, as a
+ * sentence, or null. Nervura makes neither of these, but a repository can carry
+ * them, so such a folder is neither an index nor a place to put one:
+ *   - a symbolic link: the database, log and locks would land where it points;
+ *   - a rollback journal naming a super-journal: SQLite up to at least 3.53.1
+ *     deletes the file it names, whatever that is, when the database is opened.
  */
-export function linkInIndexFolder(projectRoot: string): string | null {
+export function plantedInIndexFolder(projectRoot: string): string | null {
   const dir = getCodeGraphDir(projectRoot);
   const stat = fs.lstatSync(dir, { throwIfNoEntry: false });
-  if (stat?.isSymbolicLink()) return dir;
+  if (stat?.isSymbolicLink()) return `${dir} is a symbolic link`;
   if (!stat?.isDirectory()) return null;
   const link = fs.readdirSync(dir, { withFileTypes: true }).find((entry) => entry.isSymbolicLink());
-  return link ? path.join(dir, link.name) : null;
+  if (link) return `${path.join(dir, link.name)} is a symbolic link`;
+
+  const journal = path.join(dir, 'codegraph.db-journal');
+  const journalStat = fs.lstatSync(journal, { throwIfNoEntry: false });
+  if (!journalStat) return null;
+  if (!journalStat.isFile()) return `${journal} is not a file`;
+  const end = Buffer.alloc(SUPER_JOURNAL_END.length);
+  const fd = fs.openSync(journal, 'r');
+  try {
+    fs.readSync(fd, end, 0, end.length, Math.max(0, journalStat.size - end.length));
+  } finally {
+    fs.closeSync(fd);
+  }
+  return end.equals(SUPER_JOURNAL_END) ? `${journal} names another file to delete` : null;
 }
 
 /**
@@ -164,7 +182,7 @@ export function isInitialized(projectRoot: string): boolean {
   if (!fs.existsSync(codegraphDir) || !fs.statSync(codegraphDir).isDirectory()) {
     return false;
   }
-  if (linkInIndexFolder(projectRoot)) return false;
+  if (plantedInIndexFolder(projectRoot)) return false;
   // Must have codegraph.db, not just .codegraph folder
   const dbPath = path.join(codegraphDir, 'codegraph.db');
   let st: fs.Stats;
@@ -1045,9 +1063,9 @@ export function createDirectory(projectRoot: string): void {
     throw new Error(`Nervura already initialized in ${projectRoot}`);
   }
 
-  const link = linkInIndexFolder(projectRoot);
-  if (link) {
-    throw new Error(`${link} is a symbolic link, so nothing is written there. Remove it, then run init again.`);
+  const planted = plantedInIndexFolder(projectRoot);
+  if (planted) {
+    throw new Error(`${planted}, so nothing is written there. Remove it, then run init again.`);
   }
 
   // Create main directory (if it doesn't exist)

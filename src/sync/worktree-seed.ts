@@ -10,7 +10,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { loadNodeSqlite } from '../db/node-sqlite';
-import { findNearestCodeGraphRoot, getCodeGraphDir, isInitialized, linkInIndexFolder, LOCAL_ONLY_GITIGNORE_CONTENT } from '../directory';
+import { findNearestCodeGraphRoot, getCodeGraphDir, isInitialized, plantedInIndexFolder, LOCAL_ONLY_GITIGNORE_CONTENT } from '../directory';
 import { git } from '../git';
 import { sensitiveDirectoryRefusal } from '../utils';
 import { gitCommonDir } from './worktree';
@@ -26,7 +26,7 @@ import { gitCommonDir } from './worktree';
 export function seedWorktreeIndex(startPath: string): string | null {
   try {
     const root = linkedWorktreeRoot(startPath);
-    if (!root || sensitiveDirectoryRefusal(root) || linkInIndexFolder(root)) return null;
+    if (!root || sensitiveDirectoryRefusal(root) || plantedInIndexFolder(root)) return null;
     const nearest = findNearestCodeGraphRoot(startPath);
     if (nearest && !path.relative(root, nearest).startsWith('..')) return null;
     const source = siblingWorktrees(root).find((sibling) => isInitialized(sibling));
