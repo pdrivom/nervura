@@ -27,7 +27,7 @@ app="$store/$VERSION/$name"
 CODEGRAPH_HOST_PPID="${CODEGRAPH_HOST_PPID:-$PPID}"
 export CODEGRAPH_HOST_PPID
 
-if [ ! -x "$app/bin/nervura" ]; then
+download() {
   want="$(awk -v f="$name.tar.gz" '$2 == f { print $1 }' "$PLUGIN/runtime.sha256")"
   if [ -z "$want" ]; then
     echo "nervura: this plugin version has no pinned release for $os-$arch" >&2
@@ -37,7 +37,6 @@ if [ ! -x "$app/bin/nervura" ]; then
   mkdir -p "$store/$VERSION"
   tmp="$(mktemp -d "$store/$VERSION/download.XXXXXX")"
   trap 'rm -rf "$tmp"' EXIT
-  trap 'exit 1' HUP INT TERM
   echo "nervura: downloading $name $VERSION (first run only)" >&2
   curl -fsSL "$base/$name.tar.gz" -o "$tmp/app.tar.gz"
   if command -v sha256sum >/dev/null 2>&1; then
@@ -53,8 +52,14 @@ if [ ! -x "$app/bin/nervura" ]; then
   rm "$tmp/app.tar.gz"
   # Making the link is the one step that can happen once. A session that loses
   # the race uses the winner's copy, which is the same release.
-  if ln -sn "$(basename "$tmp")/$name" "$app" 2>/dev/null; then :; else rm -rf "$tmp"; fi
-  trap - EXIT HUP INT TERM
+  if ln -sn "$(basename "$tmp")/$name" "$app" 2>/dev/null; then trap - EXIT; fi
+}
+
+if [ ! -x "$app/bin/nervura" ]; then
+  # A host that stops waiting ends this script. The download goes on without it,
+  # so the next session finds the program in place.
+  (trap '' HUP INT TERM; download) </dev/null >&2 &
+  wait "$!"
 fi
 
 exec "$app/bin/nervura" "$@"

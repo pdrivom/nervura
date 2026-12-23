@@ -2,7 +2,7 @@
  * The plugin folder: one version everywhere, and a launcher that runs only the
  * release it is pinned to.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -66,6 +66,18 @@ describe.runIf(process.platform !== 'win32')('plugin launcher', () => {
       expect(run.status).not.toBe(0);
       expect(run.stdout).toBe('');
     }
+  });
+
+  it('finishes the download when the host stops waiting for it', async () => {
+    pin(realSha());
+    const shim = path.join(temp, 'shim');
+    fs.mkdirSync(shim);
+    fs.writeFileSync(path.join(shim, 'curl'), `#!/bin/sh\ntouch '${temp}/started'\nsleep 1\nexec /usr/bin/curl "$@"\n`, { mode: 0o755 });
+    const run = spawn(launcher(), ['serve'], { env: { ...env, PATH: `${shim}:${env.PATH}` }, stdio: 'ignore' });
+    await vi.waitUntil(() => fs.existsSync(path.join(temp, 'started')), { timeout: 5000 });
+    run.kill('SIGTERM');
+    const app = path.join(env.HOME!, '.nervura', 'runtime', json('package.json').version, name, 'bin', 'nervura');
+    await vi.waitUntil(() => fs.existsSync(app), { timeout: 10_000 });
   });
 
   it('leaves one copy when several sessions start at once', async () => {
