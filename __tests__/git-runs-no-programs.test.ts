@@ -47,6 +47,20 @@ describe.runIf(process.platform !== 'win32')('programs named by a repository', (
 
   afterEach(() => fs.rmSync(temp, { recursive: true, force: true }));
 
+  it.each([['an equals sign', 'a=b'], ['bytes that are not UTF-8', Buffer.from([0xff])]])('are not run for a filter named with %s', async (_, name) => {
+    const config = path.join(project, '.git', 'config');
+    fs.appendFileSync(config, Buffer.concat([Buffer.from('[filter "'), Buffer.from(name), Buffer.from(`"]\n\tclean = ${program}\n`)]));
+    fs.writeFileSync(path.join(project, '.gitattributes'), Buffer.concat([Buffer.from('*.ts filter='), Buffer.from(name), Buffer.from('\n')]));
+    const cg = await CodeGraph.init(project, { index: true });
+    try {
+      fs.writeFileSync(path.join(project, 'a.ts'), 'export function second() {}\n');
+      expect(cg.getChangedFiles().modified).toContain('a.ts');
+      expect(fs.existsSync(ran)).toBe(false);
+    } finally {
+      cg.close();
+    }
+  });
+
   it('are not run by an index or a sync, which still see every change', async () => {
     const cg = await CodeGraph.init(project, { index: true });
     try {

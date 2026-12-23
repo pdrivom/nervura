@@ -21,11 +21,11 @@ type GitOptions = Omit<ExecFileSyncOptions, 'env'> & { timeout: number };
  * than `--no-optional-locks`, which git older than 2.15 rejects.
  */
 export function git(args: string[], options: GitOptions): string {
-  return execFileSync('git', ['-c', 'core.fsmonitor=', ...args], {
+  return execFileSync('git', ['-c', 'core.fsmonitor=', '-c', 'fetch.bundleURI=', ...args], {
     windowsHide: true,
     ...options,
     encoding: 'utf8',
-    env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_ALLOW_PROTOCOL: '' },
+    env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' },
   });
 }
 
@@ -35,15 +35,12 @@ export function git(args: string[], options: GitOptions): string {
  * Submodules are not entered: their filters are theirs, not listed here.
  */
 export function gitStatus(args: string[], options: GitOptions): string {
-  let names = '';
-  try {
-    names = git(['config', '-z', '--name-only', '--get-regexp', '^filter\\..*\\.(clean|process|required)$'], options);
-  } catch (err) {
-    if ((err as { status?: number }).status !== 1) throw err; // 1: no filter is configured
-  }
-  const off = names.split('\0').filter(Boolean).flatMap((name) => {
-    // `-c` ends the name at its first `=`, so such a filter would stay on.
-    if (name.includes('=')) throw new Error(`git filter with "=" in its name: ${JSON.stringify(name)}`);
+  // Listed whole and matched here: git's own matching skips names its locale cannot read.
+  const names = git(['config', '-z', '--name-only', '--list'], options).split('\0');
+  const off = names.filter((name) => /^filter\..*\.(clean|process|required)$/s.test(name)).flatMap((name) => {
+    // A filter `-c` cannot name would stay on: it ends the name at the first
+    // `=`, and U+FFFD stands for bytes that were not UTF-8.
+    if (/[=\uFFFD]/.test(name)) throw new Error(`git filter that cannot be turned off: ${JSON.stringify(name)}`);
     return ['-c', name.endsWith('.required') ? `${name}=false` : `${name}=`];
   });
   return git([...off, 'status', '--ignore-submodules=dirty', ...args], options);

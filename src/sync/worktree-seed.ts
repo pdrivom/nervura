@@ -60,12 +60,22 @@ function siblingWorktrees(root: string): string[] {
   });
   const own = fs.realpathSync(root);
   const repository = gitCommonDir(root);
-  if (!repository) return [];
+  if (!repository || !isRegisteredWorktree(root, repository)) return [];
   return list
     .split(/\r?\n/)
     .filter((line) => line.startsWith('worktree '))
     .map((line) => line.slice('worktree '.length))
     .filter((dir) => fs.existsSync(dir) && fs.realpathSync(dir) !== own && gitCommonDir(dir) === repository);
+}
+
+/** Whether `repository` names `root` as a worktree of its own, not only the reverse. */
+function isRegisteredWorktree(root: string, repository: string): boolean {
+  const gitDir = fs.realpathSync(
+    git(['rev-parse', '--absolute-git-dir'], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }).trim(),
+  );
+  if (path.dirname(gitDir) !== path.join(repository, 'worktrees')) return false;
+  const back = fs.readFileSync(path.join(gitDir, 'gitdir'), 'utf8').trim();
+  return fs.realpathSync(path.resolve(gitDir, back)) === fs.realpathSync(path.join(root, '.git'));
 }
 
 function copyIndex(sourceRoot: string, root: string): boolean {

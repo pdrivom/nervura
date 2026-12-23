@@ -234,6 +234,7 @@ Formatting rules for any entry (anywhere — `[Unreleased]` or otherwise):
 
 ## House rules
 
+- **A repository is untrusted input.** Run git only through `src/git.ts`, never write into an index folder without `linkInIndexFolder` having passed (`isInitialized` and `createDirectory` check it), and read [SECURITY.md](SECURITY.md) before adding a file, process or network path.
 - When changing what the MCP tools do or how agents should use them, edit `src/mcp/server-instructions.ts` — it is the **single source of truth** for agent-facing tool guidance (issue #529).
 - **Before adding or extending a router, a web framework, or a language's `WHEN` rules, read `docs/design/framework-coverage.md`.** It is the standing answer to "what is supported and what is left" across the three axes (route nodes → Entry points, `navigates` edges → Screens, branch-guard rules → the `WHEN` labels), with what each remaining item needs, the traps that have already cost debugging time, and the queries to re-verify it. Update it in the same change that moves a row.
 - Nervura provides **code context**, not product requirements. For new features, ask the user about UX, edge cases, and acceptance criteria — the graph won't tell you.

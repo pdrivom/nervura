@@ -106,6 +106,15 @@ describe('seeding a worktree index', () => {
     });
   });
 
+  it.each(['', '/worktrees/feature'])('does not copy the index of a project whose git folder%s a .git file points at', async (inside) => {
+    await indexMain();
+    const claimed = path.join(temp, 'claimed');
+    fs.mkdirSync(claimed);
+    fs.writeFileSync(path.join(claimed, '.git'), `gitdir: ${main}/.git${inside}\n`);
+    expect(git(claimed, 'rev-parse', '--git-common-dir').trim()).toContain(main);
+    expect(seedWorktreeIndex(claimed)).toBeNull();
+  });
+
   it('does not copy the index of a project the .git file only claims', async () => {
     await indexMain();
     const fake = path.join(temp, 'fake');
