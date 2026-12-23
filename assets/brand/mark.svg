@@ -1,24 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Nervura">
-  <path d="M256 52 C382 128 414 262 256 440 C98 262 130 128 256 52 Z" fill="#2F8F5B"/>
-  <g stroke="#0F2A20" stroke-width="16" stroke-linecap="round" fill="none">
-    <path d="M256 112 V476"/>
-    <path d="M256 190 L346 166"/>
-    <path d="M256 190 L166 166"/>
-    <path d="M256 268 L352 238"/>
-    <path d="M256 268 L160 238"/>
-    <path d="M256 346 L314 318"/>
-    <path d="M256 346 L198 318"/>
-  </g>
-  <g fill="#F4F1E6">
-    <circle cx="256" cy="112" r="19"/>
-    <circle cx="346" cy="166" r="19"/>
-    <circle cx="166" cy="166" r="19"/>
-    <circle cx="352" cy="238" r="19"/>
-    <circle cx="160" cy="238" r="19"/>
-    <circle cx="314" cy="318" r="19"/>
-    <circle cx="198" cy="318" r="19"/>
-    <circle cx="256" cy="190" r="14"/>
-    <circle cx="256" cy="268" r="14"/>
-    <circle cx="256" cy="346" r="14"/>
-  </g>
+  <defs>
+    <linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#16382B"/><stop offset="1" stop-color="#081A13"/></linearGradient>
+    <linearGradient id="u" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#A6EF9A"/><stop offset="1" stop-color="#3CC47C"/></linearGradient>
+    <linearGradient id="d" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4FCB82"/><stop offset="1" stop-color="#138A57"/></linearGradient>
+  </defs>
+  <path d="M112 400 C64 206 196 84 424 88 Z" fill="url(#u)"/><path d="M424 88 C428 316 306 448 112 400 Z" fill="url(#d)"/><g stroke="#0B2219" stroke-width="21" stroke-linecap="round" fill="none"><path d="M76 436 L336 176"/><path d="M176 336 V220"/><path d="M176 336 H292"/><path d="M258 254 V168"/><path d="M258 254 H344"/></g><g fill="#0B2219"><rect x="149" y="193" width="54" height="54" rx="13.5"/><rect x="265" y="309" width="54" height="54" rx="13.5"/><rect x="235" y="145" width="46" height="46" rx="11.5"/><rect x="321" y="231" width="46" height="46" rx="11.5"/><rect x="309" y="149" width="54" height="54" rx="13.5"/></g>
 </svg>
