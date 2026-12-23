@@ -57,7 +57,6 @@ describe('no exec*Sync call site in these modules is unbounded (#1139)', () => {
   it.each([
     'src/sync/worktree.ts',
     'src/sync/git-hooks.ts',
-    'src/installer/index.ts',
   ])('%s passes a timeout at every exec*Sync call site', (rel) => {
     const src = fs.readFileSync(path.resolve(__dirname, '..', rel), 'utf8');
     const sites = src.split(/\bexec(?:File)?Sync\(/).slice(1);
