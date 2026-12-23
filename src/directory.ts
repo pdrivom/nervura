@@ -30,13 +30,31 @@ function indexesDir(): string {
 }
 
 /**
- * Whether only this user can have put something in the folder of indexes. What
+ * Whether only this user can have put something in `~/.nervura/<name>`. What
  * another account could write to may hold a link or an index of its making.
  */
-function indexesDirIsPrivate(): boolean {
+export function isPrivateFolder(name: string): boolean {
   if (process.platform === 'win32') return true;
-  const stat = fs.lstatSync(indexesDir(), { throwIfNoEntry: false });
-  return !!stat && stat.isDirectory() && stat.uid === process.getuid?.() && (stat.mode & 0o022) === 0;
+  // The user may keep ~/.nervura itself elsewhere, through a link of their own.
+  const stats = [
+    fs.statSync(nervuraHome(), { throwIfNoEntry: false }),
+    fs.lstatSync(path.join(nervuraHome(), name), { throwIfNoEntry: false }),
+  ];
+  return stats.every((stat) => stat?.isDirectory() && stat.uid === process.getuid?.() && (stat.mode & 0o022) === 0);
+}
+
+/** Make `~/.nervura/<name>` for this user alone, empty if another account could write to it. */
+export function makePrivateFolder(name: string): string {
+  const dir = path.join(nervuraHome(), name);
+  const posix = process.platform !== 'win32';
+  fs.mkdirSync(nervuraHome(), { recursive: true, mode: 0o700 });
+  // First the folder around it, or another account could still swap what is checked next.
+  if (posix) fs.chmodSync(nervuraHome(), 0o700);
+  if (!isPrivateFolder(name)) fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (posix) fs.chmodSync(dir, 0o700);
+  if (!isPrivateFolder(name)) throw new Error(`${dir} belongs to another account.`);
+  return dir;
 }
 
 /**
@@ -58,11 +76,10 @@ const PROJECT_FILE = 'project';
 
 /** Make a project's index folder, for this user alone, and return its path. */
 export function makeIndexFolder(projectRoot: string): string {
-  if (!indexesDirIsPrivate()) fs.rmSync(indexesDir(), { recursive: true, force: true });
+  makePrivateFolder('indexes');
   removeIndexesOfGoneProjects();
   const dir = getCodeGraphDir(projectRoot);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  if (process.platform !== 'win32') fs.chmodSync(indexesDir(), 0o700);
   fs.writeFileSync(path.join(dir, PROJECT_FILE), canonicalProjectRoot(projectRoot));
   return dir;
 }
@@ -116,7 +133,7 @@ function isGone(file: string): boolean {
 export function isInitialized(projectRoot: string): boolean {
   const codegraphDir = getCodeGraphDir(projectRoot);
   // The index outlives a deleted project, which is not one to open.
-  if (!fs.existsSync(projectRoot) || !indexesDirIsPrivate()) return false;
+  if (!fs.existsSync(projectRoot) || !isPrivateFolder('indexes')) return false;
   const dbPath = path.join(codegraphDir, 'codegraph.db');
   let st: fs.Stats;
   try {

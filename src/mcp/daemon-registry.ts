@@ -20,7 +20,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import { canonicalProjectRoot, nervuraHome } from '../directory';
+import { canonicalProjectRoot, isPrivateFolder, makePrivateFolder, nervuraHome } from '../directory';
 import {
   getDaemonPidPath,
   getDaemonSocketCandidates,
@@ -90,7 +90,7 @@ export function isProcessAlive(pid: number): boolean {
 /** Best-effort: record this daemon so `list`/`stop --all` can find it. */
 export function registerDaemon(rec: DaemonRecord): void {
   try {
-    fs.mkdirSync(getRegistryDir(), { recursive: true, mode: 0o700 });
+    makePrivateFolder('daemons');
     fs.writeFileSync(recordPath(rec.root), JSON.stringify(rec, null, 2) + '\n', { mode: 0o600 });
   } catch {
     /* best-effort — list's liveness prune tolerates a missing record */
@@ -123,12 +123,13 @@ export function deregisterDaemon(root: string, pid?: number): void {
  */
 export function listDaemons(opts: { prune?: boolean } = {}): DaemonRecord[] {
   const prune = opts.prune ?? true;
+  if (!isPrivateFolder('daemons')) return []; // none yet, or another account could have written it
   const dir = getRegistryDir();
   let files: string[];
   try {
     files = fs.readdirSync(dir).filter((f) => f.endsWith('.json'));
   } catch {
-    return []; // no registry dir yet
+    return [];
   }
 
   const live: DaemonRecord[] = [];

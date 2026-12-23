@@ -7,10 +7,11 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
+import { ToolHandler } from '../src/mcp/tools';
 import * as os from 'os';
 import { CodeGraph } from '../src';
 import { Node, Edge } from '../src/types';
-import { isInitialized, getCodeGraphDir, validateDirectory, isCodeGraphDataDir, nervuraHome } from '../src/directory';
+import { isInitialized, getCodeGraphDir, validateDirectory, isCodeGraphDataDir, makePrivateFolder, nervuraHome } from '../src/directory';
 import { DatabaseConnection, getDatabasePath, removeDatabaseFiles } from '../src/db';
 import { CURRENT_SCHEMA_VERSION } from '../src/db/migrations';
 
@@ -467,6 +468,16 @@ describe('where an index lives', () => {
     expect(fs.statSync(indexes).mode & 0o777).toBe(0o700);
   });
 
+  it.runIf(process.platform !== 'win32')('is not used while another account could swap the folder around it', () => {
+    const own = path.join(os.homedir(), '.nervura');
+    CodeGraph.initSync(tempDir).close();
+    fs.chmodSync(own, 0o777);
+    expect(CodeGraph.isInitialized(tempDir)).toBe(false);
+    makePrivateFolder('indexes');
+    expect(fs.statSync(own).mode & 0o777).toBe(0o700);
+    expect(CodeGraph.isInitialized(tempDir)).toBe(true);
+  });
+
   it('is never in the folder Nervura runs in, even with an empty HOME', () => {
     const home = process.env.HOME;
     process.env.HOME = '';
@@ -477,12 +488,19 @@ describe('where an index lives', () => {
     const [project, other] = ['project', 'other'].map((name) => path.join(tempDir, name));
     for (const dir of [project!, other!]) fs.mkdirSync(dir);
     fs.writeFileSync(path.join(other!, 'a.ts'), 'export function elsewhere() {}\n');
-    const cg = CodeGraph.initSync(project!);
-    fs.rmdirSync(project!);
+    fs.writeFileSync(path.join(project!, 'a.ts'), 'export function here() {}\n');
+    const cg = await CodeGraph.init(project!, { index: true });
+    const server = new ToolHandler(cg);
+    expect((await server.execute('nervura_explore', { query: 'here' })).content[0]!.text).toContain('function here');
+    fs.rmSync(project!, { recursive: true });
     fs.symlinkSync(other!, project!, 'junction');
     await expect(cg.sync()).rejects.toThrow('another folder');
     await expect(cg.indexAll()).rejects.toThrow('another folder');
     expect(cg.getNodesByName('elsewhere')).toEqual([]);
+    const answer = await server.execute('nervura_explore', { query: 'here' });
+    expect(answer.content[0]!.text).toContain('another folder');
+    expect(answer.content[0]!.text).not.toContain('elsewhere');
+    expect(answer.isError).toBeFalsy();
     cg.close();
   });
 

@@ -2865,11 +2865,18 @@ export class ToolHandler {
    * before handing it to a tool. Otherwise the daemon keeps serving the
    * pre-removal snapshot from its now-unlinked file handle until restart — and
    * because the daemon registry is keyed by path, a same-path recreate routes
-   * new clients straight back to this same stale daemon (#925). The check is one
-   * stat() and a no-op unless the inode actually changed; it never throws into a
-   * tool call.
+   * new clients straight back to this same stale daemon (#925). That check is
+   * one stat() and a no-op unless the inode actually changed; it never throws
+   * into a tool call.
    */
   private freshen(cg: CodeGraph): CodeGraph {
+    // Its files would be read through the link that took the folder's place.
+    if (cg.isMoved()) {
+      throw new NotIndexedError(
+        `${cg.getProjectRoot()} now leads to another folder than the one that was indexed. ` +
+        'Use your built-in tools (Read/Grep/Glob) for it.'
+      );
+    }
     try {
       if (cg.reopenIfReplaced()) {
         process.stderr.write(

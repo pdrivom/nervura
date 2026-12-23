@@ -53,6 +53,7 @@ describe('idle release order (#2087)', () => {
     const lifecycle: ProjectLifecycle = {
       open: (root) => ({
         getProjectRoot: () => root,
+        isMoved: () => false,
         reopenIfReplaced: () => false,
         close: () => {},
       }) as unknown as CodeGraph,

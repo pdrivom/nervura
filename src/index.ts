@@ -37,6 +37,7 @@ import { QueryBuilder, type DeprioritizedPathMatcher, type ObjectMemberScanBudge
 import { importPathKeys, moduleReferenceKeys } from './db/reference-tail';
 import {
   isInitialized,
+  isPrivateFolder,
   createDirectory,
   removeDirectory,
   validateDirectory,
@@ -220,12 +221,17 @@ export class CodeGraph {
   /** Where this index is, by the folder the project was when it was opened. */
   private readonly indexDir: string;
 
+  /** Whether the project's folder now leads to another one, whose files are not this index's. */
+  isMoved(): boolean {
+    return fs.existsSync(this.projectRoot) && getCodeGraphDir(this.projectRoot) !== this.indexDir;
+  }
+
   /**
    * A pull can put a link where a sub-project's folder was. Indexing through it
    * would bring in a folder nobody asked to index.
    */
   private refuseMovedProject(): void {
-    if (fs.existsSync(this.projectRoot) && getCodeGraphDir(this.projectRoot) !== this.indexDir) {
+    if (this.isMoved()) {
       throw new Error(`${this.projectRoot} now leads to another folder, so it was not indexed.`);
     }
   }
@@ -396,7 +402,7 @@ export class CodeGraph {
 
   /** The body of {@link reopenIfReplaced}, without the in-flight-sync guard. */
   private reopenReplacedDatabase(): boolean {
-    if (!this.db.isReplacedOnDisk()) return false;
+    if (!this.db.isReplacedOnDisk() || !isPrivateFolder('indexes')) return false;
     const dbPath = this.db.getPath();
     // Open the live file FIRST — if that throws (e.g. mid-recreate), the old
     // handle stays in place and the caller retries on the next query, rather

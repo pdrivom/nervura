@@ -87,6 +87,22 @@ describe('daemon-registry', () => {
     });
   });
 
+  it.runIf(process.platform !== 'win32')('neither reads nor writes through what another account could have put there', () => {
+    const outside = path.join(tmpHome, 'outside');
+    fs.writeFileSync(outside, 'mine');
+    const record = { root: tmpHome, pid: process.pid, version: 'test', socketPath: 'x', startedAt: 1 };
+    registerDaemon(record);
+    expect(listDaemons()).toHaveLength(1);
+    const [file] = fs.readdirSync(getRegistryDir());
+    fs.rmSync(path.join(getRegistryDir(), file!));
+    fs.symlinkSync(outside, path.join(getRegistryDir(), file!));
+    fs.chmodSync(getRegistryDir(), 0o777);
+    expect(listDaemons()).toEqual([]);
+    registerDaemon(record);
+    expect(fs.readFileSync(outside, 'utf8')).toBe('mine');
+    expect(listDaemons()).toHaveLength(1);
+  });
+
   it('does not signal a live PID unless its socket identifies a Nervura daemon', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cg-foreign-daemon-'));
     fs.mkdirSync(getCodeGraphDir(root), { recursive: true });
