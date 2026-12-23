@@ -39,7 +39,7 @@ export function seedWorktreeIndex(startPath: string): string | null {
 /** A linked worktree has a `.git` file where a main checkout has a directory. */
 function linkedWorktreeRoot(startPath: string): string | null {
   for (let dir = path.resolve(startPath); ; dir = path.dirname(dir)) {
-    const entry = fs.statSync(path.join(dir, '.git'), { throwIfNoEntry: false });
+    const entry = fs.lstatSync(path.join(dir, '.git'), { throwIfNoEntry: false });
     if (entry) return entry.isFile() ? dir : null;
     if (dir === path.dirname(dir)) return null;
   }
@@ -74,8 +74,9 @@ function isRegisteredWorktree(root: string, repository: string): boolean {
     git(['rev-parse', '--absolute-git-dir'], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }).trim(),
   );
   if (path.dirname(gitDir) !== path.join(repository, 'worktrees')) return false;
-  const back = fs.readFileSync(path.join(gitDir, 'gitdir'), 'utf8').trim();
-  return fs.realpathSync(path.resolve(gitDir, back)) === fs.realpathSync(path.join(root, '.git'));
+  // The folder is compared, not the `.git` file, which could be a link to another worktree's.
+  const back = path.resolve(gitDir, fs.readFileSync(path.join(gitDir, 'gitdir'), 'utf8').trim());
+  return path.basename(back) === '.git' && fs.realpathSync(path.dirname(back)) === fs.realpathSync(root);
 }
 
 function copyIndex(sourceRoot: string, root: string): boolean {

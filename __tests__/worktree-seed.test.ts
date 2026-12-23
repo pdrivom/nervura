@@ -115,6 +115,15 @@ describe('seeding a worktree index', () => {
     expect(seedWorktreeIndex(claimed)).toBeNull();
   });
 
+  it.runIf(process.platform !== 'win32')('does not copy the index of a project whose .git file it links to', async () => {
+    await indexMain();
+    const claimed = path.join(temp, 'claimed');
+    fs.mkdirSync(claimed);
+    fs.symlinkSync(path.join(tree, '.git'), path.join(claimed, '.git'));
+    expect(git(claimed, 'rev-parse', '--git-common-dir').trim()).toContain(main);
+    expect(seedWorktreeIndex(claimed)).toBeNull();
+  });
+
   it('does not copy the index of a project the .git file only claims', async () => {
     await indexMain();
     const fake = path.join(temp, 'fake');
