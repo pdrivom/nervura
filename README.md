@@ -8,20 +8,53 @@
 
 Nervura indexes a repository into a small SQLite graph of symbols, calls and files. Agents ask it who calls a function, what a change affects or how a flow works, instead of searching and reading file after file. It runs on your machine.
 
-> **Status: early.** Nervura starts from the code of [CodeGraph](https://github.com/colbymchenry/codegraph) 1.6.7 by Colby Mchenry (MIT). Today it is that engine with its telemetry, installer, self-upgrade, update check and sign-up prompt removed. The improvements below are planned, not shipped. It will ship only as a plugin for Claude Code, Codex and Antigravity. Nothing is released yet.
+> **Status: early.** Nervura starts from the code of [CodeGraph](https://github.com/colbymchenry/codegraph) 1.6.7 by Colby Mchenry (MIT). <!-- rebrand-keep --> There is no release yet, so the plugin cannot be installed until the first one.
 
-## Why start from CodeGraph
+## What it changes
 
-We compared several code graph tools on public repositories. CodeGraph found every caller in our reference sets:
+- **Short answers.** An answer is built to about 8,000 characters and shows the call path, the line of each call and the source you named.
+- **No stale answers after an edit.** A question asked right after an edit waits for that file to be indexed.
+- **Cheap worktrees.** A new git worktree starts from a copy of another worktree's index. On Django that took about 5 seconds and 38 MB, against about 21 seconds and 186 MB for a full build.
+- **Nothing in the way.** No hooks, no blocked tools, no telemetry, no background model calls.
 
-| Reference set | CodeGraph 1.6.7 | code-review-graph 2.4.0 |
-|---|---|---|
-| Nuxt app (elk), 303 calling files | 303 | 52 |
-| Django, 200 calling files | 200 | 174 (stops at 100 results per query, and says so) |
+## Measured
 
-It also halved an agent's tool calls against plain text search (6 against 13). It did **not** make the agent cheaper: 5% fewer tokens but 28% higher cost, over 12 short runs per setup. Closing that gap is the first goal here.
+Four questions about public repositories, six runs each with Claude Sonnet 5.5. Every setup answered all of them correctly. The table adds up the four medians.
 
-## Try it
+| | Tokens | Cost | Tool calls |
+|---|---|---|---|
+| **Nervura** | **113,685** | **$0.103** | 8 |
+| CodeGraph 1.6.7 <!-- rebrand-keep --> | 129,249 | $0.138 | **6** |
+| Plain text search | 137,016 | $0.120 | 12 |
+| code-review-graph 2.4.0 | 159,686 | $0.118 | 12 |
+| Graphicle 0.1.27 | 166,067 | $0.113 | 10 |
+
+It does not win everywhere. Most of the gain comes from one question about a flow through React. On simple lookups agents used text search and Nervura only added a little overhead, and on a Django call path it cost more than plain search. Long coding sessions were not measured. [Method, every task and the limits](docs/benchmarks/side-by-side.md).
+
+## Install
+
+After the first release, in Claude Code:
+
+```text
+/plugin install nervura --marketplace pdrivom/nervura
+```
+
+In Codex:
+
+```bash
+codex plugin marketplace add pdrivom/nervura
+codex plugin add nervura@nervura
+```
+
+In Antigravity, from a clone of this repository:
+
+```bash
+agy plugin install ./plugin
+```
+
+Then build the graph for a project with the plugin's `setup` skill (`/nervura:setup` in Claude Code). After that it keeps itself current. The plugin runs on macOS and Linux.
+
+## Build from source
 
 You need Node.js 22.12 or newer, below 25.
 
@@ -41,21 +74,16 @@ nervura callers someFunction
 nervura serve --mcp
 ```
 
-The index lives in `.nervura/`, shared state in `~/.nervura/`, and the MCP tool is `nervura_explore`, so Nervura can sit beside a CodeGraph install without touching it. Settings still use `CODEGRAPH_` environment variables, as the engine does: unset `CODEGRAPH_DIR` if you set it for CodeGraph. For the commands, run `nervura --help`.
+The index lives in `.nervura/`, shared state in `~/.nervura/`, and the MCP tool is `nervura_explore`, so Nervura can sit beside a CodeGraph install without touching it. <!-- rebrand-keep --> Settings still use `CODEGRAPH_` environment variables, as the engine does: unset `CODEGRAPH_DIR` if you set it for CodeGraph. <!-- rebrand-keep --> For the commands, run `nervura --help`.
 
 ## Where it is going
 
-1. **Fewer tokens.** Shorter agent instructions, answers that lead with signatures and line references, and stable output that caches well.
-2. **Honest freshness.** Never answer from a stale file without saying so.
-3. **Cheap worktrees.** Reuse a sibling checkout's index instead of building it again.
-4. **Lessons learned.** Short, reviewed notes tied to symbols, flagged when the code they describe changes.
-
-Details and the rules we hold ourselves to are in [ROADMAP.md](ROADMAP.md).
+Next is a layer of lessons: short, reviewed notes tied to symbols and flagged when the code they describe changes. It ships only if it measurably helps. Details and the rules we hold ourselves to are in [ROADMAP.md](ROADMAP.md).
 
 ## Privacy
 
-Nervura has no telemetry code at all. Nothing about your code leaves your machine.
+Nervura has no telemetry code at all, and nothing about your code leaves your machine. The plugin makes one download, its own release, and checks it against a pinned SHA-256.
 
 ## Licence
 
-[MIT](LICENSE). CodeGraph's copyright and licence are kept in full; see [NOTICE.md](NOTICE.md).
+[MIT](LICENSE). Nervura's copyright and licence are kept in full; see [NOTICE.md](NOTICE.md).
