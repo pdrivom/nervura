@@ -1,0 +1,34 @@
+name: Merge security updates
+# Merges a Dependabot security fix, or a new Node.js for the bundle, once the full
+# test suite has passed on it. It never checks out or runs code of the pull request.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+permissions: {}
+jobs:
+  merge:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - run: |
+          case "$BRANCH" in
+            dependabot/npm_and_yarn/security-* | dependabot/cargo/codegraph-kernel/security-* | dependabot/docker/runtime/node-24.*) ;;
+            *) echo "$BRANCH waits for a person"; exit 0 ;;
+          esac
+          number="$(gh pr list --head "$BRANCH" --state open --json number,author --jq '.[] | select(.author.login == "app/dependabot") | .number')"
+          [ -n "$number" ] || { echo "no open Dependabot pull request for $BRANCH"; exit 0; }
+          gh pr merge "$number" --squash --match-head-commit "$SHA"

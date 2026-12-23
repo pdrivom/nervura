@@ -1,0 +1,40 @@
+# Groups named `security` and the Node.js update merge themselves once CI passes: merge-security-updates.yml.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    # A hijacked release is mostly found within days. Security updates do not wait.
+    cooldown: { default-days: 7 }
+    groups:
+      security: { applies-to: security-updates, patterns: ['*'] }
+      npm: { patterns: ['*'], update-types: [minor, patch] }
+    ignore:
+      # The grammars stay at the revision the Rust parser has: both are updated together, by hand.
+      - dependency-name: tree-sitter-wasms
+        update-types: ['version-update:semver-major', 'version-update:semver-minor', 'version-update:semver-patch']
+      # The oldest Node.js the engine supports.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+  - package-ecosystem: cargo
+    directory: /codegraph-kernel
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      security: { applies-to: security-updates, patterns: ['*'] }
+      cargo: { patterns: ['*'], update-types: [minor, patch] }
+    ignore:
+      - dependency-name: 'tree-sitter-*'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor', 'version-update:semver-patch']
+  - package-ecosystem: docker # the Node.js in the bundle
+    directory: /runtime
+    schedule: { interval: daily }
+    ignore:
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      actions: { patterns: ['*'] }

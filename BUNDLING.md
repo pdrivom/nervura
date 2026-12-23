@@ -35,8 +35,9 @@ scripts/build-bundle.sh linux-x64            # -> release/nervura-linux-x64.tar.
 scripts/build-bundle.sh win32-x64            # -> release/nervura-win32-x64.zip
 ```
 
-The Node runtime is the official nodejs.org release named by the script's
-default `NODE_VERSION` (or its second argument). The download is refused
+The Node runtime is the official nodejs.org release named in
+[`runtime/Dockerfile`](runtime/Dockerfile) (or by the script's second argument).
+Dependabot updates that file. The download is refused
 unless it matches the SHA-256 listed in that release's `SHASUMS256.txt`.
 
 Because dropping better-sqlite3 left **zero native addons**, building a bundle is

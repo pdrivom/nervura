@@ -4,6 +4,13 @@
 
 <p align="center">A local code graph for AI coding agents.<br>Accurate callers, compact answers, no telemetry.</p>
 
+<p align="center">
+  <a href="https://github.com/pdrivom/nervura/actions/workflows/ci.yml"><img src="https://github.com/pdrivom/nervura/actions/workflows/ci.yml/badge.svg?branch=main" alt="Tests"></a>
+  <a href="https://github.com/pdrivom/nervura/actions/workflows/dependencies.yml"><img src="https://github.com/pdrivom/nervura/actions/workflows/dependencies.yml/badge.svg?branch=main" alt="Dependency scan"></a>
+  <a href="SECURITY.md"><img src="https://img.shields.io/badge/security%20updates-automatic-2ea44f" alt="Security updates: automatic"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2ea44f" alt="License: MIT"></a>
+</p>
+
 *Nervura* is the Portuguese word for the veins of a leaf. Every part connects to the rest, and you can trace how.
 
 Nervura indexes a repository into a small SQLite graph of symbols, calls and files. Agents ask it who calls a function, what a change affects or how a flow works, instead of searching and reading file after file. It runs on your machine.
@@ -51,6 +58,8 @@ In Antigravity, from a clone of this repository:
 ```bash
 agy plugin install ./plugin
 ```
+
+Installing the plugin also sets up its MCP server, so there is nothing to add to a config file. The first start downloads the program, about 60 MB.
 
 Then build the graph for a project with the plugin's `setup` skill (`/nervura:setup` in Claude Code). After that it keeps itself current. The plugin runs on macOS and Linux.
 

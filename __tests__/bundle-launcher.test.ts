@@ -146,10 +146,19 @@ describe('bundled launchers (#1278)', () => {
   });
 });
 
+/** The version build-bundle.sh ships by default, as the script itself reads it. */
+function nodePin(): RegExpExecArray {
+  const line = recipe.split(/\r?\n/).find((text) => text.startsWith('NODE_VERSION='))!;
+  const arg = windows ? '$(cygpath -u "$1")' : '$1';
+  const read = shell(`set -- "${arg}"\nROOT="$1"\nset -- target\n${line}\nprintf '%s' "$NODE_VERSION"`, [path.resolve(__dirname, '..')]);
+  const pin = /^v(\d+)\.(\d+)\.(\d+)$/.exec(read.stdout);
+  expect(pin, read.stdout + read.stderr).not.toBeNull();
+  return pin!;
+}
+
 describe('bundled Node runtime (#2617)', () => {
   it('ships a Node 24 release with the fix for the Windows abort at exit', () => {
-    const pin = /^NODE_VERSION="\$\{2:-v(\d+)\.(\d+)\.(\d+)\}"\r?$/m.exec(recipe);
-    expect(pin, 'default NODE_VERSION in scripts/build-bundle.sh').not.toBeNull();
+    const pin = nodePin();
     const [major, minor] = pin!.slice(1, 3).map(Number);
     // The CLI refuses to run on Node 25 and later.
     expect(major).toBe(24);
@@ -200,8 +209,7 @@ printf 'NODE_BIN=%s\\n' "$NODE_BIN"`, [work, site]);
   }
 
   it('ships Node 24.22.1, the October 2026 security release, or a later 24.x', () => {
-    const pin = /^NODE_VERSION="\$\{2:-v(\d+)\.(\d+)\.(\d+)\}"\r?$/m.exec(recipe);
-    expect(pin, 'default NODE_VERSION in scripts/build-bundle.sh').not.toBeNull();
+    const pin = nodePin();
     const [major, minor, patch] = pin!.slice(1, 4).map(Number);
     expect(major).toBe(24);
     // 24.22.1 fixes eight CVEs (four rated High) and ships OpenSSL 3.5.9.

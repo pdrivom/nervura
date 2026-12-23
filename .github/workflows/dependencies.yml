@@ -1,0 +1,33 @@
+name: Dependencies
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '17 6 * * *' # an advisory can arrive on a day nothing is pushed
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Known vulnerabilities in npm packages and Rust crates
+        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
+        with:
+          scan-args: |-
+            --lockfile=package-lock.json
+            --lockfile=codegraph-kernel/Cargo.lock
+      - name: Security releases of the Node.js that ships in the bundle
+        if: always()
+        run: node scripts/check-bundled-node.mjs
+      - name: Registry signatures of npm packages
+        if: always()
+        run: npm ci --ignore-scripts && npm audit signatures

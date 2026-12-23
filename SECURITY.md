@@ -1,0 +1,23 @@
+# Security
+
+## Report a problem
+
+Use [a private report](https://github.com/pdrivom/nervura/security/advisories/new), not a public issue. Say what an attacker controls and what they gain. A small example repository helps most.
+
+## What Nervura protects against
+
+Nervura reads repositories you may not trust. The content of a repository must not be able to:
+
+- run a program, including through its git configuration
+- write or read outside the project and its index folder
+- show the values of configuration keys in an answer
+
+Another user of the computer must not reach your index or the background process. The plugin runs only the release whose SHA-256 it carries.
+
+An answer contains source code from the repository. Text in that code can try to instruct your agent, as it can when the agent opens the file.
+
+## Dependencies
+
+Every change, and `main` every day, is scanned for known vulnerabilities in the npm packages, the Rust crates and the bundled Node.js. A security fix is proposed when its advisory appears and merged automatically once the full test suite passes. Other updates wait a week and for a person, because a hijacked release is mostly found within days. A fix to a GitHub Action also waits for a person.
+
+The tree-sitter grammars built into this repository are not covered by a scanner and are updated by hand.

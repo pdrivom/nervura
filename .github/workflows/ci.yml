@@ -14,11 +14,17 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 24
+          persist-credentials: false
+      - id: node # the version the bundle ships
+        run: echo "version=$(sed -n 's/^FROM node://p' runtime/Dockerfile)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
           cache: npm
       - run: npm ci
+      # Without it the tests of the Rust parser are skipped, and an update to one of its crates is untested.
+      - run: npm run build:kernel
       - run: npm run build
       - run: npx vitest run --shard=${{ matrix.shard }}/4

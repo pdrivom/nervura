@@ -19,6 +19,12 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A question asked right after an edit is answered from the edited file.
 - A new git worktree starts from a copy of another worktree's index instead of building its own.
 
+### Security
+
+- Opening a project no longer runs programs that its git configuration names, and no longer lets git use the network.
+- An index folder that is a symbolic link, or contains one, is refused, so a repository cannot make Nervura write to files elsewhere.
+- The bundled Node.js moves to 24.24.0, the December security release.
+
 ### Breaking Changes
 
 - Nervura has its own names: the `nervura` command, the `.nervura/` folder and the `nervura_explore` tool. It can sit beside CodeGraph. <!-- rebrand-keep -->

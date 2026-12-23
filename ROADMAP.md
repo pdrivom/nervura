@@ -21,6 +21,8 @@
 ## Before the first release
 
 - Add a release workflow that compiles the Rust parser for each platform. Bundles built without it work, but index more slowly.
+- Have that workflow publish a patch release when a security update that ships in the bundle is merged. Until then such a fix
+  reaches `main` by itself, but users only with the next release.
 - Build and pin the four archives, following [BUNDLING.md](BUNDLING.md).
 - Make a tool call through the plugin in Codex and in Antigravity, signed in.
 - Check the name for trademark conflicts.
