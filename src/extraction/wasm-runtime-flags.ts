@@ -23,7 +23,7 @@
  * prevent the crash — only disabling the optimizing tier entirely does.
  *
  * Delivery: the bundled launcher passes the flag directly (see
- * scripts/build-bundle.sh and scripts/npm-shim.js); for any other launch path
+ * scripts/build-bundle.sh); for any other launch path
  * (running dist directly, from source, etc.) the CLI re-execs itself once with
  * the flag via {@link relaunchWithWasmRuntimeFlagsIfNeeded}. V8 flags are
  * PROCESS-global, and the parse worker is created with default (inherited)
@@ -153,8 +153,7 @@ export function relaunchWithWasmRuntimeFlagsIfNeeded(scriptPath: string): void {
 /**
  * The exit code a shell gives a process a signal killed: 128 plus the signal's
  * number (137 for SIGKILL, 143 for SIGTERM), or 1 for a signal this platform
- * doesn't number. The npm shim (scripts/npm-shim.js) does the same for the
- * bundled runtime it starts.
+ * doesn't number.
  */
 export function signalExitCode(signal: string): number {
   const number = (osConstants.signals as Record<string, number | undefined>)[signal];

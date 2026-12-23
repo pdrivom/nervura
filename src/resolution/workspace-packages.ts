@@ -676,7 +676,7 @@ function readOhpmFileDeps(manifestAbs: string): Array<[string, string]> {
   let parsed: unknown;
   try {
     // JSON5 tolerates comments and trailing commas; jsonc-parser (already a
-    // dependency, used by the opencode installer target) handles both.
+    // dependency) handles both.
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     parsed = require('jsonc-parser').parse(readRegularFileSync(manifestAbs, 'utf-8'));
   } catch {

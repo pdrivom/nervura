@@ -200,7 +200,6 @@ describe('folders git reports as ignored are scoped as literal paths (#2849)', (
         ...process.env,
         CODEGRAPH_NO_DAEMON: '1',
         CODEGRAPH_WASM_RELAUNCHED: '1',
-        DO_NOT_TRACK: '1',
         NO_COLOR: '1',
       },
     });

@@ -57,7 +57,7 @@ function indexedGraph(root: string, env: NodeJS.ProcessEnv): { graph: string; lo
   const result = spawnSync(process.execPath, [cli, 'init', '-y', root], {
     cwd: root,
     encoding: 'utf8',
-    env: { ...process.env, CODEGRAPH_NO_DAEMON: '1', CODEGRAPH_NO_UPDATE_CHECK: '1', DO_NOT_TRACK: '1', ...env },
+    env: { ...process.env, CODEGRAPH_NO_DAEMON: '1', ...env },
   });
   expect(result.status, result.stderr).toBe(0);
   const graph = execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', dump, root], { encoding: 'utf8', maxBuffer: 1 << 28 });

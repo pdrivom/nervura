@@ -5,10 +5,10 @@ import * as path from 'path';
 import { unsafeIndexRootReason } from '../src/directory';
 
 /**
- * Guard for #845: the installer / `init` / `index` must refuse the home
+ * Guard for #845: `init` / `index` must refuse the home
  * directory and filesystem roots, which would otherwise index the entire tree
  * (multi-GB index, watcher churn, pre-1.0 macOS fd exhaustion that crashed the
- * machine). The classic trigger was running the installer from `$HOME`.
+ * machine). The classic trigger was running setup from `$HOME`.
  */
 describe('unsafeIndexRootReason', () => {
   const tmpDirs: string[] = [];

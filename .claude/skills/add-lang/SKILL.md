@@ -173,7 +173,7 @@ needs tracing across files). Add a `"<Language>"` block to
 
 Make the dev build the codegraph on PATH **once**, then loop:
 ```bash
-npm run build && ./scripts/local-install.sh
+npm run build && npm link
 scripts/add-lang/bench.sh <lang> <name> <url> "<question>" headless   # ×3
 ```
 `bench.sh` clones (shared `/tmp/codegraph-corpus`), wipes + indexes, runs
@@ -182,7 +182,7 @@ scripts/add-lang/bench.sh <lang> <name> <url> "<question>" headless   # ×3
 Read each `parse-run.mjs` summary printed by `run-all.sh`: tool calls, file
 `Read`s, Grep/Bash, codegraph-tool calls, duration, and **cost** — for both the
 `with` and `without` arms. After the loop, restore the dev link if needed:
-`./scripts/local-install.sh`.
+`npm run build && npm link`.
 
 ### Step 9 — Docs + CHANGELOG
 

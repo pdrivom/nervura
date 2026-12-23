@@ -11,7 +11,7 @@
  * so the tools never appear. See issue #199.
  *
  * This module centralizes the on/off decision so the watcher, the MCP
- * server (for diagnostics), and the installer all agree.
+ * server (for diagnostics), and `init` all agree.
  */
 
 import * as fs from 'fs';

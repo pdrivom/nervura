@@ -79,7 +79,7 @@ describe('local-only .codegraph/.gitignore', () => {
     const run = spawnSync(process.execPath, [BIN, ...args], {
       cwd: dir,
       encoding: 'utf-8',
-      env: { ...process.env, CODEGRAPH_NO_DAEMON: '1', NO_COLOR: '1', DO_NOT_TRACK: '1' },
+      env: { ...process.env, CODEGRAPH_NO_DAEMON: '1', NO_COLOR: '1' },
     });
     return { code: run.status, output: run.stdout + run.stderr };
   }

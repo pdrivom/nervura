@@ -250,9 +250,9 @@ function probeSchema(dbPath: string): 'schema' | 'no-schema' | 'not-sqlite' | 'u
  * every other project, etc. — a multi-GB index, constant file-watcher churn, and
  * (pre-1.0 on macOS) a file-descriptor blowup that exhausted `kern.maxfiles` and
  * took unrelated apps / the whole machine down (#845). The classic trigger:
- * running the installer or `codegraph init` from `$HOME`, which auto-indexes the
- * current directory. These are never intended project roots, so the installer
- * and `init`/`index` refuse them (overridable with `--force`).
+ * running `codegraph init` from `$HOME`, which auto-indexes the
+ * current directory. These are never intended project roots, so
+ * `init`/`index` refuse them (overridable with `--force`).
  *
  * Pure-ish (reads only `os.homedir()` + realpath) so it's easy to unit-test.
  * The returned string is a human phrase that slots into "… looks like {reason}".

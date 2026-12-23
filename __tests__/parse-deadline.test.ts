@@ -126,7 +126,6 @@ describe.skipIf(!distBuilt)('the CLI finishes with a file whose parse never ends
         ...process.env,
         CODEGRAPH_NO_DAEMON: '1',
         CODEGRAPH_WASM_RELAUNCHED: '1',
-        DO_NOT_TRACK: '1',
         CODEGRAPH_NO_PROMPT_HOOK: '1',
         CODEGRAPH_PARSE_TIMEOUT_MS: String(BUDGET_MS),
         CODEGRAPH_KERNEL: kernel ? '' : '0',

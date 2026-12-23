@@ -1,13 +1,6 @@
 /**
- * `codegraph install --init` and `codegraph init --yes` (#1578): the one-shot,
- * non-interactive "wire agents + build this project's index" bootstrap a fresh
- * container / CI job needs.
- *
- * Exercised end-to-end against the built binary so the CLI wiring (the shared
- * `runInit` flow, the flag plumbing, exit codes) is what's covered. Every run
- * uses `--target none`, so the installer touches no agent config on the
- * machine running the suite; the only side effect is the temp project's
- * `.codegraph/`.
+ * `codegraph init --yes` (#1578), the non-interactive bootstrap, and the
+ * no-argument help, end-to-end against the built binary.
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -33,7 +26,6 @@ function runCodegraph(args: string[], cwd: string): RunResult {
       env: {
         ...process.env,
         CODEGRAPH_NO_DAEMON: '1',
-        DO_NOT_TRACK: '1',
         NO_COLOR: '1',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -50,11 +42,11 @@ function runCodegraph(args: string[], cwd: string): RunResult {
   }
 }
 
-describe('codegraph install --init / init --yes (#1578)', () => {
+describe('codegraph init --yes (#1578)', () => {
   let tempDir: string;
 
   beforeEach(() => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-install-init-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-init-'));
     fs.writeFileSync(
       path.join(tempDir, 'a.ts'),
       `export function greet(name: string) { return hello(name); }\n` +
@@ -66,33 +58,6 @@ describe('codegraph install --init / init --yes (#1578)', () => {
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it('install --yes --target none --init builds the current project\'s index in one command', () => {
-    const r = runCodegraph(['install', '--yes', '--target', 'none', '--init'], tempDir);
-    expect(r.status, r.stdout + r.stderr).toBe(0);
-    // The installer ran (and had nothing to wire) …
-    expect(r.stdout).toContain('No agent targets selected');
-    // … and the init ran afterwards, in cwd.
-    expect(r.stdout).toContain(`Initialized in ${fs.realpathSync(tempDir)}`);
-    expect(fs.existsSync(path.join(tempDir, '.codegraph', 'codegraph.db'))).toBe(true);
-  });
-
-  it('install --init on an already-initialized project reports that and still exits 0', () => {
-    expect(runCodegraph(['init', '--yes'], tempDir).status).toBe(0);
-    const r = runCodegraph(['install', '--yes', '--target', 'none', '--init'], tempDir);
-    expect(r.status, r.stdout + r.stderr).toBe(0);
-    expect(r.stdout).toContain('Already initialized');
-  });
-
-  it('install --init refuses an unsafe root (filesystem root) with exit code 1, like init does', () => {
-    // `/` (or the drive root on Windows) is the canonical unsafe root: the
-    // refusal fires before anything is created, so nothing is written there.
-    const root = path.parse(process.cwd()).root;
-    const r = runCodegraph(['install', '--yes', '--target', 'none', '--init'], root);
-    expect(r.status).toBe(1);
-    expect(r.stdout).toContain('Refusing to initialize');
-    expect(fs.existsSync(path.join(root, '.codegraph'))).toBe(false);
-  });
-
   it('init --yes runs non-interactively with stdin closed and builds the index', () => {
     const r = runCodegraph(['init', '--yes'], tempDir);
     expect(r.status, r.stdout + r.stderr).toBe(0);
@@ -100,9 +65,29 @@ describe('codegraph install --init / init --yes (#1578)', () => {
     expect(fs.existsSync(path.join(tempDir, '.codegraph', 'codegraph.db'))).toBe(true);
   });
 
-  it('documents the new flags in --help', () => {
+  it('prints help, and installs nothing, when run with no arguments', () => {
+    const r = runCodegraph([], tempDir);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('Usage: codegraph');
+  });
+
+  it('init --yes installs the git sync hooks where live watching is off', () => {
+    execFileSync('git', ['init', '-q'], { cwd: tempDir });
+    const before = process.env.CODEGRAPH_NO_WATCH;
+    process.env.CODEGRAPH_NO_WATCH = '1';
+    try {
+      const r = runCodegraph(['init', '--yes'], tempDir);
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(r.stdout).toContain('Live file watching is disabled here');
+    } finally {
+      if (before === undefined) delete process.env.CODEGRAPH_NO_WATCH;
+      else process.env.CODEGRAPH_NO_WATCH = before;
+    }
+    expect(fs.readFileSync(path.join(tempDir, '.git', 'hooks', 'post-commit'), 'utf8')).toContain('codegraph sync');
+  });
+
+  it('documents --yes in --help', () => {
     expect(runCodegraph(['init', '--help'], tempDir).stdout).toMatch(/-y, --yes\b/);
-    expect(runCodegraph(['install', '--help'], tempDir).stdout).toMatch(/-i, --init\b/);
   });
 });
 
@@ -148,15 +133,13 @@ describe('codegraph init on an index whose last run did not finish (#3228)', () 
     ['failed', 'The last index run failed'],
   ])('says an index left %s is incomplete, and how to rebuild it', (state, words) => {
     setIndexState(state);
-    for (const args of [['init', '--yes'], ['install', '--yes', '--target', 'none', '--init']]) {
-      const r = runCodegraph(args, tempDir);
-      expect(r.status, r.stdout + r.stderr).toBe(0);
-      expect(r.stdout).toContain('its index is incomplete');
-      expect(r.stdout).toContain(words);
-      expect(r.stdout).toContain('Re-run "codegraph index"');
-      expect(r.stdout).not.toContain('Already initialized');
-      expect(r.stdout).not.toContain(USUAL_HINT);
-    }
+    const r = runCodegraph(['init', '--yes'], tempDir);
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(r.stdout).toContain('its index is incomplete');
+    expect(r.stdout).toContain(words);
+    expect(r.stdout).toContain('Re-run "codegraph index"');
+    expect(r.stdout).not.toContain('Already initialized');
+    expect(r.stdout).not.toContain(USUAL_HINT);
   });
 
   it('keeps the usual answer for a complete index', () => {

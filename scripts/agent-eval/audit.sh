@@ -29,8 +29,8 @@ echo
 
 # 1. Set the codegraph version under test (mutates the global install).
 if [ "$VERSION" = local ]; then
-  echo "→ [1/4] building + linking local dev build (local-install.sh)"
-  ( cd "$REPO_ROOT" && ./scripts/local-install.sh ) || { echo "local-install.sh failed"; exit 1; }
+  echo "→ [1/4] building + linking local dev build (npm link)"
+  ( cd "$REPO_ROOT" && npm run build && npm link ) || { echo "npm link failed"; exit 1; }
 else
   echo "→ [1/4] installing $PKG@$VERSION globally"
   npm install -g "$PKG@$VERSION" || { echo "npm install -g $PKG@$VERSION failed"; exit 1; }
@@ -61,10 +61,10 @@ bash "$HARNESS/run-all.sh" "$REPO" "$Q" "$MODE"
 
 # Restore the dev link (the normal working state in this repo).
 echo
-echo "→ restoring local dev link (local-install.sh)"
-if ( cd "$REPO_ROOT" && ./scripts/local-install.sh >/dev/null 2>&1 ); then
+echo "→ restoring local dev link (npm link)"
+if ( cd "$REPO_ROOT" && npm run build >/dev/null 2>&1 && npm link >/dev/null 2>&1 ); then
   echo "  global codegraph restored to dev build"
 else
-  echo "  WARN: restore failed — run ./scripts/local-install.sh manually"
+  echo "  WARN: restore failed — run npm run build && npm link manually"
 fi
 echo "==================== audit complete ===================="

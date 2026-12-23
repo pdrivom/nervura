@@ -256,7 +256,6 @@ describe.skipIf(!kernelBuilt || process.env.CODEGRAPH_KERNEL === '0')('kernel de
           ...process.env,
           CODEGRAPH_NO_DAEMON: '1',
           CODEGRAPH_WASM_RELAUNCHED: '1',
-          DO_NOT_TRACK: '1',
           CODEGRAPH_NO_PROMPT_HOOK: '1',
         },
       });

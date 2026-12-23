@@ -22,7 +22,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
 import { CodeGraph } from '../src';
-import { MCPSession, initializeInstructions } from '../src/mcp/session';
+import { MCPSession } from '../src/mcp/session';
 import { SERVER_INSTRUCTIONS, SERVER_INSTRUCTIONS_NO_ROOT_INDEX } from '../src/mcp/server-instructions';
 import { getStaticTools, tools, type ToolDefinition } from '../src/mcp/tools';
 import type { MCPEngine } from '../src/mcp/engine';
@@ -50,8 +50,7 @@ const savedEnv: Record<string, string | undefined> = {};
 beforeAll(async () => {
   // The update notice is appended to the instructions when one is cached: keep
   // it out so the session here and the spawned proxy compare like for like.
-  for (const key of ['CODEGRAPH_NO_UPDATE_CHECK', 'CODEGRAPH_MCP_TOOLS']) savedEnv[key] = process.env[key];
-  process.env.CODEGRAPH_NO_UPDATE_CHECK = '1';
+  for (const key of ['CODEGRAPH_MCP_TOOLS']) savedEnv[key] = process.env[key];
   indexedDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cg-oc1267-indexed-')));
   plainDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cg-oc1267-plain-')));
   const cg = await CodeGraph.init(indexedDir);
@@ -141,7 +140,7 @@ describe('initialize names our tools the way OpenCode lists them (#1267)', () =>
         expect(instructions).toContain('`codegraph init`');
         if (base() === SERVER_INSTRUCTIONS) expect(instructions).toContain('`CODEGRAPH_EXPLORE_DEDUP=1`');
         // Nothing else changes.
-        expect(asForOtherClients(instructions)).toBe(initializeInstructions(base()));
+        expect(asForOtherClients(instructions)).toBe(base());
       }
     });
   }
@@ -151,7 +150,7 @@ describe('initialize names our tools the way OpenCode lists them (#1267)', () =>
       for (const client of [...OTHER_CLIENTS, undefined]) {
         const request = connect(fakeEngine());
         const { instructions } = await request('initialize', initializeParams(client, root));
-        expect(instructions, client?.name).toBe(initializeInstructions(base));
+        expect(instructions, client?.name).toBe(base);
       }
     }
   });
@@ -208,7 +207,7 @@ describe('the proxy\'s local handshake says what the session says (#1267)', () =
       cwd: indexedDir,
       env: {
         ...process.env,
-        DO_NOT_TRACK: '1', CODEGRAPH_NO_UPDATE_CHECK: '1', CODEGRAPH_NO_PROMPT_HOOK: '1',
+        CODEGRAPH_NO_PROMPT_HOOK: '1',
         CODEGRAPH_NO_WATCHDOG: '1', CODEGRAPH_PPID_POLL_MS: '0',
         CODEGRAPH_STARTUP_HANDSHAKE_TIMEOUT_MS: '0', CODEGRAPH_DAEMON_RETRY_MS: '60000',
         CODEGRAPH_MCP_TOOLS: ALL_TOOLS,

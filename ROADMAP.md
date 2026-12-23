@@ -25,7 +25,6 @@
 
 ## Before the first release
 
-- Own the npm names, preferably under a scope: the package, its `-ui` and every per-platform one. Until
-  then `upgrade` refuses to run and the installer never installs from npm.
+- Package the bundle as a plugin for Claude Code, Codex and Antigravity.
 - Rename the remaining `codegraph` names, with a migration for existing indexes.
 - Add a release workflow, and check the name for trademark conflicts.

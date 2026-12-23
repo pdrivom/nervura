@@ -104,7 +104,7 @@ function node(args: string[]): Promise<Run> {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, args, {
       cwd: os.tmpdir(),
-      env: { ...process.env, CODEGRAPH_NO_DAEMON: '1', CODEGRAPH_NO_UPDATE_CHECK: '1', NO_COLOR: '1', CI: '1' },
+      env: { ...process.env, CODEGRAPH_NO_DAEMON: '1', NO_COLOR: '1', CI: '1' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let output = '';

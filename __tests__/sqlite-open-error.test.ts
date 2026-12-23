@@ -206,7 +206,7 @@ describe('a database SQLite cannot open', () => {
 function cli(args: string[], nodeFlags: string[] = []): { status: number | null; output: string } {
   const r = spawnSync(process.execPath, [...nodeFlags, '--liftoff-only', '--disable-warning=ExperimentalWarning', BIN, ...args], {
     encoding: 'utf8',
-    env: { ...process.env, CODEGRAPH_NO_DAEMON: '1', DO_NOT_TRACK: '1', CODEGRAPH_NO_UPDATE_CHECK: '1', NO_COLOR: '1' },
+    env: { ...process.env, CODEGRAPH_NO_DAEMON: '1', NO_COLOR: '1' },
     timeout: 120_000,
   });
   return { status: r.status, output: `${r.stdout}${r.stderr}`.replace(/\x1b\[[0-9;]*m/g, '') };

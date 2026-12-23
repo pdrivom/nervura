@@ -21,7 +21,7 @@
 # Wire via:  claude ... --settings <settings-with-this-as-PreToolUse(Read)>
 # Eval artifact only. The production version is an indexed-aware `codegraph`
 # subcommand (cross-platform — no bash/jq — and queries the index so it never
-# bounces a new/un-indexed file), wired opt-in by the installer.
+# bounces a new/un-indexed file), wired opt-in.
 set -uo pipefail
 input="$(cat)"
 fp="$(printf '%s' "$input" | jq -r '.tool_input.file_path // empty' 2>/dev/null)"

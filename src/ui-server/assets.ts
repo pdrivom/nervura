@@ -3,8 +3,7 @@
  *
  * The viewer is a static Vite build that ships inside the package, exactly like
  * `schema.sql` and the tree-sitter grammars: emitted into `dist/viewer/`,
- * copied wholesale by `scripts/build-bundle.sh`, packed by
- * `scripts/pack-npm.sh`. So it is found the same way `db/index.ts` finds
+ * copied wholesale by `scripts/build-bundle.sh`. So it is found the same way `db/index.ts` finds
  * `schema.sql` — relative to `__dirname`, never to `process.cwd()`, which is
  * whatever directory the user happened to be standing in.
  *

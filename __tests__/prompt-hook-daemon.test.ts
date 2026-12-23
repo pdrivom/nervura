@@ -268,7 +268,6 @@ function runPromptHook(dir: string, prompt: string, env: NodeJS.ProcessEnv = {})
     timeout: 30_000,
     env: {
       ...process.env,
-      DO_NOT_TRACK: '1',
       CODEGRAPH_NO_RELAUNCH: '1', CODEGRAPH_WASM_RELAUNCHED: '1',
       CODEGRAPH_NO_PROMPT_HOOK: '0', CODEGRAPH_PROMPT_HOOK: '1',
       CODEGRAPH_NO_DAEMON: '',

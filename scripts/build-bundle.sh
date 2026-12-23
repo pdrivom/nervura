@@ -157,7 +157,7 @@ else
   cp "$NODE_BIN" "$STAGE/node"
   cat > "$STAGE/bin/codegraph" <<'LAUNCH'
 #!/bin/sh
-# Resolve symlinks (e.g. the ~/.local/bin/codegraph link install.sh creates) so
+# Resolve symlinks (e.g. a ~/.local/bin link to this launcher) so
 # we find the real bundle dir, not the symlink's location.
 SELF="$0"
 while [ -L "$SELF" ]; do
@@ -170,7 +170,7 @@ done
 DIR="$(cd "$(dirname "$SELF")/.." && pwd)"
 # Thread the MCP host's pid to the server's orphan watchdog (issue #1185).
 # $PPID is our parent — the host itself when it launched this script directly;
-# an already-threaded value (the npm shim sets the true host pid) wins.
+# an already-threaded value wins.
 CODEGRAPH_HOST_PPID="${CODEGRAPH_HOST_PPID:-$PPID}"
 export CODEGRAPH_HOST_PPID
 # --liftoff-only: avoid the V8 turboshaft WASM Zone OOM (issues #293/#298).

@@ -5,7 +5,7 @@
  * prompt hook in `~/.claude/settings.json`, the daemon registry under
  * `~/.codegraph/daemons`, every agent target's global config. A test that
  * forgot to redirect the home dir wrote to the developer's real one — a
- * successful fake `codegraph upgrade` wired the prompt hook into their own
+ * successful fake self-update once wired the prompt hook into their own
  * Claude profile, and the daemon suites left thousands of registry records
  * behind. CI never noticed: its runners have no Claude profile to edit.
  *

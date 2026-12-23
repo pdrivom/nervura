@@ -105,7 +105,7 @@ function named(name: string, file: string): Node {
 function cli(...args: string[]): string {
   const result = spawnSync(process.execPath, [BIN, ...args, '-p', root], {
     encoding: 'utf-8',
-    env: { ...process.env, CODEGRAPH_NO_DAEMON: '1', NO_COLOR: '1', DO_NOT_TRACK: '1' },
+    env: { ...process.env, CODEGRAPH_NO_DAEMON: '1', NO_COLOR: '1' },
     timeout: 60_000,
   });
   expect(result.status, result.stderr).toBe(0);

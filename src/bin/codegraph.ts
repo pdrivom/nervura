@@ -5,9 +5,7 @@
  * Command-line interface for CodeGraph code intelligence.
  *
  * Usage:
- *   codegraph                    Run interactive installer (when no args)
- *   codegraph install            Run interactive installer
- *   codegraph uninstall          Remove CodeGraph from your agents
+ *   codegraph                    Print help (when no args)
  *   codegraph init [path]        Initialize CodeGraph in a project
  *   codegraph uninit [path]      Remove CodeGraph from a project
  *   codegraph index [path]       Index all files in the project
@@ -23,7 +21,6 @@
  *   codegraph affected [files]   Find test files affected by changes
  *   codegraph cycles [path]      List circular imports between files
  *   codegraph ui [path]          Open the browser viewer (alias: web; not released yet — needs CODEGRAPH_UI=1)
- *   codegraph upgrade [version]  Update CodeGraph to the latest release
  */
 
 // FIRST import, before anything else loads: capture process.ppid while our
@@ -145,18 +142,7 @@ relaunchWithWasmRuntimeFlagsIfNeeded(__filename);
 // so it also covers a synchronous throw during startup. See ./fatal-handler.
 installFatalHandlers();
 
-// Check if running with no arguments - run installer
-if (process.argv.length === 2) {
-  import('../installer').then(({ runInstaller }) =>
-    runInstaller()
-  ).catch((err) => {
-    console.error('Installation failed:', err instanceof Error ? err.message : String(err));
-    process.exit(1);
-  });
-} else {
-  // Normal CLI flow
-  main();
-}
+main();
 
 function main() {
 
@@ -762,8 +748,7 @@ async function readLastIndexRun(projectPath: string): Promise<{ unfinished: stri
 }
 
 /**
- * The `init` flow — shared by `codegraph init` and `codegraph install --init`
- * (#1578): refuse an unsafe root, create `.codegraph/`, build the initial
+ * The `init` flow (#1578): refuse an unsafe root, create `.codegraph/`, build the initial
  * index under supervision, then the post-index offers. `yes` makes every
  * offer non-interactive (defaults only), so a container / CI bootstrap never
  * blocks on a prompt. An unsafe root sets `process.exitCode = 1` and returns
@@ -807,7 +792,7 @@ async function runInit(
       }
       if (options.localOnly) applyLocalOnlyGitignore(clack, projectPath);
       try {
-        const { offerWatchFallback } = await import('../installer');
+        const { offerWatchFallback } = await import('../sync/watch-fallback');
         await offerWatchFallback(clack, projectPath, { yes: options.yes });
       } catch { /* non-fatal */ }
       clack.outro('');
@@ -876,7 +861,7 @@ async function runInit(
     }
 
     try {
-      const { offerWatchFallback } = await import('../installer');
+      const { offerWatchFallback } = await import('../sync/watch-fallback');
       await offerWatchFallback(clack, projectPath, { yes: options.yes });
     } catch { /* non-fatal */ }
 
@@ -1717,8 +1702,7 @@ program
  * to the agent's context. For a structural/flow/impact prompt it runs
  * `codegraph_explore` on the indexed project and prints the result to stdout —
  * so the agent's reflex grep/read has nothing left to find and reliably uses
- * CodeGraph (the adoption problem). Installed by the installer into Claude's
- * settings.json or Codex's hooks.json (opt-in, default-yes).
+ * CodeGraph (the adoption problem). The agent's plugin registers it.
  *
  * LOAD-BEARING: this must NEVER break the user's prompt. Every failure path —
  * kill-switch, non-structural prompt, no index, engine error — exits 0 with no
@@ -2461,8 +2445,7 @@ ${BROWSER_ENV}=none to never open one.
  */
 program
   // Hidden from `--help`: this is the stdio entry point an AI agent launches
-  // for itself (the installer wires `args: ['serve','--mcp']` into every
-  // agent's MCP config), not a command a human runs. It still works when
+  // for itself (the plugin's MCP config passes `args: ['serve','--mcp']`), not a command a human runs. It still works when
   // invoked — hiding only removes it from the listing. See the interactive-TTY
   // guard below, which explains this to anyone who runs it by hand.
   .command('serve', { hidden: true })
@@ -2489,9 +2472,9 @@ program
         // ever fires for a person who typed it.
         if (process.stdin.isTTY && !process.env.CODEGRAPH_DAEMON_INTERNAL) {
           console.error(chalk.bold('\nCodeGraph MCP server\n'));
-          console.error("This is the MCP server your AI agent (Claude Code, Cursor, Codex, opencode, …)");
-          console.error("starts automatically — you don't run it yourself.");
-          console.error(`\nIt's already wired up by ${chalk.cyan('codegraph install')}. To check on things:`);
+          console.error('This is the MCP server your AI agent talks to. The Nervura plugin');
+          console.error("starts it automatically — you don't run it yourself.");
+          console.error('\nTo check on things:');
           console.error(`  ${chalk.cyan('codegraph status')}   ${chalk.dim('— is this project indexed and healthy?')}`);
           console.error(`  ${chalk.cyan('codegraph daemon')}   ${chalk.dim('— list or stop background MCP servers')}`);
           console.error(chalk.dim('\n(Running it directly only does something when an MCP client drives it over stdin.)'));
@@ -3187,207 +3170,6 @@ program
   });
 
 /**
- * codegraph install
- */
-program
-  .command('install')
-  .description('Install codegraph MCP server into one or more agents (Claude Code, Cursor, Codex CLI, opencode, Hermes Agent, Gemini CLI, Antigravity IDE, Kiro, GitHub Copilot, IBM Bob, Factory Droid, Windsurf, Qwen Code, DeepSeek Harness, Grok Build, Kimi Code, Qoder CLI, Pi)')
-  .option('-t, --target <ids>', 'Target agent(s): comma-separated ids, or "auto"|"all"|"none". Default: prompt')
-  .option('-l, --location <where>', 'Install location: "global" or "local". Default: prompt')
-  .option('-y, --yes', 'Non-interactive: defaults to --location=global --target=auto, auto-allow on')
-  .option('-i, --init', 'After wiring agents, also run `codegraph init` in the current directory — builds this project’s index, so install + index is one command (combine with --yes for an unattended bootstrap)')
-  .option('--no-permissions', 'Skip writing the auto-allow permissions list (Claude Code and Qwen Code only)')
-  .option('--print-config <id>', 'Print MCP config snippet for the named agent and exit (no file writes)')
-  .option('--refresh', 'Rewrite what previous installs configured, for already-configured agents only (never adds new ones). Run automatically by `codegraph upgrade`')
-  .action(async (opts: {
-    target?: string;
-    location?: string;
-    yes?: boolean;
-    init?: boolean;
-    permissions?: boolean;
-    printConfig?: string;
-    refresh?: boolean;
-  }) => {
-    if (opts.printConfig) {
-      const { getTarget, listTargetIds } = await import('../installer/targets/registry');
-      const target = getTarget(opts.printConfig);
-      if (!target) {
-        const known = listTargetIds().join(', ');
-        error(`Unknown target "${opts.printConfig}". Known: ${known}.`);
-        process.exit(1);
-      }
-      const loc = (opts.location === 'local' ? 'local' : 'global') as 'global' | 'local';
-      process.stdout.write(target.printConfig(loc));
-      return;
-    }
-
-    // --refresh: non-interactive sweep that re-writes what previous
-    // installs configured (instructions section, MCP entry, legacy-hook
-    // cleanups) for already-configured agents, so those surfaces match
-    // THIS binary's templates. Skips everything else — never a first
-    // install, never touches permissions or the prompt hook. Sweeps both
-    // locations unless --location narrows it.
-    if (opts.refresh) {
-      const { refreshTargets } = await import('../installer');
-      const { ALL_TARGETS } = await import('../installer/targets/registry');
-      if (opts.location && opts.location !== 'global' && opts.location !== 'local') {
-        error(`--location must be "global" or "local" (got "${opts.location}").`);
-        process.exit(1);
-      }
-      const locs: Array<'global' | 'local'> = opts.location
-        ? [opts.location as 'global' | 'local']
-        : ['global', 'local'];
-      let changed = 0;
-      let failed = 0;
-      for (const loc of locs) {
-        for (const report of refreshTargets(ALL_TARGETS, loc)) {
-          if (report.status === 'failed') {
-            failed += 1;
-            error(`${report.displayName}: could not refresh — ${report.error}`);
-          }
-          for (const p of report.changedPaths) {
-            changed += 1;
-            console.log(`  ${report.displayName}: refreshed ${p}`);
-          }
-        }
-      }
-      if (changed === 0 && failed === 0) {
-        console.log('All configured agent surfaces are already current.');
-      }
-      // Non-zero so `codegraph upgrade` tells the user to look; every other
-      // agent was still refreshed.
-      if (failed > 0) process.exitCode = 1;
-      return;
-    }
-
-    const { runInstallerWithOptions } = await import('../installer');
-    if (opts.location && opts.location !== 'global' && opts.location !== 'local') {
-      error(`--location must be "global" or "local" (got "${opts.location}").`);
-      process.exit(1);
-    }
-    try {
-      // Commander's `--no-permissions` makes `opts.permissions === false`;
-      // omitting the flag leaves it `true` (the positive-form default).
-      // We MUST treat the default-true as "user did not override — let
-      // the orchestrator prompt" and only forward an explicit `false`
-      // (or `true` when --yes implies it). Otherwise the auto-allow
-      // prompt is silently skipped on every interactive run.
-      const explicitNoPermissions = opts.permissions === false;
-      const autoAllow: boolean | undefined = explicitNoPermissions
-        ? false
-        : opts.yes
-          ? true
-          : undefined;
-
-      await runInstallerWithOptions({
-        target: opts.target,
-        location: opts.location as 'global' | 'local' | undefined,
-        autoAllow,
-        yes: opts.yes,
-      });
-    } catch (err) {
-      error(err instanceof Error ? err.message : String(err));
-      process.exit(1);
-    }
-
-    // --init: the one-shot "wire agents AND build this project's index"
-    // bootstrap (#1578). The installer itself never indexes implicitly (a
-    // surprise index of $HOME is the thing we refuse) — an explicit flag is
-    // the user choosing. Runs after a successful install, including the
-    // `--target none` / nothing-detected case (the installer returns normally
-    // there), and shares every guard with `codegraph init`: an unsafe root
-    // is refused (exit 1, no implied --force), an already-initialized
-    // project just says so. `--yes` flows through so no offer prompts.
-    if (opts.init) {
-      await runInit(process.cwd(), { yes: opts.yes });
-    }
-  });
-
-/**
- * codegraph uninstall
- *
- * Inverse of `install`. Removes the codegraph MCP server entry,
- * instructions block, and permissions from every agent (or a
- * `--target` subset). Prompts global-vs-local when not given. Does NOT
- * delete the `.codegraph/` index — that's `codegraph uninit`.
- */
-program
-  .command('uninstall')
-  .description('Remove codegraph from your agents (Claude Code, Cursor, Codex CLI, opencode, Hermes Agent, Gemini CLI, Antigravity IDE, Kiro, GitHub Copilot, IBM Bob, Factory Droid, Windsurf, Qwen Code, DeepSeek Harness, Grok Build, Kimi Code, Qoder CLI, Pi)')
-  .option('-t, --target <ids>', 'Target agent(s): comma-separated ids, or "all". Default: all')
-  .option('-l, --location <where>', 'Uninstall location: "global" or "local". Default: prompt')
-  .option('-y, --yes', 'Non-interactive: defaults to --location=global --target=all')
-  .option('--keep-cli', 'Remove agent configs only — leave the codegraph CLI installed')
-  .action(async (opts: {
-    target?: string;
-    location?: string;
-    yes?: boolean;
-    keepCli?: boolean;
-  }) => {
-    const { runUninstaller } = await import('../installer');
-    if (opts.location && opts.location !== 'global' && opts.location !== 'local') {
-      error(`--location must be "global" or "local" (got "${opts.location}").`);
-      process.exit(1);
-    }
-    try {
-      await runUninstaller({
-        target: opts.target,
-        location: opts.location as 'global' | 'local' | undefined,
-        yes: opts.yes,
-        keepCli: opts.keepCli,
-        cliFilename: __filename,
-      });
-    } catch (err) {
-      error(err instanceof Error ? err.message : String(err));
-      process.exit(1);
-    }
-  });
-
-/**
- * codegraph upgrade [version]
- *
- * Self-update, however CodeGraph was installed (bundle via install.sh/.ps1,
- * npm-global, npx, or a source checkout). See ../upgrade for the detection and
- * per-method upgrade logic.
- */
-program
-  .command('upgrade [version]')
-  .description('Update CodeGraph to the latest release (or a specific version)')
-  .option('--check', 'Check whether an update is available without installing')
-  .option('-f, --force', 'Reinstall even if already on the target version')
-  .action(async (versionArg: string | undefined, options: { check?: boolean; force?: boolean }) => {
-    // Private means unpublished: the registry name is not ours, so never install it.
-    if (packageJson.private) {
-      error('Nervura has no published releases yet. Update your checkout with `git pull`, then `npm ci && npm run build`.');
-      process.exit(1);
-    }
-    const up = await import('../upgrade');
-    const method = up.detectInstallMethod({
-      filename: __filename,
-      platform: process.platform,
-      cwd: process.cwd(),
-    });
-    const pin = versionArg || process.env.CODEGRAPH_VERSION || undefined;
-    const code = await up.runUpgrade(
-      { version: pin, check: options.check, force: options.force },
-      {
-        currentVersion: packageJson.version,
-        method,
-        resolveLatest: () => up.resolveLatestVersion(),
-        run: up.defaultRun,
-        capture: up.defaultCapture,
-        hasCommand: up.hasCommand,
-        wirePromptHook: up.defaultWirePromptHook,
-        log: (m: string) => console.log(m),
-        warn: (m: string) => warn(m),
-        error: (m: string) => error(m),
-        platform: process.platform,
-      }
-    );
-    process.exit(code);
-  });
-
-/**
  * codegraph version
  *
  * The bare-noun form of `--version`. commander already provides `--version`
@@ -3403,6 +3185,7 @@ program
   });
 
 // Parse and run
+if (process.argv.length === 2) program.help();
 program.parse();
 
 } // end main()

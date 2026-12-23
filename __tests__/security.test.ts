@@ -878,7 +878,6 @@ describe('MCP default project in a sensitive folder', () => {
       const env: NodeJS.ProcessEnv = {
         ...process.env,
         CODEGRAPH_WASM_RELAUNCHED: '1',
-        CODEGRAPH_NO_UPDATE_CHECK: '1',
         // Should a daemon start anyway, it leaves soon after its client does.
         CODEGRAPH_DAEMON_IDLE_TIMEOUT_MS: '1000',
       };

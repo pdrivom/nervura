@@ -32,7 +32,6 @@ function spawn(cwd: string, args: string[]) {
     env: {
       ...process.env,
       CODEGRAPH_NO_DAEMON: '1',
-      CODEGRAPH_NO_UPDATE_CHECK: '1',
       NO_COLOR: '1',
     },
   });

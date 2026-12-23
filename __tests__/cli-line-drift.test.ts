@@ -38,7 +38,7 @@ describe('callers, callees and impact flag files edited since the last index (#3
   function cli(args: string[]): { status: number | null; stdout: string; stderr: string; loaded: string[] } {
     const r = spawnSync(process.execPath, [...WASM_RUNTIME_FLAGS, '--require', hook, BIN, ...args, '-p', dir], {
       encoding: 'utf-8',
-      env: { ...process.env, CODEGRAPH_NO_DAEMON: '1', CODEGRAPH_WASM_RELAUNCHED: '1', NO_COLOR: '1', DO_NOT_TRACK: '1' },
+      env: { ...process.env, CODEGRAPH_NO_DAEMON: '1', CODEGRAPH_WASM_RELAUNCHED: '1', NO_COLOR: '1' },
       timeout: 60_000,
     });
     const loaded = (JSON.parse(fs.readFileSync(loadedList, 'utf-8')) as string[])

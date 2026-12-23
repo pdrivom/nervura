@@ -22,7 +22,6 @@ import { isOpenCodeClient, withOpenCodeToolNames } from './opencode-tool-names';
 import { CodeGraphPackageVersion } from './version';
 import { resolveServerRoot } from '../directory';
 import type { ClientInfo } from './client-info';
-import { getUpdateNotice } from '../upgrade/update-check';
 import { ExploreSessionState } from './explore-session-state';
 import { IndexVersionWarningState } from './index-version-warning';
 
@@ -62,38 +61,16 @@ export const SERVER_INFO = {
   ],
 };
 
-/**
- * Instructions for the `initialize` response, with the update-availability
- * notice appended when one is known (#1243). Exported so the proxy's local
- * handshake sends the IDENTICAL payload — same convention as SERVER_INFO.
- * `getUpdateNotice` is a memoized synchronous cache read, so the #172
- * respond-fast contract holds; when no notice exists the instructions are
- * byte-identical to the bare constants.
- *
- * Test-authoring note: on a machine whose real `~/.codegraph` cache knows a
- * newer release, spawned servers append the notice — a test asserting exact
- * instructions equality must set `CODEGRAPH_NO_UPDATE_CHECK=1` in the spawn
- * env or it will fail only in the weeks after a release ships.
- */
-export function initializeInstructions(base: string, notice: string | null = getUpdateNotice()): string {
-  if (!notice) return base;
-  return (
-    `${base}\n\n---\n${notice} This server keeps running the old version until ` +
-    `the user upgrades — mention it when convenient; do not run the upgrade yourself.`
-  );
-}
-
 /** Every tool this server defines, by name: the names a client's rewrite may touch. */
 const TOOL_NAMES: readonly string[] = tools.map((t) => t.name);
 
 /**
- * The instructions `initialize` answers a client with: {@link initializeInstructions}
- * of `base`, which an OpenCode client gets with our tool names the way OpenCode
+ * The instructions `initialize` answers a client with: `base`, which an OpenCode client gets with our tool names the way OpenCode
  * lists them (#1267). Exported so the proxy's local handshake gives the same
  * client the IDENTICAL text; every other client gets today's bytes.
  */
 export function instructionsForClient(base: string, clientName: string | undefined): string {
-  return initializeInstructions(isOpenCodeClient(clientName) ? openCodeInstructions(base, TOOL_NAMES) : base);
+  return isOpenCodeClient(clientName) ? openCodeInstructions(base, TOOL_NAMES) : base;
 }
 
 /**

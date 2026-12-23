@@ -74,7 +74,7 @@ codegraph reduced effort and whether both arms reached a correct answer.
   versions extract differently, so an index must be served by the same binary
   that built it.
 - `audit.sh` temporarily mutates the global `codegraph` install for the test,
-  then restores your dev link via `local-install.sh`.
+  then restores your dev link via `npm link`.
 - Corpus repos are cloned to `/tmp/codegraph-corpus` (reused if already present).
 - Add or edit repos in `corpus.json` (fields: `name`, `repo`, `size`, `files`,
   `question`).

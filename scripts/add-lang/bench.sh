@@ -4,7 +4,7 @@
 #   with/without retrieval A/B (reuses scripts/agent-eval/run-all.sh).
 #
 # Assumes the codegraph dev build is already built + linked on PATH — the skill
-# runs `npm run build && ./scripts/local-install.sh` ONCE before looping repos.
+# runs `npm run build && npm link` ONCE before looping repos.
 # The A/B is skipped if extraction fails its critical checks (don't burn $ on a
 # broken extractor); set FORCE_AB=1 to run it anyway.
 #
@@ -41,7 +41,7 @@ if [ -n "${CODEGRAPH_BIN:-}" ]; then
     *) codegraph() { "$CODEGRAPH_BIN" "$@"; } ;;
   esac
 else
-  command -v codegraph >/dev/null || { echo "no codegraph on PATH (build + ./scripts/local-install.sh first)"; exit 1; }
+  command -v codegraph >/dev/null || { echo "no codegraph on PATH (npm run build && npm link first)"; exit 1; }
 fi
 
 echo "==================== add-lang bench: $NAME ($LANG_TOKEN) ===================="
