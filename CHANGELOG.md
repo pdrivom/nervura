@@ -22,7 +22,7 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Security
 
 - Opening a project no longer runs programs that its git configuration names, and no longer lets git use the network.
-- An index folder that is a symbolic link, or contains one, is refused, so a repository cannot make Nervura write to files elsewhere.
+- An index folder that is a symbolic link, or contains one, is refused, so a repository cannot make Nervura write to files elsewhere. This is checked again whenever the index is reopened, such as after a `git pull`.
 - An index folder whose database journal names another file is refused, because older SQLite versions delete that file.
 - An index that arrives with a repository can no longer make `nervura status` empty a file elsewhere.
 - `nervura init --yes` installs git hooks only inside the project. Without `--yes` it asks first, as before.

@@ -229,3 +229,12 @@ export function readBoundedSourceSync(file: string): BoundedSource {
     fs.closeSync(fd);
   }
 }
+
+/**
+ * Write a temporary file of our own. Its name can be guessed, so whatever holds
+ * it is removed first: a link there would send the text somewhere else.
+ */
+export function writeOwnTempFileSync(file: string, text: string, mode?: number): void {
+  fs.rmSync(file, { force: true });
+  fs.writeFileSync(file, text, { flag: 'wx', mode });
+}

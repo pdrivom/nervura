@@ -33,7 +33,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { threadId } from 'worker_threads';
-import { readRegularFileSync } from './file-limits';
+import { readRegularFileSync, writeOwnTempFileSync } from './file-limits';
 
 // ============================================================
 // SECURITY UTILITIES
@@ -570,7 +570,7 @@ export class FileLock {
     const pid = String(process.pid);
     const tmp = `${this.lockPath}.${process.pid}.${threadId}.tmp`;
     try {
-      fs.writeFileSync(tmp, pid);
+      writeOwnTempFileSync(tmp, pid);
       fs.linkSync(tmp, this.lockPath);
       return true;
     } catch (err) {

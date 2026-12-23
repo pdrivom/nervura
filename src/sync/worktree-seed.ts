@@ -26,7 +26,7 @@ import { gitCommonDir } from './worktree';
 export function seedWorktreeIndex(startPath: string): string | null {
   try {
     const root = linkedWorktreeRoot(startPath);
-    if (!root || sensitiveDirectoryRefusal(root) || plantedInIndexFolder(root)) return null;
+    if (!root || sensitiveDirectoryRefusal(root) || plantedInIndexFolder(getCodeGraphDir(root))) return null;
     const nearest = findNearestCodeGraphRoot(startPath);
     if (nearest && !path.relative(root, nearest).startsWith('..')) return null;
     const source = siblingWorktrees(root).find((sibling) => isInitialized(sibling));

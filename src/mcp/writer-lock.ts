@@ -16,6 +16,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { getCodeGraphDir } from '../directory';
+import { writeOwnTempFileSync } from '../file-limits';
 /** Signal-0 liveness (EPERM ⇒ alive). Local copy to avoid a daemon↔writer cycle. */
 function isProcessAlive(pid: number): boolean {
   try {
@@ -92,7 +93,7 @@ export function tryAcquireWriterLock(
     const tmp = `${pidPath}.${process.pid}.tmp`;
     let acquired = false;
     try {
-      fs.writeFileSync(tmp, encode(info), { mode: 0o600 });
+      writeOwnTempFileSync(tmp, encode(info), 0o600);
       try {
         fs.linkSync(tmp, pidPath);
         acquired = true;
@@ -158,7 +159,7 @@ export function markWriterReady(projectRoot: string): void {
   if (!info || info.pid !== process.pid) return;
   const tmp = `${pidPath}.${process.pid}.ready.tmp`;
   try {
-    fs.writeFileSync(tmp, encode({ ...info, ready: true }), { mode: 0o600 });
+    writeOwnTempFileSync(tmp, encode({ ...info, ready: true }), 0o600);
     fs.renameSync(tmp, pidPath);
   } finally {
     try { fs.unlinkSync(tmp); } catch { /* best-effort */ }
@@ -181,7 +182,7 @@ export function swapWriterLock(projectRoot: string, fromPid: number, next: Write
   const tmp = `${pidPath}.${process.pid}.swap.tmp`;
   try {
     if (readWriterLock(projectRoot)?.pid !== fromPid) return false;
-    fs.writeFileSync(tmp, encode(next), { mode: 0o600 });
+    writeOwnTempFileSync(tmp, encode(next), 0o600);
     for (let attempt = 0; ; attempt++) {
       try {
         fs.renameSync(tmp, pidPath);

@@ -138,8 +138,7 @@ const SUPER_JOURNAL_END = Buffer.from('d9d505f920a163d7', 'hex');
  *   - a rollback journal naming a super-journal: SQLite up to at least 3.53.1
  *     deletes the file it names, whatever that is, when the database is opened.
  */
-export function plantedInIndexFolder(projectRoot: string): string | null {
-  const dir = getCodeGraphDir(projectRoot);
+export function plantedInIndexFolder(dir: string): string | null {
   const stat = fs.lstatSync(dir, { throwIfNoEntry: false });
   if (stat?.isSymbolicLink()) return `${dir} is a symbolic link`;
   if (!stat?.isDirectory()) return null;
@@ -151,11 +150,15 @@ export function plantedInIndexFolder(projectRoot: string): string | null {
   if (!journalStat) return null;
   if (!journalStat.isFile()) return `${journal} is not a file`;
   const end = Buffer.alloc(SUPER_JOURNAL_END.length);
-  const fd = fs.openSync(journal, 'r');
   try {
-    fs.readSync(fd, end, 0, end.length, Math.max(0, journalStat.size - end.length));
-  } finally {
-    fs.closeSync(fd);
+    const fd = fs.openSync(journal, 'r');
+    try {
+      fs.readSync(fd, end, 0, end.length, Math.max(0, journalStat.size - end.length));
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return `${journal} cannot be read`;
   }
   return end.equals(SUPER_JOURNAL_END) ? `${journal} names another file to delete` : null;
 }
@@ -182,7 +185,7 @@ export function isInitialized(projectRoot: string): boolean {
   if (!fs.existsSync(codegraphDir) || !fs.statSync(codegraphDir).isDirectory()) {
     return false;
   }
-  if (plantedInIndexFolder(projectRoot)) return false;
+  if (plantedInIndexFolder(codegraphDir)) return false;
   // Must have codegraph.db, not just .codegraph folder
   const dbPath = path.join(codegraphDir, 'codegraph.db');
   let st: fs.Stats;
@@ -1063,7 +1066,7 @@ export function createDirectory(projectRoot: string): void {
     throw new Error(`Nervura already initialized in ${projectRoot}`);
   }
 
-  const planted = plantedInIndexFolder(projectRoot);
+  const planted = plantedInIndexFolder(codegraphDir);
   if (planted) {
     throw new Error(`${planted}, so nothing is written there. Remove it, then run init again.`);
   }

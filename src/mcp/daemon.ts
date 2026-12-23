@@ -66,6 +66,7 @@ import {
   type WriterLockInfo,
 } from './writer-lock';
 import { registerDaemon, deregisterDaemon } from './daemon-registry';
+import { writeOwnTempFileSync } from '../file-limits';
 
 /** Default idle linger after the last client disconnects. */
 const DEFAULT_IDLE_TIMEOUT_MS = 300_000;
@@ -785,7 +786,7 @@ export function refreshDaemonLock(
 ): void {
   const tmpPid = `${pidPath}.${process.pid}.bound`;
   try {
-    fs.writeFileSync(tmpPid, encodeLockInfo(lock), { mode: 0o600 });
+    writeOwnTempFileSync(tmpPid, encodeLockInfo(lock), 0o600);
     for (let attempt = 0; ; attempt++) {
       // A retry must never replace a record whose owner changed while waiting.
       if (fs.readFileSync(pidPath, 'utf8') !== initialContents) {
@@ -871,7 +872,7 @@ export function tryAcquireDaemonLock(projectRoot: string): AcquireResult {
   const tmp = `${pidPath}.${process.pid}.tmp`;
   let acquired = false;
   try {
-    fs.writeFileSync(tmp, encodeLockInfo(info), { mode: 0o600 });
+    writeOwnTempFileSync(tmp, encodeLockInfo(info), 0o600);
     try {
       fs.linkSync(tmp, pidPath); // atomic + exclusive (race-free; see must-fix 1)
       acquired = true;

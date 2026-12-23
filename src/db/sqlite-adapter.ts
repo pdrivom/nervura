@@ -10,7 +10,9 @@
  * wasm fallback. When run from source instead, it requires Node >= 22.5.
  */
 
+import * as path from 'path';
 import { loadNodeSqlite } from './node-sqlite';
+import { plantedInIndexFolder } from '../directory';
 import { toDatabaseOpenError } from './open-error';
 import { toWslSharedIndexError } from './wsl-shared-index';
 
@@ -214,6 +216,15 @@ class NodeSqliteAdapter implements SqliteDatabase {
 }
 
 /**
+ * Before every open, not only a project's first: a checkout can replace the
+ * index folder's files while a server has the project open.
+ */
+export function refusePlanted(dbPath: string): void {
+  const planted = plantedInIndexFolder(path.dirname(dbPath));
+  if (planted) throw new Error(`${planted}, so the index is not opened. Remove it, then run init again.`);
+}
+
+/**
  * Create a database connection backed by `node:sqlite`.
  *
  * Returns the active backend alongside the db so each `DatabaseConnection` can
@@ -221,6 +232,7 @@ class NodeSqliteAdapter implements SqliteDatabase {
  * a process-global would race.
  */
 export function createDatabase(dbPath: string, opts?: { readOnly?: boolean }): { db: SqliteDatabase; backend: SqliteBackend } {
+  refusePlanted(dbPath);
   try {
     return { db: new NodeSqliteAdapter(dbPath, opts), backend: 'node-sqlite' };
   } catch (error) {
