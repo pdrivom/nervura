@@ -80,3 +80,26 @@ describe.runIf(process.platform !== 'win32')('programs named by a repository', (
     }
   });
 });
+
+it('an index that names a git option as its commit empties no file', async () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-stamp-'));
+  const project = path.join(temp, 'project');
+  const elsewhere = path.join(temp, 'elsewhere.txt');
+  fs.mkdirSync(project);
+  fs.writeFileSync(elsewhere, 'kept');
+  fs.writeFileSync(path.join(project, 'a.ts'), 'export function first() {}\n');
+  execFileSync('git', ['init', '-q'], { cwd: project });
+  const cg = await CodeGraph.init(project, { index: true });
+  try {
+    const stamp = '--output=../elsewhere.txt';
+    const { queries } = cg as unknown as { queries: { setMetadata(key: string, value: string): void } };
+    queries.setMetadata('indexed_at_commit', stamp);
+    queries.setMetadata('indexed_dirty_paths', JSON.stringify({ commit: stamp, paths: [] }));
+    fs.writeFileSync(path.join(project, 'b.ts'), 'export function second() {}\n');
+    expect(cg.getChangedFiles().added).toEqual(['b.ts']);
+    expect(fs.readFileSync(elsewhere, 'utf8')).toBe('kept');
+  } finally {
+    cg.close();
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});

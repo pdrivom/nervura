@@ -1789,6 +1789,8 @@ export const INDEXED_AT_COMMIT_KEY = 'indexed_at_commit';
  */
 const INDEXED_SPARSE_CHECKOUT_KEY = 'indexed_sparse_checkout';
 
+const COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
 /** HEAD's commit sha, or null in a non-git repo or one with no commits yet. */
 export function getGitHeadSha(rootDir: string): string | null {
   try {
@@ -1806,6 +1808,9 @@ export function getGitHeadSha(rootDir: string): string | null {
  * common case — one cheap git call on the hot path.
  */
 function gitCommittedChangesSince(repoDir: string, sinceCommit: string): string[] {
+  // The stamp comes from the index, which a repository can carry: as an option
+  // (`--output=<file>`) git would empty the file it names.
+  if (!COMMIT_ID.test(sinceCommit)) throw new Error('the index names no commit');
   // NUL framing preserves Unicode, quotes, tabs and newlines in Git paths.
   // Let command failures reach getGitChangedFiles: [] would falsely mean clean.
   const out = git(['diff', '--relative', '--name-status', '--no-renames', '-z', sinceCommit, 'HEAD', '--', '.'], {
@@ -1832,6 +1837,7 @@ function gitCommittedChangesSince(repoDir: string, sinceCommit: string): string[
  * working-tree diff is the whole of what they wanted. (#1829)
  */
 export function canTrustGitFastPath(rootDir: string, sinceCommit?: string | null): boolean {
+  if (sinceCommit && !COMMIT_ID.test(sinceCommit)) return false;
   const head = getGitHeadSha(rootDir);
   if (head == null) return true; // no commits (or not a git repo — caller handles that)
   if (!sinceCommit) return false;

@@ -87,6 +87,27 @@ function gitHooksDir(projectRoot: string): string | null {
 }
 
 /**
+ * Whether every file {@link installGitSyncHook} writes is inside the project.
+ * Git configuration, a `.git` file or a link can place them anywhere, and a
+ * project that arrives as an archive brings all three.
+ */
+export function hooksAreInsideProject(projectRoot: string): boolean {
+  const dir = gitHooksDir(projectRoot);
+  if (!dir) return false;
+  try {
+    const root = fs.realpathSync(projectRoot);
+    return DEFAULT_SYNC_HOOKS.every((hook) => {
+      let existing = path.join(dir, hook);
+      while (!fs.lstatSync(existing, { throwIfNoEntry: false })) existing = path.dirname(existing);
+      const relative = path.relative(root, fs.realpathSync(existing));
+      return relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+    });
+  } catch {
+    return false; // a link to nothing
+  }
+}
+
+/**
  * The key a block records for its project: the resolved root with forward
  * slashes, which Git for Windows' sh also accepts.
  */

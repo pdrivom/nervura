@@ -11,6 +11,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
+import { offerWatchFallback } from '../src/sync/watch-fallback';
 import {
   installGitSyncHook,
   removeGitSyncHook,
@@ -268,5 +269,50 @@ describe('git sync hooks — project roots and existing hooks', () => {
     expect(body).toContain('echo "my hook"');
     expect(body.startsWith('#!/bin/sh\n')).toBe(true);
     expect(runHookWithFakeCodegraph(hookFile(), repo)).toHaveLength(1);
+  });
+});
+
+describe('init --yes with the watcher off', () => {
+  let temp: string;
+  let project: string;
+  let elsewhere: string;
+  const clack = { log: { warn() {}, info() {}, success() {} } } as unknown as typeof import('@clack/prompts');
+
+  beforeEach(() => {
+    process.env.CODEGRAPH_NO_WATCH = '1';
+    temp = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-yes-'));
+    project = path.join(temp, 'project');
+    elsewhere = path.join(temp, 'elsewhere');
+    fs.mkdirSync(project);
+    fs.mkdirSync(elsewhere);
+    gitInit(project);
+  });
+  afterEach(() => {
+    delete process.env.CODEGRAPH_NO_WATCH;
+    fs.rmSync(temp, { recursive: true, force: true });
+  });
+
+  it('installs hooks in the project', async () => {
+    await offerWatchFallback(clack, project, { yes: true });
+    expect(isSyncHookInstalled(project)).toBe(true);
+  });
+
+  it('writes nothing where the repository points its hooks elsewhere', async () => {
+    execFileSync('git', ['config', 'core.hooksPath', path.join(elsewhere, 'hooks')], { cwd: project });
+    await offerWatchFallback(clack, project, { yes: true });
+    expect(fs.readdirSync(elsewhere)).toEqual([]);
+  });
+
+  it.runIf(process.platform !== 'win32')('writes nothing through a hook that is a link', async () => {
+    fs.mkdirSync(path.join(project, '.git', 'hooks'), { recursive: true });
+    for (const [name, content] of [['full', '# mine\n'], ['missing', null]] as const) {
+      const target = path.join(elsewhere, name);
+      if (content !== null) fs.writeFileSync(target, content);
+      const hook = path.join(project, '.git', 'hooks', 'post-merge');
+      fs.rmSync(hook, { force: true });
+      fs.symlinkSync(target, hook);
+      await offerWatchFallback(clack, project, { yes: true });
+      expect(fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : null).toBe(content);
+    }
   });
 });

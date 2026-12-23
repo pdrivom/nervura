@@ -1,4 +1,4 @@
-import { isGitRepo, isSyncHookInstalled, installGitSyncHook } from './git-hooks';
+import { hooksAreInsideProject, isGitRepo, isSyncHookInstalled, installGitSyncHook } from './git-hooks';
 import { watchDisabledReason } from './watch-policy';
 
 /**
@@ -35,7 +35,8 @@ export async function offerWatchFallback(
 
   let choice: 'hook' | 'manual';
   if (opts.yes) {
-    choice = 'hook';
+    // Nobody is asked, so nothing outside the project is written.
+    choice = hooksAreInsideProject(projectPath) ? 'hook' : 'manual';
   } else {
     const sel = await clack.select({
       message: 'How should Nervura keep its index fresh?',
