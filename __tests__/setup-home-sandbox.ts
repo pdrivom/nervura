@@ -28,7 +28,7 @@ import * as path from 'path';
 
 // Resolved, so a comparison against a realpath'd cwd (macOS `/var` →
 // `/private/var`) sees the same home everything else does.
-const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-test-home-')));
+const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-test-home-')));
 
 // Recorded for the end of the run, which removes the home if the afterAll
 // below never runs (a file whose every test is skipped runs no hooks) or
@@ -61,7 +61,7 @@ for (const override of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'COPILOT_HOME', 'HERM
 // Both spellings: GIT_CONFIG_GLOBAL for git >= 2.32, and `$HOME/.gitconfig`
 // (the same file) for older ones.
 const gitConfig = path.join(home, '.gitconfig');
-fs.writeFileSync(gitConfig, '[user]\n\tname = CodeGraph Test\n\temail = test@codegraph.invalid\n');
+fs.writeFileSync(gitConfig, '[user]\n\tname = Nervura Test\n\temail = test@codegraph.invalid\n');
 process.env.GIT_CONFIG_GLOBAL = gitConfig;
 
 afterAll(() => {

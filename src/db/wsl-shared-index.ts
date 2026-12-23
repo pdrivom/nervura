@@ -46,13 +46,13 @@ export class WslSharedIndexError extends Error {
 
   constructor(original: Error, dataDir: string) {
     super(
-      `${original.message} on the CodeGraph index at ${dataDir}\n` +
+      `${original.message} on the Nervura index at ${dataDir}\n` +
         "This project is on a Windows drive, where SQLite's file locking doesn't work across " +
-        'the Windows/WSL boundary, so this usually means CodeGraph on Windows is using the same ' +
+        'the Windows/WSL boundary, so this usually means Nervura on Windows is using the same ' +
         "index. Windows and WSL can't share one index on a Windows drive; give WSL its own:\n" +
         `  1. Set CODEGRAPH_DIR=${WSL_CODEGRAPH_DIR} in the WSL environment (your shell profile, ` +
         'or the env of the MCP server your agent starts).\n' +
-        `  2. Run "codegraph init" in WSL to build that index. Windows keeps using ${DEFAULT_CODEGRAPH_DIR}.`,
+        `  2. Run "nervura init" in WSL to build that index. Windows keeps using ${DEFAULT_CODEGRAPH_DIR}.`,
       { cause: original }
     );
     this.name = 'WslSharedIndexError';

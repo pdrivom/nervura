@@ -710,7 +710,7 @@ describe('How a Tauri hop reads', () => {
     expect(event).toMatchObject({ summary: 'Tauri event `saved`', detail: ' → frontend', registeredAt: 'src/a.ts:3' });
   });
 
-  it('carries a flow across the seam in codegraph_explore', async () => {
+  it('carries a flow across the seam in nervura_explore', async () => {
     const { graph } = await index({
       'src-tauri/src/lib.rs': [
         'fn persist() {}',
@@ -724,7 +724,7 @@ describe('How a Tauri hop reads', () => {
       ].join('\n'),
     });
     const handler = new ToolHandler(graph);
-    const res = await handler.execute('codegraph_explore', { query: 'onSaveClick save_file persist' });
+    const res = await handler.execute('nervura_explore', { query: 'onSaveClick save_file persist' });
     const text = res.content[0]!.text;
     expect(text).toContain('Tauri command `save_file`');
     expect(text).toContain('src-tauri/src/lib.rs:4');

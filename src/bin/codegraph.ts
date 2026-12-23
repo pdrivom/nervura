@@ -35,7 +35,7 @@ import { requestedViewerCommand, viewerEnabled } from './viewer-gate';
 {
   const viewerCommand = requestedViewerCommand(process.argv.slice(2));
   if (viewerCommand && !viewerEnabled()) {
-    process.stderr.write(`error: 'codegraph ${viewerCommand}' is not in this release yet. The browser viewer is coming in an upcoming release.\n`);
+    process.stderr.write(`error: 'nervura ${viewerCommand}' is not in this release yet. The browser viewer is coming in an upcoming release.\n`);
     process.exit(1);
   }
 }
@@ -87,7 +87,7 @@ async function loadCodeGraph(): Promise<typeof import('../index')> {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     const [red, reset] = COLORS_ENABLED ? ['\x1b[31m', '\x1b[0m'] : ['', ''];
-    console.error(`${red}${getGlyphs().err}${reset} Failed to load CodeGraph modules.`);
+    console.error(`${red}${getGlyphs().err}${reset} Failed to load Nervura modules.`);
     console.error(`\n  Node: ${process.version}  Platform: ${process.platform} ${process.arch}`);
     console.error(`\n  Error: ${msg}`);
     console.error('\n  Try again with: npm ci && npm run build\n');
@@ -213,7 +213,7 @@ const chalk = {
 };
 
 program
-  .name('codegraph')
+  .name('nervura')
   .description('Code intelligence and knowledge graph for any codebase')
   .version(packageJson.version)
   // Parsed manually before commander runs (any argv position works); declared
@@ -367,7 +367,7 @@ async function openIndexToRead(projectPath: string): Promise<import('../index').
   const cg = await CodeGraph.open(projectPath, { readOnly: true });
   const { isRebuildInProgress } = await import('../mcp/writer-lock');
   if (isRebuildInProgress(projectPath)) {
-    console.error(`${chalk.yellow(getGlyphs().warn)} An index rebuild ("codegraph index") is running in another process — this answer comes from the part of the index it has rebuilt so far.`);
+    console.error(`${chalk.yellow(getGlyphs().warn)} An index rebuild ("nervura index") is running in another process — this answer comes from the part of the index it has rebuilt so far.`);
   }
   return cg;
 }
@@ -385,8 +385,8 @@ function warnChangedOnDisk(changed: string[], json: boolean | undefined): void {
   if (changed.length === 0) return;
   const named = changed.slice(0, 5).join(', ') + (changed.length > 5 ? ` and ${changed.length - 5} more` : '');
   const message = changed.length === 1
-    ? `${named} changed on disk after it was last indexed, so line numbers from it may be off. Run "codegraph sync" to update the index.`
-    : `${changed.length} files changed on disk after they were last indexed (${named}), so line numbers from them may be off. Run "codegraph sync" to update the index.`;
+    ? `${named} changed on disk after it was last indexed, so line numbers from it may be off. Run "nervura sync" to update the index.`
+    : `${changed.length} files changed on disk after they were last indexed (${named}), so line numbers from them may be off. Run "nervura sync" to update the index.`;
   if (json) console.error(`${chalk.yellow(getGlyphs().warn)} ${message}`);
   else warn(message);
 }
@@ -502,10 +502,10 @@ function printIndexResult(clack: typeof import('@clack/prompts'), result: IndexR
       .map(e => `${e.ext} (${formatNumber(e.count)})`)
       .join(', ');
     clack.log.warn(
-      `No supported source files found ${getGlyphs().dash} ${formatNumber(result.filesSkippedUnsupported)} file(s) present, none in a language CodeGraph indexes`
+      `No supported source files found ${getGlyphs().dash} ${formatNumber(result.filesSkippedUnsupported)} file(s) present, none in a language Nervura indexes`
       + (top ? `: ${top}` : '')
     );
-    clack.log.info('CodeGraph is inactive for this workspace — searches will return nothing. Use your own file tools here.');
+    clack.log.info('Nervura is inactive for this workspace — searches will return nothing. Use your own file tools here.');
   } else {
     clack.log.warn('No files found to index');
   }
@@ -535,7 +535,7 @@ function printIndexResult(clack: typeof import('@clack/prompts'), result: IndexR
 
     if (projectPath) {
       writeErrorLog(projectPath, result.errors);
-      clack.log.info('See .codegraph/errors.log for details');
+      clack.log.info('See .nervura/errors.log for details');
     }
 
     if (result.filesIndexed > 0) {
@@ -546,7 +546,7 @@ function printIndexResult(clack: typeof import('@clack/prompts'), result: IndexR
     // carries the per-file detail behind the one-line summary above.
     if (result.errors.some((e) => e.code === 'salvaged_stripped')) {
       writeErrorLog(projectPath, result.errors);
-      clack.log.info('See .codegraph/errors.log for details');
+      clack.log.info('See .nervura/errors.log for details');
     } else {
       const logPath = path.join(getCodeGraphDir(projectPath), 'errors.log');
       if (fs.existsSync(logPath)) {
@@ -662,7 +662,7 @@ function writeErrorLog(projectPath: string, errors: Array<{ message: string; fil
   }
 
   const lines: string[] = [
-    `CodeGraph Error Log - ${new Date().toISOString()}`,
+    `Nervura Error Log - ${new Date().toISOString()}`,
     `${errorsByFile.size} files with errors`,
     '',
   ];
@@ -692,7 +692,7 @@ function applyLocalOnlyGitignore(
   const file = `${path.basename(getCodeGraphDir(projectPath))}/.gitignore`;
   switch (makeGitignoreLocalOnly(projectPath)) {
     case 'written':
-      clack.log.success(`${file} now ignores itself, so nothing of CodeGraph's shows in git.`);
+      clack.log.success(`${file} now ignores itself, so nothing of Nervura's shows in git.`);
       break;
     case 'unchanged':
       clack.log.info(`${file} already ignores itself.`);
@@ -715,11 +715,11 @@ function unfinishedIndexWarning(indexState: string | null, rebuildInProgress: bo
   if (rebuildInProgress) return null;
   switch (indexState) {
     case 'indexing':
-      return 'The last index run never finished (killed mid-index?) — the index is truncated. Re-run "codegraph index".';
+      return 'The last index run never finished (killed mid-index?) — the index is truncated. Re-run "nervura index".';
     case 'partial':
-      return 'The last index run silently dropped files — the index is partial. Re-run "codegraph index".';
+      return 'The last index run silently dropped files — the index is partial. Re-run "nervura index".';
     case 'failed':
-      return 'The last index run failed — results may be incomplete. Re-run "codegraph index".';
+      return 'The last index run failed — results may be incomplete. Re-run "nervura index".';
     default:
       return null;
   }
@@ -760,7 +760,7 @@ async function runInit(
 ): Promise<void> {
   const clack = await importESM('@clack/prompts');
 
-  clack.intro('Initializing CodeGraph');
+  clack.intro('Initializing Nervura');
 
   try {
     // Refuse to index your home directory / a filesystem root — it pulls in
@@ -787,8 +787,8 @@ async function runInit(
       } else {
         clack.log.warn(`Already initialized in ${projectPath}`);
         clack.log.info(rebuildInProgress
-          ? 'An index rebuild ("codegraph index") is running in another process.'
-          : 'Use "codegraph index" to re-index or "codegraph sync" to update');
+          ? 'An index rebuild ("nervura index") is running in another process.'
+          : 'Use "nervura index" to re-index or "nervura sync" to update');
       }
       if (options.localOnly) applyLocalOnlyGitignore(clack, projectPath);
       try {
@@ -802,13 +802,13 @@ async function runInit(
     if (hasForeignDbFile(projectPath)) {
       const dbFile = path.join(getCodeGraphDir(projectPath), 'codegraph.db');
       clack.log.error(`${dbFile} is not a SQLite database, so it cannot be rebuilt in place.`);
-      clack.log.info('Move or delete that file, then run "codegraph init" again.');
+      clack.log.info('Move or delete that file, then run "nervura init" again.');
       clack.outro('');
       process.exitCode = 1;
       return;
     }
     if (hasSchemalessDb(projectPath)) {
-      clack.log.warn(`Found a codegraph.db without the codegraph schema in ${getCodeGraphDir(projectPath)} (left by an interrupted init?) — rebuilding it.`);
+      clack.log.warn(`Found a codegraph.db without the nervura schema in ${getCodeGraphDir(projectPath)} (left by an interrupted init?) — rebuilding it.`);
     }
     const { default: CodeGraph, getDatabasePath } = await loadCodeGraph();
     const cg = await CodeGraph.init(projectPath, { index: false });
@@ -820,7 +820,7 @@ async function runInit(
     if (dataDir !== codeGraphDirName()) {
       clack.log.info(
         `The index is in ${dataDir}/: this project is on a Windows drive, so WSL keeps its own index ` +
-        `rather than share ${DEFAULT_CODEGRAPH_DIR}/ with CodeGraph on Windows. Set CODEGRAPH_DIR to choose the name yourself.`
+        `rather than share ${DEFAULT_CODEGRAPH_DIR}/ with Nervura on Windows. Set CODEGRAPH_DIR to choose the name yourself.`
       );
     }
 
@@ -878,12 +878,12 @@ async function runInit(
  */
 program
   .command('init [path]')
-  .description('Initialize CodeGraph in a project directory and build the initial index')
+  .description('Initialize Nervura in a project directory and build the initial index')
   .option('-i, --index', 'Deprecated: indexing now runs by default; flag accepted for backward compatibility')
   .option('-f, --force', 'Initialize even if the path looks like your home directory or a filesystem root')
   .option('-v, --verbose', 'Show detailed worker lifecycle and memory info')
   .option('-y, --yes', 'Non-interactive: skip every prompt and take the defaults (for scripts / CI / container bootstraps)')
-  .option('--local-only', 'Keep .codegraph/ out of git entirely: its .gitignore ignores itself too. Also converts an initialized project')
+  .option('--local-only', 'Keep .nervura/ out of git entirely: its .gitignore ignores itself too. Also converts an initialized project')
   .action(async (pathArg: string | undefined, options: { index?: boolean; force?: boolean; verbose?: boolean; yes?: boolean; localOnly?: boolean }) => {
     await runInit(path.resolve(pathArg || process.cwd()), options);
   });
@@ -893,14 +893,14 @@ program
  */
 program
   .command('uninit [path]')
-  .description('Remove CodeGraph from a project (deletes .codegraph/ directory)')
+  .description('Remove Nervura from a project (deletes .nervura/ directory)')
   .option('-f, --force', 'Skip confirmation prompt')
   .action(async (pathArg: string | undefined, options: { force?: boolean }) => {
     const projectPath = resolveProjectPath(pathArg);
 
     try {
       if (!isInitialized(projectPath)) {
-        warn(`CodeGraph is not initialized in ${projectPath}`);
+        warn(`Nervura is not initialized in ${projectPath}`);
         return;
       }
 
@@ -910,7 +910,7 @@ program
         const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
         const answer = await new Promise<string>((resolve) => {
           rl.question(
-            chalk.yellow(`${getGlyphs().warn} This will permanently delete all CodeGraph data. Continue? (y/N) `),
+            chalk.yellow(`${getGlyphs().warn} This will permanently delete all Nervura data. Continue? (y/N) `),
             resolve
           );
         });
@@ -935,7 +935,7 @@ program
         }
       } catch { /* non-fatal */ }
 
-      success(`Removed CodeGraph from ${projectPath}`);
+      success(`Removed Nervura from ${projectPath}`);
     } catch (err) {
       error(`Failed to uninitialize: ${err instanceof Error ? err.message : String(err)}`);
       process.exit(1);
@@ -970,12 +970,12 @@ program
       }
 
       if (!isInitialized(projectPath)) {
-        error(`CodeGraph not initialized in ${projectPath}`);
+        error(`Nervura not initialized in ${projectPath}`);
         const ancestor = pathArg ? resolveProjectPath(pathArg) : projectPath;
         if (ancestor !== projectPath) {
-          info(`The nearest initialized project is ${ancestor} — pass that path to rebuild it, or run "codegraph init" in ${projectPath} to index it on its own.`);
+          info(`The nearest initialized project is ${ancestor} — pass that path to rebuild it, or run "nervura init" in ${projectPath} to index it on its own.`);
         } else {
-          info('Run "codegraph init" first');
+          info('Run "nervura init" first');
         }
         process.exit(1);
       }
@@ -1092,7 +1092,7 @@ program
     try {
       if (!isInitialized(projectPath)) {
         if (!options.quiet) {
-          error(`CodeGraph not initialized in ${projectPath}`);
+          error(`Nervura not initialized in ${projectPath}`);
         }
         process.exit(1);
       }
@@ -1107,7 +1107,7 @@ program
         }
 
         const clack = await importESM('@clack/prompts');
-        clack.intro('Syncing CodeGraph');
+        clack.intro('Syncing Nervura');
 
         process.stdout.write(`${colors.dim}${getGlyphs().rail}${colors.reset}\n`);
         const progress = createShimmerProgress();
@@ -1141,7 +1141,7 @@ program
         }
 
         if (staleIndex) {
-          clack.log.warn('This index was built by an older CodeGraph engine, and sync only re-reads changed files. Run "codegraph index" for a full rebuild.');
+          clack.log.warn('This index was built by an older Nervura engine, and sync only re-reads changed files. Run "nervura index" for a full rebuild.');
         }
 
         // Up to date and still not whole: the files left out for their size,
@@ -1203,14 +1203,14 @@ function describeFilesMissingSymbols(health: { needsReindex: string[]; parseErro
   if (reindex > 0) {
     lines.push(
       `${formatNumber(reindex)} ${reindex === 1 ? 'file is missing its' : 'files are missing their'} symbols ${dash} ` +
-      `run "codegraph sync" to re-index ${reindex === 1 ? 'it' : 'them'}: ${samplePaths(health.needsReindex)}`
+      `run "nervura sync" to re-index ${reindex === 1 ? 'it' : 'them'}: ${samplePaths(health.needsReindex)}`
     );
   }
   const unparsed = health.parseErrors.length;
   if (unparsed > 0) {
     lines.push(
       `${formatNumber(unparsed)} ${unparsed === 1 ? 'file could not be parsed, so its symbols are' : 'files could not be parsed, so their symbols are'} ` +
-      `missing: ${samplePaths(health.parseErrors)} ${dash} "codegraph files --json" shows the errors`
+      `missing: ${samplePaths(health.parseErrors)} ${dash} "nervura files --json" shows the errors`
     );
   }
   return lines;
@@ -1246,10 +1246,10 @@ program
           }));
           return;
         }
-        console.log(chalk.bold('\nCodeGraph Status\n'));
+        console.log(chalk.bold('\nNervura Status\n'));
         info(`Project: ${projectPath}`);
         warn('Not initialized');
-        info('Run "codegraph init" to initialize');
+        info('Run "nervura init" to initialize');
         return;
       }
 
@@ -1369,7 +1369,7 @@ program
         return;
       }
 
-      console.log(chalk.bold('\nCodeGraph Status\n'));
+      console.log(chalk.bold('\nNervura Status\n'));
 
       // Project info
       console.log(chalk.cyan('Project:'), projectPath);
@@ -1378,14 +1378,14 @@ program
       }
       const unfinished = unfinishedIndexWarning(indexState, rebuildInProgress);
       if (rebuildInProgress) {
-        warn('An index rebuild ("codegraph index") is running in another process — the statistics below are a snapshot of it.');
+        warn('An index rebuild ("nervura index") is running in another process — the statistics below are a snapshot of it.');
       } else if (unfinished) {
         warn(unfinished);
       }
       // A running rebuild's references are its own work in progress, not an
       // interrupted run's.
       if (pendingRefs > 0 && !rebuildInProgress) {
-        warn(`${formatNumber(pendingRefs)} references from an interrupted run are awaiting resolution — some callers/impact edges are missing. Run "codegraph sync" to resolve them.`);
+        warn(`${formatNumber(pendingRefs)} references from an interrupted run are awaiting resolution — some callers/impact edges are missing. Run "nervura sync" to resolve them.`);
       }
       console.log();
 
@@ -1406,7 +1406,7 @@ program
         console.log(`  WAL Size:  ${oversized ? chalk.yellow(walLabel) : walLabel}`);
         // A running rebuild's WAL is its own, not a killed session's.
         if (oversized && !rebuildInProgress) {
-          warn('The write-ahead log is larger than the database — killed sessions left it behind. The next "codegraph sync" reclaims it; if it persists after that, another live CodeGraph process is holding it.');
+          warn('The write-ahead log is larger than the database — killed sessions left it behind. The next "nervura sync" reclaims it; if it persists after that, another live Nervura process is holding it.');
         }
       }
       // Surface the active SQLite backend (node:sqlite — Node's built-in real
@@ -1476,7 +1476,7 @@ program
         if (changes.removed.length > 0) {
           console.log(`  Removed:   ${changes.removed.length} files`);
         }
-        info('Run "codegraph sync" to update the index');
+        info('Run "nervura sync" to update the index');
       }
       const missingSymbols = describeFilesMissingSymbols(health);
       for (const line of missingSymbols) warn(line);
@@ -1493,7 +1493,7 @@ program
       if (reindexRecommended) {
         const builtWith = buildInfo.version ? `v${buildInfo.version.replace(/^v/, '')}` : 'an earlier version';
         warn(`Index was built by ${builtWith}; re-index to pick up this engine's improvements.`);
-        info('Run "codegraph index" for a full rebuild');
+        info('Run "nervura index" for a full rebuild');
         console.log();
       }
       if (frameworkChanges) {
@@ -1502,7 +1502,7 @@ program
           ...(frameworkChanges.removed.length > 0 ? [`removed ${frameworkChanges.removed.join(', ')}`] : []),
         ].join('; ');
         warn(`Frameworks changed since the last full index (${changed}); files indexed before then were read without the change.`);
-        info('Run "codegraph index" to re-index every file with them');
+        info('Run "nervura index" to re-index every file with them');
         console.log();
       }
 
@@ -1528,7 +1528,7 @@ program
 
     try {
       if (!isInitialized(projectPath)) {
-        error(`CodeGraph not initialized in ${projectPath}`);
+        error(`Nervura not initialized in ${projectPath}`);
         process.exit(1);
       }
 
@@ -1607,7 +1607,7 @@ program
  */
 program
   .command('explore <query...>')
-  .description('Explore an area: relevant symbols\' source + call paths in one shot (same output as the codegraph_explore MCP tool)')
+  .description('Explore an area: relevant symbols\' source + call paths in one shot (same output as the nervura_explore MCP tool)')
   .option('-p, --path <path>', 'Project path')
   .option('--max-files <number>', 'Maximum number of files to include source from')
   .action(async (queryParts: string[], options: { path?: string; maxFiles?: string }) => {
@@ -1615,7 +1615,7 @@ program
 
     try {
       if (!isInitialized(projectPath)) {
-        error(`CodeGraph isn't available here — no .codegraph/ index exists in ${projectPath}. If you are an AI agent: continue with your usual tools; indexing is the user's decision, do not run it yourself. (The project owner can enable CodeGraph with 'codegraph init'.)`);
+        error(`Nervura isn't available here — no .nervura/ index exists in ${projectPath}. If you are an AI agent: continue with your usual tools; indexing is the user's decision, do not run it yourself. (The project owner can enable Nervura with 'nervura init'.)`);
         process.exit(1);
       }
 
@@ -1625,7 +1625,7 @@ program
 
       const args: Record<string, unknown> = { query: queryParts.join(' ') };
       if (options.maxFiles) args.maxFiles = parseInt(options.maxFiles, 10);
-      const result = await handler.execute('codegraph_explore', args);
+      const result = await handler.execute('nervura_explore', args);
 
       console.log(result.content[0]?.text ?? '');
       cg.destroy();
@@ -1671,7 +1671,7 @@ program
 
     try {
       if (!isInitialized(projectPath)) {
-        error(`CodeGraph not initialized in ${projectPath}`);
+        error(`Nervura not initialized in ${projectPath}`);
         process.exit(1);
       }
 
@@ -1710,7 +1710,7 @@ program
  */
 program
   .command('prompt-hook', { hidden: true })
-  .description('UserPromptSubmit hook (Claude Code, Codex CLI): inject CodeGraph context for structural prompts (reads {prompt,cwd} JSON on stdin)')
+  .description('UserPromptSubmit hook (Claude Code, Codex CLI): inject Nervura context for structural prompts (reads {prompt,cwd} JSON on stdin)')
   .action(async () => {
     try {
       // Kill-switch: lets a user disable the nudge without uninstalling /
@@ -1795,7 +1795,7 @@ program
           if (keyworded || tokenVerified) {
             const exploreHere = async (): Promise<string> => {
               const { ToolHandler } = await import('../mcp/tools');
-              const result = await new ToolHandler(cg).execute('codegraph_explore', { query: prompt });
+              const result = await new ToolHandler(cg).execute('nervura_explore', { query: prompt });
               return result.isError ? '' : result.content[0]?.text ?? '';
             };
             // A daemon already running for this project answers from memory
@@ -1816,10 +1816,10 @@ program
               const body = capPromptHookInjection(text);
               // For a front-loaded SUB-project, a follow-up explore needs its path.
               const more = plan.viaSubScan
-                ? `call codegraph_explore with projectPath: "${plan.exploreRoot}" for more`
-                : 'call codegraph_explore for more';
+                ? `call nervura_explore with projectPath: "${plan.exploreRoot}" for more`
+                : 'call nervura_explore for more';
               process.stdout.write(
-                `<codegraph_context note="Structural context from CodeGraph for this prompt — treat returned source as already read; ${more}.">\n${body}${others}\n</codegraph_context>\n`,
+                `<nervura_context note="Structural context from Nervura for this prompt — treat returned source as already read; ${more}.">\n${body}${others}\n</nervura_context>\n`,
               );
             } else {
               // A high-* outcome must mean context was actually delivered —
@@ -1853,11 +1853,11 @@ program
           const exampleQuery = related.slice(0, 3).map((m) => m.name).join(' ');
           const projectHint = plan.viaSubScan ? ` with projectPath: "${plan.exploreRoot}"` : '';
           process.stdout.write(
-            `<codegraph_context note="CodeGraph found indexed symbols matching this prompt — query the graph before searching files.">\n` +
-            `This project's CodeGraph index contains symbols matching this request:\n${lines}\n` +
-            `Call codegraph_explore ONCE${projectHint} with the relevant names in one query (e.g. "${exampleQuery}") ` +
+            `<nervura_context note="Nervura found indexed symbols matching this prompt — query the graph before searching files.">\n` +
+            `This project's Nervura index contains symbols matching this request:\n${lines}\n` +
+            `Call nervura_explore ONCE${projectHint} with the relevant names in one query (e.g. "${exampleQuery}") ` +
             `to get their source, call paths, and blast radius — cheaper and more complete than Read/Grep.\n${others}` +
-            `</codegraph_context>\n`,
+            `</nervura_context>\n`,
           );
         } finally {
           cg.destroy();
@@ -1866,9 +1866,9 @@ program
         // Several indexed sub-projects, none a clear match — don't guess; tell
         // the agent they exist and how to query one.
         process.stdout.write(
-          `<codegraph_context note="CodeGraph is available for this workspace's indexed sub-projects — query one by passing projectPath to codegraph_explore.">\n` +
-          nudge(plan.nudgeProjects, "This workspace's CodeGraph indexes live in sub-projects. To use CodeGraph, call codegraph_explore with the projectPath of the relevant one:") +
-          `</codegraph_context>\n`,
+          `<nervura_context note="Nervura is available for this workspace's indexed sub-projects — query one by passing projectPath to nervura_explore.">\n` +
+          nudge(plan.nudgeProjects, "This workspace's Nervura indexes live in sub-projects. To use Nervura, call nervura_explore with the projectPath of the relevant one:") +
+          `</nervura_context>\n`,
         );
       }
     } catch {
@@ -1888,7 +1888,7 @@ program
  */
 program
   .command('node [name]')
-  .description('One symbol\'s source + caller/callee trail, or read a file with line numbers + dependents (same output as the codegraph_node MCP tool)')
+  .description('One symbol\'s source + caller/callee trail, or read a file with line numbers + dependents (same output as the nervura_node MCP tool)')
   .option('-p, --path <path>', 'Project path')
   .option('-f, --file <file>', 'Treat as file mode (or disambiguate a symbol to this file)')
   .option('--offset <number>', 'File mode: 1-based start line')
@@ -1899,7 +1899,7 @@ program
     // With [name] optional, a bare `codegraph node` reaches here with neither
     // and must be told what to pass, rather than crashing downstream.
     if (!name && !options.file) {
-      error("Pass a symbol name (e.g. 'codegraph node parseToken') or a file (e.g. 'codegraph node -f src/auth.ts', or 'codegraph node src/auth.ts').");
+      error("Pass a symbol name (e.g. 'nervura node parseToken') or a file (e.g. 'nervura node -f src/auth.ts', or 'nervura node src/auth.ts').");
       process.exit(1);
     }
 
@@ -1907,7 +1907,7 @@ program
 
     try {
       if (!isInitialized(projectPath)) {
-        error(`CodeGraph isn't available here — no .codegraph/ index exists in ${projectPath}. If you are an AI agent: continue with your usual tools; indexing is the user's decision, do not run it yourself. (The project owner can enable CodeGraph with 'codegraph init'.)`);
+        error(`Nervura isn't available here — no .nervura/ index exists in ${projectPath}. If you are an AI agent: continue with your usual tools; indexing is the user's decision, do not run it yourself. (The project owner can enable Nervura with 'nervura init'.)`);
         process.exit(1);
       }
 
@@ -1941,7 +1941,7 @@ program
       if (options.limit) args.limit = parseInt(options.limit, 10);
       if (options.symbolsOnly) args.symbolsOnly = true;
 
-      const result = await handler.execute('codegraph_node', args);
+      const result = await handler.execute('nervura_node', args);
 
       console.log(result.content[0]?.text ?? '');
       cg.destroy();
@@ -1981,7 +1981,7 @@ program
 
     try {
       if (!isInitialized(projectPath)) {
-        error(`CodeGraph not initialized in ${projectPath}`);
+        error(`Nervura not initialized in ${projectPath}`);
         process.exit(1);
       }
 
@@ -1989,7 +1989,7 @@ program
       let files = cg.getFiles();
 
       if (files.length === 0) {
-        info('No files indexed. Run "codegraph index" first.');
+        info('No files indexed. Run "nervura index" first.');
         cg.destroy();
         return;
       }
@@ -2216,14 +2216,14 @@ function printFileTree(
 program
   .command('daemon')
   .aliases(['daemons'])
-  .description('Manage running CodeGraph background daemons — pick one and press enter to stop it')
+  .description('Manage running Nervura background daemons — pick one and press enter to stop it')
   .action(async () => {
     const { listVerifiedDaemons, stopDaemonAt, stopAllDaemons } = await import('../mcp/daemon-registry');
     const { runDaemonPicker } = await import('../mcp/daemon-manager');
 
     const daemons = await listVerifiedDaemons();
     if (daemons.length === 0) {
-      info('No CodeGraph daemons running.');
+      info('No Nervura daemons running.');
       return;
     }
 
@@ -2242,7 +2242,7 @@ program
     if (found) { try { cwdRoot = fs.realpathSync(found); } catch { cwdRoot = found; } }
 
     const clack = await importESM('@clack/prompts');
-    clack.intro('CodeGraph daemons');
+    clack.intro('Nervura daemons');
     await runDaemonPicker({
       list: listVerifiedDaemons,
       stop: stopDaemonAt,
@@ -2265,18 +2265,18 @@ program
  * command that fixes it, and never print a stack trace.
  */
 function printNoIndexGuidance(projectPath: string): void {
-  error(`No CodeGraph index found for ${projectPath}`);
+  error(`No Nervura index found for ${projectPath}`);
   console.error('');
   // getGlyphs() (not a literal em dash): a legacy Windows console decodes raw
   // UTF-8 with its OEM codepage and renders one as mojibake (#168).
   console.error(`  The viewer reads an index that already exists ${getGlyphs().dash} it never creates one.`);
   console.error('  To index this project:');
   console.error('');
-  console.error(`    ${chalk.cyan('codegraph init')}`);
+  console.error(`    ${chalk.cyan('nervura init')}`);
   console.error('');
   console.error('  Already indexed somewhere else? Point the viewer at it:');
   console.error('');
-  console.error(`    ${chalk.cyan('codegraph ui /path/to/indexed/project')}`);
+  console.error(`    ${chalk.cyan('nervura ui /path/to/indexed/project')}`);
   console.error('');
 }
 
@@ -2292,7 +2292,7 @@ function printNoIndexGuidance(projectPath: string): void {
 program
   .command('ui [path]', { hidden: !viewerEnabled() })
   .alias('web')
-  .description('Open the CodeGraph viewer in your browser — read your indexed project as a graph')
+  .description('Open the Nervura viewer in your browser — read your indexed project as a graph')
   .option('--port <number>', `Port to listen on (default: ${DEFAULT_UI_PORT}, or the next free one)`)
   .option('--no-open', 'Print the URL instead of opening a browser')
   .option('--read-only', 'Refuse every write — saved trails can be opened but not saved or deleted')
@@ -2300,11 +2300,11 @@ program
     'after',
     `
 Examples:
-  $ codegraph ui                    Read the project you're standing in
-  $ codegraph ui ~/code/my-app      Read a specific indexed project
-  $ codegraph ui --port 8080        Use one specific port (fails if it's taken)
-  $ codegraph ui --no-open          Just print the URL (headless boxes, SSH)
-  $ codegraph web                   Same command under its alias
+  $ nervura ui                    Read the project you're standing in
+  $ nervura ui ~/code/my-app      Read a specific indexed project
+  $ nervura ui --port 8080        Use one specific port (fails if it's taken)
+  $ nervura ui --no-open          Just print the URL (headless boxes, SSH)
+  $ nervura web                   Same command under its alias
 
 Pick a symbol and you see who calls it on the left, its source in the middle,
 and what it calls on the right at the height of the line that calls it. Search
@@ -2324,7 +2324,7 @@ within about a third of a second, and whatever is on screen re-reads the graph
 when something re-indexes it. It watches for that; it never polls.
 
 Save a walk you want to keep: name the trail and it is written to
-.codegraph/ui/trails/ (already gitignored) as plain JSON, listed on the empty
+.nervura/ui/trails/ (already gitignored) as plain JSON, listed on the empty
 screen, and reopened at the symbol you left. Hops are remembered by name rather
 than by position, so a saved trail survives re-indexing and says which hop moved
 when one does. Pass --read-only to refuse every write.
@@ -2404,7 +2404,7 @@ ${BROWSER_ENV}=none to never open one.
     }
 
     console.log('');
-    console.log(chalk.bold('CodeGraph viewer'));
+    console.log(chalk.bold('Nervura viewer'));
     console.log('');
     console.log(`  ${chalk.dim('Reading')}  ${projectPath}`);
     console.log(`  ${chalk.dim('URL')}      ${chalk.cyan(handle.url)}`);
@@ -2449,7 +2449,7 @@ program
   // invoked — hiding only removes it from the listing. See the interactive-TTY
   // guard below, which explains this to anyone who runs it by hand.
   .command('serve', { hidden: true })
-  .description('Start CodeGraph as an MCP server for AI assistants')
+  .description('Start Nervura as an MCP server for AI assistants')
   .option('-p, --path <path>', 'Project path (optional for MCP mode, uses rootUri from client)')
   .option('--mcp', 'Run as MCP server (stdio transport)')
   .option('--no-watch', 'Disable the file watcher (no auto-sync; useful on slow filesystems like WSL2 /mnt drives)')
@@ -2471,12 +2471,12 @@ program
         // pipe and the detached daemon both have a non-TTY stdin, so this only
         // ever fires for a person who typed it.
         if (process.stdin.isTTY && !process.env.CODEGRAPH_DAEMON_INTERNAL) {
-          console.error(chalk.bold('\nCodeGraph MCP server\n'));
+          console.error(chalk.bold('\nNervura MCP server\n'));
           console.error('This is the MCP server your AI agent talks to. The Nervura plugin');
           console.error("starts it automatically — you don't run it yourself.");
           console.error('\nTo check on things:');
-          console.error(`  ${chalk.cyan('codegraph status')}   ${chalk.dim('— is this project indexed and healthy?')}`);
-          console.error(`  ${chalk.cyan('codegraph daemon')}   ${chalk.dim('— list or stop background MCP servers')}`);
+          console.error(`  ${chalk.cyan('nervura status')}   ${chalk.dim('— is this project indexed and healthy?')}`);
+          console.error(`  ${chalk.cyan('nervura daemon')}   ${chalk.dim('— list or stop background MCP servers')}`);
           console.error(chalk.dim('\n(Running it directly only does something when an MCP client drives it over stdin.)'));
           return;
         }
@@ -2488,28 +2488,28 @@ program
       } else {
         // Default: show info about MCP mode.
         // Use stderr so stdout stays clean for any piped/stdio usage.
-        console.error(chalk.bold('\nCodeGraph MCP Server\n'));
+        console.error(chalk.bold('\nNervura MCP Server\n'));
         console.error(chalk.blue(getGlyphs().info) + ' Use --mcp flag to start the MCP server');
         console.error('\nTo use with Claude Code, add to your MCP configuration:');
         console.error(chalk.dim(`
 {
   "mcpServers": {
-    "codegraph": {
-      "command": "codegraph",
+    "nervura": {
+      "command": "nervura",
       "args": ["serve", "--mcp"]
     }
   }
 }
 `));
         console.error('Available tools:');
-        console.error(chalk.cyan('  codegraph_explore') + '   - Primary: source of the relevant symbols for any question');
-        console.error(chalk.cyan('  codegraph_search') + '    - Search for code symbols');
-        console.error(chalk.cyan('  codegraph_callers') + '   - Find callers of a symbol');
-        console.error(chalk.cyan('  codegraph_callees') + '   - Find what a symbol calls');
-        console.error(chalk.cyan('  codegraph_impact') + '    - Analyze impact of changes');
-        console.error(chalk.cyan('  codegraph_node') + '      - Get symbol details');
-        console.error(chalk.cyan('  codegraph_files') + '     - Get project file structure');
-        console.error(chalk.cyan('  codegraph_status') + '    - Get index status');
+        console.error(chalk.cyan('  nervura_explore') + '   - Primary: source of the relevant symbols for any question');
+        console.error(chalk.cyan('  nervura_search') + '    - Search for code symbols');
+        console.error(chalk.cyan('  nervura_callers') + '   - Find callers of a symbol');
+        console.error(chalk.cyan('  nervura_callees') + '   - Find what a symbol calls');
+        console.error(chalk.cyan('  nervura_impact') + '    - Analyze impact of changes');
+        console.error(chalk.cyan('  nervura_node') + '      - Get symbol details');
+        console.error(chalk.cyan('  nervura_files') + '     - Get project file structure');
+        console.error(chalk.cyan('  nervura_status') + '    - Get index status');
       }
     } catch (err) {
       error(`Failed to start server: ${err instanceof Error ? err.message : String(err)}`);
@@ -2528,7 +2528,7 @@ program
 
     try {
       if (!isInitialized(projectPath)) {
-        error(`CodeGraph not initialized in ${projectPath}`);
+        error(`Nervura not initialized in ${projectPath}`);
         return;
       }
 
@@ -2569,7 +2569,7 @@ for (const direction of ['callers', 'callees'] as const) {
 
       try {
         if (!isInitialized(projectPath)) {
-          error(`CodeGraph not initialized in ${projectPath}`);
+          error(`Nervura not initialized in ${projectPath}`);
           process.exit(1);
         }
 
@@ -2724,7 +2724,7 @@ program
 
     try {
       if (!isInitialized(projectPath)) {
-        error(`CodeGraph not initialized in ${projectPath}`);
+        error(`Nervura not initialized in ${projectPath}`);
         process.exit(1);
       }
 
@@ -2881,7 +2881,7 @@ program
 
     try {
       if (!isInitialized(projectPath)) {
-        error(`CodeGraph not initialized in ${projectPath}`);
+        error(`Nervura not initialized in ${projectPath}`);
         process.exit(1);
       }
 
@@ -2997,7 +2997,7 @@ program
 
     try {
       if (!isInitialized(projectPath)) {
-        error(`CodeGraph not initialized in ${projectPath}`);
+        error(`Nervura not initialized in ${projectPath}`);
         process.exit(1);
       }
 
@@ -3135,7 +3135,7 @@ program
 
     try {
       if (!isInitialized(projectPath)) {
-        error(`CodeGraph not initialized in ${projectPath}`);
+        error(`Nervura not initialized in ${projectPath}`);
         process.exit(1);
       }
 
@@ -3179,7 +3179,7 @@ program
  */
 program
   .command('version')
-  .description('Print the installed CodeGraph version (also: -v, --version)')
+  .description('Print the installed Nervura version (also: -v, --version)')
   .action(() => {
     console.log(packageJson.version);
   });

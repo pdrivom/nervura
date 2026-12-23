@@ -21,11 +21,11 @@ export function buildNode25BlockBanner(nodeVersion: string): string {
   const sep = '-'.repeat(72);
   return [
     sep,
-    `[CodeGraph] Unsupported Node.js version: ${nodeVersion}`,
+    `[Nervura] Unsupported Node.js version: ${nodeVersion}`,
     sep,
     'Node.js 25.x has a V8 WASM JIT (turboshaft) Zone allocator bug that',
-    'crashes with `Fatal process out of memory: Zone` when CodeGraph',
-    'compiles tree-sitter grammars. CodeGraph WILL crash on this Node',
+    'crashes with `Fatal process out of memory: Zone` when Nervura',
+    'compiles tree-sitter grammars. Nervura WILL crash on this Node',
     'version mid-indexing. See https://github.com/colbymchenry/codegraph/issues/81',
     '',
     'Fix: install Node.js 22 LTS:',
@@ -33,7 +33,7 @@ export function buildNode25BlockBanner(nodeVersion: string): string {
     '  brew install node@22 && brew link --overwrite --force node@22  # Homebrew',
     '',
     'To override (NOT recommended - you will likely OOM):',
-    '  CODEGRAPH_ALLOW_UNSAFE_NODE=1 codegraph ...',
+    '  CODEGRAPH_ALLOW_UNSAFE_NODE=1 nervura ...',
     sep,
   ].join('\n');
 }
@@ -59,10 +59,10 @@ export function buildNodeTooOldBanner(nodeVersion: string): string {
   const sep = '-'.repeat(72);
   return [
     sep,
-    `[CodeGraph] Unsupported Node.js version: ${nodeVersion}`,
+    `[Nervura] Unsupported Node.js version: ${nodeVersion}`,
     sep,
-    `CodeGraph requires Node.js ${MIN_NODE_MAJOR} or newer. Older versions lack`,
-    'language features and native APIs CodeGraph depends on, and are not',
+    `Nervura requires Node.js ${MIN_NODE_MAJOR} or newer. Older versions lack`,
+    'language features and native APIs Nervura depends on, and are not',
     'tested or supported.',
     '',
     'Fix: install Node.js 22 LTS:',
@@ -70,7 +70,7 @@ export function buildNodeTooOldBanner(nodeVersion: string): string {
     '  brew install node@22 && brew link --overwrite --force node@22  # Homebrew',
     '',
     'To override (NOT recommended - unsupported):',
-    '  CODEGRAPH_ALLOW_UNSAFE_NODE=1 codegraph ...',
+    '  CODEGRAPH_ALLOW_UNSAFE_NODE=1 nervura ...',
     sep,
   ].join('\n');
 }

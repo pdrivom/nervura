@@ -20,7 +20,7 @@ describe('a C++ call on a member chain through an inherited member', () => {
   let cg: CodeGraph;
 
   beforeAll(async () => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cpp-member-chain-base-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cpp-member-chain-base-'));
     const write = (file: string, text: string): void => {
       fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
       fs.writeFileSync(path.join(root, file), text);

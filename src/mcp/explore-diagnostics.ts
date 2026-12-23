@@ -202,7 +202,7 @@ export interface ExploreDiagnosticSession {
 
 /** The full report — one per explore call, JSON-serialized to the sink. */
 export interface ExploreDiagnosticReport {
-  tool: 'codegraph_explore';
+  tool: 'nervura_explore';
   query: string;
   projectRoot: string;
   indexedFileCount: number;
@@ -540,7 +540,7 @@ export class ExploreDiagnostics {
     const rendered = records.filter((r) => r.finalChars > 0);
     const sourceChars = rendered.reduce((s, r) => s + r.finalChars, 0);
     return {
-      tool: 'codegraph_explore',
+      tool: 'nervura_explore',
       query: this.query,
       projectRoot: this.projectRoot,
       indexedFileCount: this.indexedFileCount,
@@ -694,7 +694,7 @@ export function renderTable(report: ExploreDiagnosticReport): string {
 
   const out: string[] = [];
   out.push('');
-  out.push(`codegraph explore diagnostic — "${report.query}"`);
+  out.push(`nervura explore diagnostic — "${report.query}"`);
   out.push(`  project ${report.projectRoot} · ${num(report.indexedFileCount)} files indexed`);
   if (report.note) out.push(`  note: ${report.note}`);
   if (report.session) {

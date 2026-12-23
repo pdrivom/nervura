@@ -55,8 +55,8 @@ describe('callers outside tests come first', () => {
     expect(names.indexOf('nightlyJob')).toBeGreaterThanOrEqual(20);
   });
 
-  it('codegraph_callers shows the production caller within the default limit, before every test', async () => {
-    const out = (await handler.execute('codegraph_callers', { symbol: 'refreshStock' })).content?.[0]?.text ?? '';
+  it('nervura_callers shows the production caller within the default limit, before every test', async () => {
+    const out = (await handler.execute('nervura_callers', { symbol: 'refreshStock' })).content?.[0]?.text ?? '';
     const rows = out.split('\n').filter((line) => line.startsWith('- '));
     expect(rows).toHaveLength(20);
     expect(out).toMatch(/Showing 20 of \d+ callers/);
@@ -67,7 +67,7 @@ describe('callers outside tests come first', () => {
     expect(rows.slice(firstTest).every(isTestRow)).toBe(true);
   });
 
-  it('`codegraph callers` does the same, in text and JSON', () => {
+  it('`nervura callers` does the same, in text and JSON', () => {
     const json = spawnSync(process.execPath, [BIN, 'callers', 'refreshStock', '--json', '-p', root], { encoding: 'utf-8' });
     expect(json.status).toBe(0);
     const parsed = JSON.parse(json.stdout) as { callers: { name: string; filePath: string }[]; truncated: boolean };

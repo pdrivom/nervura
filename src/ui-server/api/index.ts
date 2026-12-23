@@ -164,7 +164,7 @@ export interface GraphApiOptions {
 
 /** What `GET /api` answers: the endpoint list, for anyone poking at it by hand. */
 const API_INDEX = {
-  name: 'codegraph ui',
+  name: 'nervura ui',
   /**
    * Every endpoint but `/api/trails` is a pure read. Kept as a field rather
    * than dropped, because it was `true` and something may be reading it; it is

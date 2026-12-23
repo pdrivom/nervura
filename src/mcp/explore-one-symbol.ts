@@ -447,7 +447,7 @@ function renderDefinition(
   if (body.note) out.push(body.note);
   out.push('');
   if (body.cut) {
-    out.push(`> Some file sections were trimmed for size: the rest of \`${def.name}\` is one \`codegraph_explore\`${ctx.nodeServed ? ' (or `codegraph_node`)' : ''} away, with the line range named where the body stops.`, '');
+    out.push(`> Some file sections were trimmed for size: the rest of \`${def.name}\` is one \`nervura_explore\`${ctx.nodeServed ? ' (or `nervura_node`)' : ''} away, with the line range named where the body stops.`, '');
   }
   if (body.shownTo >= body.shownFrom) {
     shown.push({ filePath: def.filePath, start: body.shownFrom, end: body.shownTo, chars: body.text.length });
@@ -689,7 +689,7 @@ function definitionSource(
       const memberLines = children.slice(0, maxMembers).map((c) =>
         `- \`${c.name}\` (${c.kind.replace(/_/g, ' ')}) :${c.startLine}${c.signature ? ` — ${inlineCode(c.signature.length > 140 ? `${c.signature.slice(0, 139)}…` : c.signature)}` : ''}`);
       const more = children.length > maxMembers ? `\n- +${children.length - maxMembers} more members` : '';
-      const note = `\n**Members** (${children.length}) — the body is ${end - start + 1} lines; codegraph_explore \`${def.name}.<member>\` returns a member's source, or \`${def.filePath}:<from>-<to>\` a span:\n${memberLines.join('\n')}${more}`;
+      const note = `\n**Members** (${children.length}) — the body is ${end - start + 1} lines; nervura_explore \`${def.name}.<member>\` returns a member's source, or \`${def.filePath}:<from>-<to>\` a span:\n${memberLines.join('\n')}${more}`;
       return { text: head, note, cut: false, shownFrom: start, shownTo: headEnd };
     }
   }

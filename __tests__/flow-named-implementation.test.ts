@@ -147,7 +147,7 @@ function leadChain(query: string): string[] {
 
 /** The numbered lines of explore's Flow section. */
 async function exploreFlow(query: string): Promise<string[]> {
-  const res = await new ToolHandler(cg).execute('codegraph_explore', { query });
+  const res = await new ToolHandler(cg).execute('nervura_explore', { query });
   const text = res.content?.[0]?.text ?? '';
   const start = text.indexOf('**Flow (call path among the symbols you queried)**');
   if (start < 0) return [];
@@ -213,7 +213,7 @@ describe('a Flow through an interface goes through the implementation the query 
     expect(chain[3]).toBe('setByForm@binding/form_mapping.go');
   });
 
-  it("codegraph_explore's Flow section lists the named implementation", async () => {
+  it("nervura_explore's Flow section lists the named implementation", async () => {
     const formLine = cg.getNodesByName('TrySet').find((n) => n.qualifiedName === 'formSource::TrySet')!.startLine;
     const headerLine = cg.getNodesByName('TrySet').find((n) => n.qualifiedName === 'headerSource::TrySet')!.startLine;
 

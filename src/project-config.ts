@@ -30,7 +30,7 @@ import { logWarn } from './errors';
 import { readRegularFileSync, writeRegularFileSync } from './file-limits';
 
 /** Filename of the project-scoped config, resolved relative to the project root. */
-export const PROJECT_CONFIG_FILENAME = 'codegraph.json';
+export const PROJECT_CONFIG_FILENAME = 'nervura.json';
 
 export interface ProjectConfig {
   /** Map of custom file extension (`.foo`) to a supported language id. */

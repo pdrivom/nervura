@@ -82,7 +82,7 @@ interface Run {
 }
 
 async function runExplore(interleave: boolean, query: string): Promise<Run> {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-isolated-named-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-isolated-named-'));
   fs.mkdirSync(path.join(dir, 'lib'));
   fs.writeFileSync(path.join(dir, TARGET), responseSource(interleave));
   fs.writeFileSync(path.join(dir, 'package.json'), '{"name":"isolated-named","version":"1.0.0"}\n');
@@ -94,7 +94,7 @@ async function runExplore(interleave: boolean, query: string): Promise<Run> {
   process.env.CODEGRAPH_EXPLORE_DEBUG = sidecar;
   let response: string;
   try {
-    response = (await new ToolHandler(cg).execute('codegraph_explore', { query }))
+    response = (await new ToolHandler(cg).execute('nervura_explore', { query }))
       .content?.[0]?.text ?? '';
   } finally {
     if (previous === undefined) delete process.env.CODEGRAPH_EXPLORE_DEBUG;

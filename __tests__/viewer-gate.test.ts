@@ -44,7 +44,7 @@ describe('viewer gate', () => {
   });
 
   it.each([['ui'], ['web'], ['help', 'ui'], ['ui', '--help'], ['--no-color', 'web', '--no-open']])(
-    'refuses `codegraph %s` without the opt-in',
+    'refuses `nervura %s` without the opt-in',
     (...args) => {
       const r = runCli(args, false);
       expect(r.code).toBe(1);

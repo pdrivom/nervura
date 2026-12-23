@@ -132,7 +132,7 @@ describe('the daemon answers a prompt hook explore (#3284)', () => {
       jsonrpc: '2.0',
       id: 2,
       method: 'tools/call',
-      params: { name: 'codegraph_explore', arguments: { query: 'placeOrder chargeCard' } },
+      params: { name: 'nervura_explore', arguments: { query: 'placeOrder chargeCard' } },
     });
 
     expect(transport.errors).toEqual([]);
@@ -300,7 +300,7 @@ function spawnFakeDaemon(root: string, mode: 'answer' | 'silent' | 'busy', proof
     const { daemonKey, daemonProof } = require(proofModule);
     net.createServer((socket) => {
       socket.on('error', () => {});
-      socket.write(JSON.stringify({ codegraph: version, pid: process.pid, socketPath: sockPath, protocol: 1 }) + '\\n');
+      socket.write(JSON.stringify({ codegraph: version, pid: process.pid, socketPath: sockPath, protocol: 1 }) + '\\n'); // rebrand-keep: hello field
       let buffer = '';
       socket.on('data', (chunk) => {
         buffer += chunk.toString('utf8');
@@ -343,7 +343,7 @@ describe('prompt-hook front-loads from a running daemon (#3284)', () => {
 
     const { stdout } = runPromptHook(root, PROMPT);
 
-    expect(stdout).toMatch(/^<codegraph_context /);
+    expect(stdout).toMatch(/^<nervura_context /);
     expect(stdout).toContain('FROM THE DAEMON');
     expect(stdout).not.toContain('chargeCard');
   });
@@ -353,7 +353,7 @@ describe('prompt-hook front-loads from a running daemon (#3284)', () => {
 
     const { stdout } = runPromptHook(root, PROMPT);
 
-    expect(stdout).toMatch(/^<codegraph_context /);
+    expect(stdout).toMatch(/^<nervura_context /);
     expect(stdout).toContain('chargeCard');
   });
 
@@ -387,7 +387,7 @@ describe('prompt-hook front-loads from a running daemon (#3284)', () => {
 
     const { stdout } = runPromptHook(root, PROMPT);
 
-    expect(stdout).toMatch(/^<codegraph_context /);
+    expect(stdout).toMatch(/^<nervura_context /);
     expect(stdout).toContain('chargeCard');
   });
 

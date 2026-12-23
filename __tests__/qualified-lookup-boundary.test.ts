@@ -80,7 +80,7 @@ describe('matchesSymbol — a qualifier names a whole scope', () => {
   });
 });
 
-describe('the #2908 repro through the CLI and codegraph_node', () => {
+describe('the #2908 repro through the CLI and nervura_node', () => {
   const BIN = path.resolve(__dirname, '../dist/bin/codegraph.js');
   let root: string;
   let cg: CodeGraph;
@@ -135,10 +135,10 @@ describe('the #2908 repro through the CLI and codegraph_node', () => {
     expect(text).not.toContain('OldTotal');
   });
 
-  it('codegraph_node on `Format.Price` or `Format::Price` returns that method alone', async () => {
+  it('nervura_node on `Format.Price` or `Format::Price` returns that method alone', async () => {
     // Format::Price is declared on line 3, LegacyFormat::Price on line 8.
     for (const symbol of ['Format.Price', 'Format::Price']) {
-      const text = (await handler.execute('codegraph_node', { symbol })).content[0]?.text ?? '';
+      const text = (await handler.execute('nervura_node', { symbol })).content[0]?.text ?? '';
       expect(text, symbol).toContain('Pricing.cs:3');
       expect(text, symbol).not.toContain('Pricing.cs:8');
       expect(text, symbol).not.toContain('OldTotal');

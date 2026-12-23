@@ -156,7 +156,7 @@ describe('the scope of a build folder below src', () => {
 
     // An explicit exclusion wins over the folder's source.
     expect(scope('.gitignore', 'build/\n').ignores('src/build/page.tsx')).toBe(true);
-    expect(scope('codegraph.json', JSON.stringify({ exclude: ['src/build/'] })).ignores('src/build/page.tsx')).toBe(true);
+    expect(scope('nervura.json', JSON.stringify({ exclude: ['src/build/'] })).ignores('src/build/page.tsx')).toBe(true);
 
     // Re-including the folder — the documented opt-in — keeps every type in it, as before.
     const optedIn = scope('.gitignore', '!src/build/\n');

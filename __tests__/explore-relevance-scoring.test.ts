@@ -102,7 +102,7 @@ function unrelated${n}Helper(value) {
   return value + ${n};
 }
 `;
-    ({ dir, cg, handler } = await buildProject('codegraph-cg10-collide-', {
+    ({ dir, cg, handler } = await buildProject('nervura-cg10-collide-', {
       'src/dispatcher.js': `
 import { lookupHandler } from './registry.js';
 
@@ -136,7 +136,7 @@ export function lookupHandler(type) {
   afterAll(() => cleanup(dir, cg));
 
   const explore = async (query: string) => {
-    const result = await handler.execute('codegraph_explore', { query });
+    const result = await handler.execute('nervura_explore', { query });
     const text = result.content?.[0]?.text ?? '';
     return { text, bytes: attributeSourceBytes(text) };
   };
@@ -180,7 +180,7 @@ describe('explore relevance scoring — generated source is penalized, not tie-b
   // term AND carries more call-graph mass than the hand-written use-case, so a
   // generated-as-tiebreak-only rule leaves it ranked first.
   beforeAll(async () => {
-    ({ dir, cg, handler } = await buildProject('codegraph-cg10-generated-', {
+    ({ dir, cg, handler } = await buildProject('nervura-cg10-generated-', {
       'go.mod': 'module example.com/billing\n\ngo 1.22\n',
       'internal/usecase/billing/invoice.go': `
 package billing
@@ -271,7 +271,7 @@ func RunInvoiceCycle(month string) InvoiceRow {
   });
 
   it('ranks the hand-written workflow above its generated twin', async () => {
-    const result = await handler.execute('codegraph_explore', {
+    const result = await handler.execute('nervura_explore', {
       query: 'how does the invoice cycle collect lines and calculate the total',
     });
     const text = result.content?.[0]?.text ?? '';
@@ -309,7 +309,7 @@ describe('parseRoute ${n}', () => {
   });
 });
 `;
-    ({ dir, cg, handler } = await buildProject('codegraph-cg10-lowvalue-', {
+    ({ dir, cg, handler } = await buildProject('nervura-cg10-lowvalue-', {
       'lib/router.js': `
 exports.parseRoute = function parseRoute(pathname) {
   const segments = pathname.split('/').filter(Boolean);
@@ -336,7 +336,7 @@ exports.dispatchRoute = function dispatchRoute(pathname) {
   afterAll(() => cleanup(dir, cg));
 
   it('excludes a repo-root test/ directory from the envelope', async () => {
-    const result = await handler.execute('codegraph_explore', {
+    const result = await handler.execute('nervura_explore', {
       query: 'how does the router parse and dispatch a route',
     });
     const bytes = attributeSourceBytes(result.content?.[0]?.text ?? '');
@@ -347,7 +347,7 @@ exports.dispatchRoute = function dispatchRoute(pathname) {
   });
 
   it('still returns tests when the query is about them', async () => {
-    const result = await handler.execute('codegraph_explore', {
+    const result = await handler.execute('nervura_explore', {
       query: 'which tests cover parseRoute',
     });
     const text = result.content?.[0]?.text ?? '';

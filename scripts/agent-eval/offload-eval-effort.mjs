@@ -60,7 +60,7 @@ const records = [];
 for (const repo of Object.keys(GT)) {
   if (ONLY && !ONLY.has(repo)) continue;
   const dir = join(REPOS, repo);
-  if (!existsSync(join(dir, '.codegraph'))) { console.error('skip (not indexed):', repo); continue; }
+  if (!existsSync(join(dir, '.nervura'))) { console.error('skip (not indexed):', repo); continue; }
   const cg = CodeGraph.openSync(dir);
   const h = new ToolHandler(cg);
   for (const effort of EFFORTS) {
@@ -70,9 +70,9 @@ for (const repo of Object.keys(GT)) {
       try { rmSync(usageLog); } catch { /* none */ }
       process.env.CODEGRAPH_OFFLOAD_USAGE_LOG = usageLog;
       let answer = '';
-      try { answer = (await h.execute('codegraph_explore', { query: GT[repo].question }))?.content?.[0]?.text ?? ''; }
+      try { answer = (await h.execute('nervura_explore', { query: GT[repo].question }))?.content?.[0]?.text ?? ''; }
       catch (e) { console.error(`  ${repo}/${effort}#${rep} explore failed: ${e?.message}`); }
-      const fired = /Synthesized by CodeGraph/.test(answer);
+      const fired = /Synthesized by Nervura/.test(answer);
       const ai = { tokens: 0, cost: 0, ms: 0 };
       if (existsSync(usageLog)) for (const e of readFileSync(usageLog, 'utf8').split('\n').filter(Boolean).map(JSON.parse)) {
         ai.tokens += e.totalTokens || 0; ai.cost += e.costUsd || 0; ai.ms += e.ms || 0;

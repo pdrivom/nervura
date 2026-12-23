@@ -82,7 +82,7 @@ describe('FileWatcher', () => {
   };
 
   beforeEach(() => {
-    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-watcher-'));
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-watcher-'));
     // Create a source file so the directory isn't empty
     const srcDir = path.join(testDir, 'src');
     fs.mkdirSync(srcDir);
@@ -150,7 +150,7 @@ describe('FileWatcher', () => {
     // uses — recursive on macOS/Windows, per-directory on Linux. Each uses its
     // OWN EMPTY temp dir so exactly one watch is installed and the close-count
     // is deterministic across platforms.
-    const mkEmptyDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-exhaust-'));
+    const mkEmptyDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-exhaust-'));
 
     it('fails to start and degrades when fs.watch setup exhausts watch resources', () => {
       const dir = mkEmptyDir();
@@ -246,7 +246,7 @@ describe('FileWatcher', () => {
         // Empty-but-for-one-subdir temp dir: the root watch succeeds, then the
         // child watch hits the (simulated) inotify budget — the realistic
         // "partial watch installed, then exhausted" shape.
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-inotify-'));
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-inotify-'));
         fs.mkdirSync(path.join(dir, 'sub'));
         const onDegraded = vi.fn();
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -587,7 +587,7 @@ describe('FileWatcher', () => {
       watcher.stop();
     });
 
-    it('should ignore .codegraph directory changes', async () => {
+    it('should ignore .nervura directory changes', async () => {
       const syncFn = vi.fn().mockResolvedValue({ filesChanged: 0, durationMs: 0 });
       const watcher = newWatcher(syncFn, { debounceMs: 200 });
 
@@ -596,7 +596,7 @@ describe('FileWatcher', () => {
 
       // A .codegraph event — FileWatcher's `isAlwaysIgnored` filter must drop
       // it before scheduling sync.
-      __emitWatchEventForTests(testDir, '.codegraph/db.sqlite');
+      __emitWatchEventForTests(testDir, '.nervura/db.sqlite');
 
       await new Promise((r) => setTimeout(r, 400));
       expect(syncFn).not.toHaveBeenCalled();
@@ -627,7 +627,7 @@ describe('FileWatcher', () => {
     // lifetime, so a `codegraph.json` written AFTER the daemon started was
     // invisible to the live watcher while `codegraph sync` honoured it: the
     // CLI removed a newly excluded file and the watcher re-added it.
-    it('a codegraph.json edit rebuilds the matcher and forces a full sync', async () => {
+    it('a nervura.json edit rebuilds the matcher and forces a full sync', async () => {
       const syncFn = vi.fn().mockResolvedValue({ filesChanged: 0, durationMs: 0 });
       const watcher = newWatcher(syncFn, { debounceMs: 100 });
       watcher.start();
@@ -636,8 +636,8 @@ describe('FileWatcher', () => {
       // Scope the project after the watcher is already running.
       fs.mkdirSync(path.join(testDir, 'skipme'));
       fs.writeFileSync(path.join(testDir, 'skipme', 'b.ts'), 'export const b = 1;\n');
-      fs.writeFileSync(path.join(testDir, 'codegraph.json'), JSON.stringify({ exclude: ['skipme/'] }));
-      __emitWatchEventForTests(testDir, 'codegraph.json');
+      fs.writeFileSync(path.join(testDir, 'nervura.json'), JSON.stringify({ exclude: ['skipme/'] }));
+      __emitWatchEventForTests(testDir, 'nervura.json');
 
       // The config edit schedules a FULL sync (no scoped path list): only the
       // scan-diff can find the files the new scope drops or admits.
@@ -761,9 +761,9 @@ describe('FileWatcher', () => {
 
       fs.mkdirSync(path.join(testDir, 'skipme'));
       fs.writeFileSync(path.join(testDir, 'skipme', 'b.ts'), 'export const b = 1;\n');
-      const cfg = path.join(testDir, 'codegraph.json');
+      const cfg = path.join(testDir, 'nervura.json');
       fs.writeFileSync(cfg, JSON.stringify({ exclude: ['skipme/'] }));
-      __emitWatchEventForTests(testDir, 'codegraph.json');
+      __emitWatchEventForTests(testDir, 'nervura.json');
       await waitFor(() => syncFn.mock.calls.length > 0);
       await new Promise((r) => setTimeout(r, 50));
       __emitWatchEventForTests(testDir, 'skipme/b.ts');
@@ -774,7 +774,7 @@ describe('FileWatcher', () => {
       fs.writeFileSync(cfg, JSON.stringify({}));
       const later = new Date(Date.now() + 5000);
       fs.utimesSync(cfg, later, later);
-      __emitWatchEventForTests(testDir, 'codegraph.json');
+      __emitWatchEventForTests(testDir, 'nervura.json');
       await waitFor(() => syncFn.mock.calls.length > 1);
       expect(syncFn.mock.calls[1]![0]).toBeUndefined();
       await new Promise((r) => setTimeout(r, 50));
@@ -1061,10 +1061,10 @@ describe('FileWatcher', () => {
     });
   });
 
-  describe('CodeGraph integration', () => {
+  describe('Nervura integration', () => {
     let cg: CodeGraph;
 
-    it('should watch and unwatch via CodeGraph API', async () => {
+    it('should watch and unwatch via Nervura API', async () => {
       cg = initGraph(testDir, {
         config: { include: ['**/*.ts'], exclude: [] },
       });
@@ -1246,7 +1246,7 @@ describe('FileWatcher', () => {
     const externalDirs: string[] = [];
     const watchers: FileWatcher[] = [];
     const external = () => {
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-linked-'));
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-linked-'));
       externalDirs.push(dir);
       return dir;
     };

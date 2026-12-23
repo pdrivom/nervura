@@ -112,7 +112,7 @@ export function deriveCheckIntervalMs(timeoutMs: number): number {
 /** Arming/teardown diagnostics, gated on the existing MCP debug switch. */
 function debug(msg: string): void {
   if (process.env.CODEGRAPH_MCP_DEBUG) {
-    try { fs.writeSync(2, `[CodeGraph watchdog] ${msg}\n`); } catch { /* ignore */ }
+    try { fs.writeSync(2, `[Nervura watchdog] ${msg}\n`); } catch { /* ignore */ }
   }
 }
 
@@ -138,7 +138,7 @@ const secs = Math.round(timeoutMs / 1000);
 function kill(extra) {
   // Timestamped so daemon.log kills can be correlated with anything (#1431) —
   // computed here at kill time; this child process is never the wedged one.
-  try { fs.writeSync(2, Buffer.from('[' + new Date().toISOString() + '] [CodeGraph] Main thread unresponsive for ~' + secs + 's' + (extra || '') + ' — killing the wedged process so a fresh one can start (#850). Disable with CODEGRAPH_NO_WATCHDOG=1.\\n')); } catch (e) {}
+  try { fs.writeSync(2, Buffer.from('[' + new Date().toISOString() + '] [Nervura] Main thread unresponsive for ~' + secs + 's' + (extra || '') + ' — killing the wedged process so a fresh one can start (#850). Disable with CODEGRAPH_NO_WATCHDOG=1.\\n')); } catch (e) {}
   try { process.kill(parentPid, 'SIGKILL'); } catch (e) {}
   process.exit(0);
 }

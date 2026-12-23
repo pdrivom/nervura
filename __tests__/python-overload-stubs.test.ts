@@ -17,7 +17,7 @@ let tempDir: string | undefined;
 let cg: CodeGraph | null = null;
 
 async function index(files: Record<string, string>): Promise<CodeGraph> {
-  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-2963-'));
+  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-2963-'));
   write(files);
   cg = await CodeGraph.init(tempDir, { index: true });
   return cg;

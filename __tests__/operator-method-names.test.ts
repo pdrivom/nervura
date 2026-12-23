@@ -136,7 +136,7 @@ describe('a method whose name is not a plain word', () => {
   });
 
   const project = (files: Record<string, string>): string => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-operator-names-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-operator-names-'));
     roots.push(root);
     for (const [rel, text] of Object.entries(files)) {
       fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });

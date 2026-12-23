@@ -65,9 +65,9 @@ describe('CG-30 — an oversize cluster member is bounded, not unbounded', () =>
   const budgetOf = (rec: ExploreDiagnosticFile): number => rec.spendable ?? rec.allowance ?? 0;
 
   beforeAll(async () => {
-    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cg30-'));
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cg30-'));
     fs.cpSync(FIXTURE_SRC, testDir, { recursive: true });
-    fs.rmSync(path.join(testDir, '.codegraph'), { recursive: true, force: true });
+    fs.rmSync(path.join(testDir, '.nervura'), { recursive: true, force: true });
 
     cg = CodeGraph.initSync(testDir);
     await cg.indexAll();
@@ -79,7 +79,7 @@ describe('CG-30 — an oversize cluster member is bounded, not unbounded', () =>
     process.env.CODEGRAPH_EXPLORE_DEBUG = sidecar;
     try {
       const handler = new ToolHandler(cg);
-      const result = await handler.execute('codegraph_explore', { query: QUERY });
+      const result = await handler.execute('nervura_explore', { query: QUERY });
       response = result.content?.[0]?.text ?? '';
     } finally {
       if (previous === undefined) delete process.env.CODEGRAPH_EXPLORE_DEBUG;

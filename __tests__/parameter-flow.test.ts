@@ -601,7 +601,7 @@ describe('a sync gives what a fresh index gives', () => {
     await cg.sync();
     const fresh = fs.mkdtempSync(path.join(os.tmpdir(), 'cg-parameter-flow-fresh-'));
     roots.push(fresh);
-    fs.cpSync(root, fresh, { recursive: true, filter: (src) => !src.includes('.codegraph') });
+    fs.cpSync(root, fresh, { recursive: true, filter: (src) => !src.includes('.nervura') });
     const rebuilt = await CodeGraph.init(fresh, { index: true });
     open.push(rebuilt);
     expect(graphOf(cg)).toEqual(graphOf(rebuilt));
@@ -742,7 +742,7 @@ end
       made.mockRestore();
       const fresh = fs.mkdtempSync(path.join(os.tmpdir(), 'cg-parameter-flow-fresh-'));
       roots.push(fresh);
-      fs.cpSync(root, fresh, { recursive: true, filter: (src) => !src.includes('.codegraph') });
+      fs.cpSync(root, fresh, { recursive: true, filter: (src) => !src.includes('.nervura') });
       const rebuilt = await CodeGraph.init(fresh, { index: true });
       open.push(rebuilt);
       expect(graphOf(cg)).toEqual(graphOf(rebuilt));

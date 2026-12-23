@@ -47,7 +47,7 @@ for (const line of lines) {
       // "Synthesized by CodeGraph" footer) or a 'refs' answer (carries the re-expanded
       // "### Referenced source — verbatim" appendix). A refs call that cited nothing
       // valid falls back to RAW source, which is correctly counted as a raw explore below.
-      if (/Synthesized by CodeGraph|### Referenced source — verbatim/.test(text)) { offloadAnswers.push(text); exploreResults++; }
+      if (/Synthesized by Nervura|### Referenced source — verbatim/.test(text)) { offloadAnswers.push(text); exploreResults++; }
       else if (/Found \d+ symbols? across|\*\*Exploration:/.test(text)) exploreResults++;
     }
   }
@@ -74,8 +74,8 @@ const frontload = lines.some(l => l.includes('auto-retrieved for this question')
 const get = (n) => toolCounts[n] || 0;
 const read = get('Read');
 const grep = get('Grep') + get('Bash') + get('Glob');
-const explore = get('mcp__codegraph__codegraph_explore');
-const cgAny = Object.keys(toolCounts).filter(k => /mcp__codegraph__/.test(k)).reduce((s, k) => s + toolCounts[k], 0);
+const explore = get('mcp__nervura__nervura_explore');
+const cgAny = Object.keys(toolCounts).filter(k => /mcp__nervura__/.test(k)).reduce((s, k) => s + toolCounts[k], 0);
 
 const out = {
   repo: args.repo, tier: args.tier, arm: args.arm, rep: Number(args.rep), question: args.q,

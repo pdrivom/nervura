@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Re-run the README "Benchmark Results" A/B (with vs without codegraph) on the
+# Re-run the README "Benchmark Results" A/B (with vs without nervura) on the
 # current build: the 7 README repos, same queries, RUNS per arm (default 4).
 # Output → /tmp/ab-readme/<repo>/run<n>/run-headless-{with,without}[.tN].jsonl
 # Aggregate with parse-bench-readme.mjs. Repos must be cloned + indexed under
@@ -42,7 +42,7 @@ for row in "${ROWS[@]}"; do
     mkdir -p "$out"
     AGENT_EVAL_OUT="$out" bash "$H/run-all.sh" "$C/$repo" "$q" headless > "$out/console.log" 2>&1
     grep -E "^exit [0-9]" "$out/console.log" | sed 's/^/  /' || echo "  run$run: (no exit line)"
-    grep -E "codegraph +[0-9,]+ tok|→ file-access" "$out/console.log" | sed 's/^/  /' || true
+    grep -E "nervura +[0-9,]+ tok|→ file-access" "$out/console.log" | sed 's/^/  /' || true
   done
 done
 echo "### README A/B DONE $(date)"

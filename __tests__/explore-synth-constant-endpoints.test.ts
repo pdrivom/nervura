@@ -29,7 +29,7 @@ afterAll(() => {
   else process.env.CODEGRAPH_OFFLOAD_DISABLE = _prevOffloadDisable;
 });
 
-describe('codegraph_explore — synthesized constant→constant edges surface on small repos', () => {
+describe('nervura_explore — synthesized constant→constant edges surface on small repos', () => {
   let dir: string;
   let cg: CodeGraph;
   let handler: ToolHandler;
@@ -72,7 +72,7 @@ export const outerThunk = createAsyncThunk('app/outer', async (n: number, { disp
     expect(outerKind).toBe('constant');
 
     handler = new ToolHandler(cg);
-    const res = await handler.execute('codegraph_explore', { query: 'outerThunk innerThunk' });
+    const res = await handler.execute('nervura_explore', { query: 'outerThunk innerThunk' });
     const text = res.content[0].text as string;
 
     // The synthesized hop now surfaces (was invisible: both endpoints `constant` AND the

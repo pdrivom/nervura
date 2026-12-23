@@ -32,12 +32,12 @@ async function indexed(root: string): Promise<{ cg: CodeGraph; handler: ToolHand
 }
 
 async function nodeText(handler: ToolHandler, args: Record<string, unknown>): Promise<string> {
-  const res = await handler.execute('codegraph_node', args);
+  const res = await handler.execute('nervura_node', args);
   expect(res.isError).toBeFalsy();
   return res.content?.[0]?.text ?? '';
 }
 
-describe('codegraph_node: definitions past the caps (#1657)', () => {
+describe('nervura_node: definitions past the caps (#1657)', () => {
   let root: string;
   let cg: CodeGraph;
   let handler: ToolHandler;
@@ -45,7 +45,7 @@ describe('codegraph_node: definitions past the caps (#1657)', () => {
   beforeAll(async () => {
     // 400 TypeScript `num` methods under an early-sorting folder, one more in
     // another top-level folder, and the only Python `num` in a late one.
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-node-spread-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-node-spread-'));
     for (let f = 0; f < 40; f++) {
       const classes = Array.from({ length: 10 }, (_, c) =>
         `export class C${f}_${c} {\n  num(v: number): string {\n    return v.toFixed(${c});\n  }\n}\n`).join('\n');
@@ -100,13 +100,13 @@ describe('codegraph_node: definitions past the caps (#1657)', () => {
   });
 });
 
-describe('codegraph_node: a set that fits every cap reads as before (#1657)', () => {
+describe('nervura_node: a set that fits every cap reads as before (#1657)', () => {
   let root: string;
   let cg: CodeGraph;
   let handler: ToolHandler;
 
   beforeAll(async () => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-node-fits-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-node-fits-'));
     write(root, 'a/x.ts', 'export function num(v: number): string {\n  return String(v);\n}\n');
     write(root, 'b/y.py', 'def num(value):\n    return str(value)\n');
     write(root, 'c/z.ts', 'export function num(v: number): number {\n  return v;\n}\n');

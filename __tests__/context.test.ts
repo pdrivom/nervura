@@ -15,7 +15,7 @@ describe('Context Builder', () => {
   let cg: CodeGraph;
 
   beforeEach(async () => {
-    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-context-test-'));
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-context-test-'));
 
     // Create a sample codebase
     const srcDir = path.join(testDir, 'src');
@@ -227,7 +227,7 @@ export function validateEmail(email: string): boolean {
     });
 
     it('adds a widely implemented interface\'s subtypes within the hierarchy budget', async () => {
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-context-hierarchy-'));
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-context-hierarchy-'));
       fs.writeFileSync(path.join(dir, 'lifecycle.ts'), 'export interface IDisposable {\n  release(): void;\n}\n');
       for (let i = 0; i < 15; i++) {
         fs.writeFileSync(

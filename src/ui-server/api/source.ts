@@ -126,7 +126,7 @@ export function resolveRequestedFile(
 
 export function notIndexedError(file: string): ApiError {
   return notFound(
-    `${file} is not in this CodeGraph index.`,
+    `${file} is not in this Nervura index.`,
     'The viewer only reads files the index knows about. If the file is new, ' +
       'it appears after the next sync; if it is excluded (gitignored, generated, ' +
       'or too large to parse), it will not appear at all.'

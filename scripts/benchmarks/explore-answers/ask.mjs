@@ -40,7 +40,7 @@ for (const each of cases) {
   for (const [kind, query] of Object.entries(each.queries)) {
     asked += 1;
     try {
-      const result = await new ToolHandler(cg).execute('codegraph_explore', { query });
+      const result = await new ToolHandler(cg).execute('nervura_explore', { query });
       const text = result?.content?.[0]?.text ?? '';
       const named = [...each.chosen, ...each.plain, ...(each.extra ?? [])].filter((symbol) => new RegExp(`(^|[^\\p{L}\\p{N}_$])${symbol.name.replace(/[$]/g, '\\$')}([^\\p{L}\\p{N}_$]|$)`, 'u').test(query));
       answers[kind] = {

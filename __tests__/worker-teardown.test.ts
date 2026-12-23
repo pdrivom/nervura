@@ -87,11 +87,11 @@ describe('real workers are never terminated before they have started', () => {
   const startedWhenEnded: boolean[] = [];
 
   beforeEach(async () => {
-    root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-worker-start-')));
+    root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-worker-start-')));
     fs.writeFileSync(path.join(root, 'app.ts'), 'export function alpha() { return beta(); }\nexport function beta() { return 1; }\n');
     const cg = await CodeGraph.init(root);
     try { await cg.indexAll(); } finally { cg.close(); }
-    dbPath = path.join(root, '.codegraph', 'codegraph.db');
+    dbPath = path.join(root, '.nervura', 'codegraph.db');
     startedWhenEnded.length = 0;
     // A worker re-emits each message it posts; note which have, and what each
     // had done by the time it was terminated.

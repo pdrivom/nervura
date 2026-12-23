@@ -61,7 +61,7 @@ function indexedGraph(root: string, env: NodeJS.ProcessEnv): { graph: string; lo
   });
   expect(result.status, result.stderr).toBe(0);
   const graph = execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', dump, root], { encoding: 'utf8', maxBuffer: 1 << 28 });
-  fs.rmSync(path.join(root, '.codegraph'), { recursive: true, force: true });
+  fs.rmSync(path.join(root, '.nervura'), { recursive: true, force: true });
   return { graph, log: result.stderr };
 }
 
@@ -69,7 +69,7 @@ describe('the resolver pool', () => {
   let root: string;
 
   beforeEach(() => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-pool-pipeline-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-pool-pipeline-'));
     writeProject(root);
   });
 
@@ -92,7 +92,7 @@ describe('the batch loop over a pool', () => {
   let q: QueryBuilder;
 
   beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-pool-batches-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-pool-batches-'));
     db = DatabaseConnection.initialize(path.join(dir, 'test.db'));
     q = new QueryBuilder(db.getDb());
     fs.writeFileSync(path.join(dir, 'a.ts'), 'callee();\n');
@@ -323,7 +323,7 @@ describe('a fresh index whose pool starts mid-run', () => {
   let root: string;
 
   beforeEach(() => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-pool-wal-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-pool-wal-'));
     fs.writeFileSync(path.join(root, 'a.ts'), 'export function a(): void { b(); }\nexport function b(): void { a(); }\n');
   });
 

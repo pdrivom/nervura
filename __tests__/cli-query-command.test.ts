@@ -27,11 +27,11 @@ function query(cwd: string, extraArgs: string[]): string {
   });
 }
 
-describe('codegraph query — score rendering (#1045)', () => {
+describe('nervura query — score rendering (#1045)', () => {
   let tempDir: string;
 
   beforeEach(async () => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-query-cmd-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-query-cmd-'));
     fs.mkdirSync(path.join(tempDir, 'src'));
     fs.writeFileSync(
       path.join(tempDir, 'src/auth.ts'),

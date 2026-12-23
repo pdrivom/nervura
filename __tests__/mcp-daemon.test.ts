@@ -155,19 +155,19 @@ function isAlive(pid: number): boolean {
 
 function readLockPid(root: string): number | null {
   try {
-    const raw = fs.readFileSync(path.join(root, '.codegraph', 'daemon.pid'), 'utf8');
+    const raw = fs.readFileSync(path.join(root, '.nervura', 'daemon.pid'), 'utf8');
     const info = JSON.parse(raw);
     return typeof info.pid === 'number' ? info.pid : null;
   } catch { return null; }
 }
 
 function readDaemonLog(root: string): string {
-  try { return fs.readFileSync(path.join(root, '.codegraph', 'daemon.log'), 'utf8'); }
+  try { return fs.readFileSync(path.join(root, '.nervura', 'daemon.log'), 'utf8'); }
   catch { return ''; }
 }
 
 function countListeningLines(root: string): number {
-  return readDaemonLog(root).split('\n').filter((l) => l.includes('[CodeGraph daemon] Listening on')).length;
+  return readDaemonLog(root).split('\n').filter((l) => l.includes('[Nervura daemon] Listening on')).length;
 }
 
 function stampIndexStale(cg: CodeGraph, version: string): void {
@@ -195,7 +195,7 @@ async function staleIndex(root: string): Promise<Buffer> {
   fs.writeFileSync(path.join(root, 'app.ts'), 'export function originalSymbol() {}\n');
   const cg = CodeGraph.openSync(root);
   try { await cg.indexAll(); } finally { cg.close(); }
-  const before = fs.readFileSync(path.join(root, '.codegraph', 'codegraph.db'));
+  const before = fs.readFileSync(path.join(root, '.nervura', 'codegraph.db'));
   fs.writeFileSync(path.join(root, 'app.ts'), 'export function changedSymbol() {}\n');
   return before;
 }
@@ -206,7 +206,7 @@ describe('Shared MCP daemon (issue #411)', () => {
   const servers: SpawnedServer[] = [];
 
   beforeEach(async () => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-mcp-daemon-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-mcp-daemon-'));
     const cg = await CodeGraph.init(tempDir);
     cg.close();
     realRoot = fs.realpathSync(tempDir);
@@ -257,7 +257,7 @@ describe('Shared MCP daemon (issue #411)', () => {
       });
       process.kill(pid, 'SIGTERM');
       expect(await waitProcessExit(pid, 1500)).toBe(true);
-      expect(fs.existsSync(path.join(realRoot, '.codegraph', 'writer.pid'))).toBe(false);
+      expect(fs.existsSync(path.join(realRoot, '.nervura', 'writer.pid'))).toBe(false);
     } finally {
       raw.destroy();
     }
@@ -284,7 +284,7 @@ describe('Shared MCP daemon (issue #411)', () => {
       server.child.stdin.end();
       expect(await waitProcessExit(pid, 8000)).toBe(true);
       expect(readDaemonLog(realRoot)).toContain('Shutting down (idle timeout; clients=0)');
-      expect(fs.existsSync(path.join(realRoot, '.codegraph', 'writer.pid'))).toBe(false);
+      expect(fs.existsSync(path.join(realRoot, '.nervura', 'writer.pid'))).toBe(false);
     } finally { raw.destroy(); }
   }, 20000);
 
@@ -301,7 +301,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     await waitFor(() => first.stderr.some((l) => l.includes('Attached to shared daemon')), 8000);
 
     // A detached daemon came up and recorded itself.
-    await waitFor(() => fs.existsSync(path.join(realRoot, '.codegraph', 'daemon.pid')), 8000);
+    await waitFor(() => fs.existsSync(path.join(realRoot, '.nervura', 'daemon.pid')), 8000);
     await waitFor(() => countListeningLines(realRoot) >= 1, 8000);
     const daemonPid = readLockPid(realRoot);
     expect(daemonPid).toBeTruthy();
@@ -319,7 +319,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     servers.push(second);
     sendInitialize(second.child, `file://${tempDir}`, 2);
     const secondResp = await waitFor(() => findResponse(second.stdout, 2), 10000);
-    expect(secondResp.result.serverInfo.name).toBe('codegraph');
+    expect(secondResp.result.serverInfo.name).toBe('nervura');
     await waitFor(() => second.stderr.some((l) => l.includes('Attached to shared daemon')), 8000);
 
     // Exactly one daemon ever bound, and it's the same pid both attached to.
@@ -350,7 +350,7 @@ describe('Shared MCP daemon (issue #411)', () => {
         jsonrpc: '2.0',
         id,
         method: 'tools/call',
-        params: { name: 'codegraph_search', arguments: { query: 'alpha' } },
+        params: { name: 'nervura_search', arguments: { query: 'alpha' } },
       });
     };
     const responseText = (response: any): string => response.result.content[0].text;
@@ -395,7 +395,7 @@ describe('Shared MCP daemon (issue #411)', () => {
 
     sendMessage(server.child, {
       jsonrpc: '2.0', id: 2, method: 'tools/call',
-      params: { name: 'codegraph_search', arguments: { query: 'alpha' } },
+      params: { name: 'nervura_search', arguments: { query: 'alpha' } },
     });
     const throughDaemon = await waitFor(() => findResponse(server.stdout, 2), 10000);
     expect(throughDaemon.result.content[0].text).toMatch(/index predates/i);
@@ -409,7 +409,7 @@ describe('Shared MCP daemon (issue #411)', () => {
 
     sendMessage(server.child, {
       jsonrpc: '2.0', id: 3, method: 'tools/call',
-      params: { name: 'codegraph_search', arguments: { query: 'alpha' } },
+      params: { name: 'nervura_search', arguments: { query: 'alpha' } },
     });
     const afterFailover = await waitFor(() => findResponse(server.stdout, 3), 10000);
     expect(afterFailover.result.content[0].text).not.toMatch(/index predates/i);
@@ -417,13 +417,13 @@ describe('Shared MCP daemon (issue #411)', () => {
     sendMessage(server.child, {
       jsonrpc: '2.0', id: 4, method: 'tools/call',
       params: {
-        name: 'codegraph_search',
+        name: 'nervura_search',
         arguments: { query: 'bravo', projectPath: otherRoot },
       },
     });
     const otherProject = await waitFor(() => findResponse(server.stdout, 4), 10000);
     expect(otherProject.result.content[0].text).toMatch(/index predates/i);
-    expect(otherProject.result.content[0].text).toContain('CodeGraph v0.2.0');
+    expect(otherProject.result.content[0].text).toContain('Nervura v0.2.0');
   }, 45000);
 
   it('concurrent launchers converge on a single daemon (lockfile race — must-fix 1)', async () => {
@@ -437,7 +437,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     // All three get a valid initialize response...
     for (let i = 0; i < procs.length; i++) {
       const resp = await waitFor(() => findResponse(procs[i].stdout, i + 1), 12000);
-      expect(resp.result.serverInfo.name).toBe('codegraph');
+      expect(resp.result.serverInfo.name).toBe('nervura');
     }
     // ...and all three attached as proxies (none fell back / wedged).
     for (const p of procs) {
@@ -494,8 +494,8 @@ describe('Shared MCP daemon (issue #411)', () => {
     await waitFor(() => findResponse(first.stdout, 1), 10000);
     // Direct mode — no daemon machinery touched.
     expect(first.stderr.some((l) => l.includes('Attached to shared daemon'))).toBe(false);
-    expect(fs.existsSync(path.join(realRoot, '.codegraph', 'daemon.pid'))).toBe(false);
-    expect(fs.existsSync(path.join(realRoot, '.codegraph', 'daemon.log'))).toBe(false);
+    expect(fs.existsSync(path.join(realRoot, '.nervura', 'daemon.pid'))).toBe(false);
+    expect(fs.existsSync(path.join(realRoot, '.nervura', 'daemon.log'))).toBe(false);
   }, 20000);
 
   it.each(['2', '0'])('direct stdio honors query pool size=%s and exits after concurrent reads', async (size) => {
@@ -514,7 +514,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     for (const id of ids) {
       sendMessage(server.child, {
         jsonrpc: '2.0', id, method: 'tools/call',
-        params: { name: 'codegraph_explore', arguments: { query: 'directSymbol' } },
+        params: { name: 'nervura_explore', arguments: { query: 'directSymbol' } },
       });
     }
     const replies = await Promise.all(ids.map((id) => waitFor(() => findResponse(server.stdout, id), 15000)));
@@ -530,7 +530,7 @@ describe('Shared MCP daemon (issue #411)', () => {
   }, 30000);
 
   it('direct stdio queries multiple projects without a default index', async () => {
-    fs.rmSync(path.join(tempDir, '.codegraph'), { recursive: true, force: true });
+    fs.rmSync(path.join(tempDir, '.nervura'), { recursive: true, force: true });
     for (const name of ['alpha', 'beta']) {
       const root = path.join(tempDir, name);
       fs.mkdirSync(root);
@@ -548,7 +548,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     for (const [i, name] of ['alpha', 'beta'].entries()) {
       sendMessage(server.child, {
         jsonrpc: '2.0', id: i + 2, method: 'tools/call',
-        params: { name: 'codegraph_explore', arguments: { query: `${name}Symbol`, projectPath: path.join(tempDir, name) } },
+        params: { name: 'nervura_explore', arguments: { query: `${name}Symbol`, projectPath: path.join(tempDir, name) } },
       });
     }
     for (const [i, name] of ['alpha', 'beta'].entries()) {
@@ -558,12 +558,12 @@ describe('Shared MCP daemon (issue #411)', () => {
     }
     sendMessage(server.child, {
       jsonrpc: '2.0', id: 4, method: 'tools/call',
-      params: { name: 'codegraph_explore', arguments: { query: 'alphaSymbol' } },
+      params: { name: 'nervura_explore', arguments: { query: 'alphaSymbol' } },
     });
     const missing = await waitFor(() => findResponse(server.stdout, 4), 10000);
     expect(missing.result.isError).toBeFalsy();
     expect(missing.result.content[0].text).toContain('projectPath');
-    expect(fs.existsSync(path.join(tempDir, '.codegraph'))).toBe(false);
+    expect(fs.existsSync(path.join(tempDir, '.nervura'))).toBe(false);
   }, 30000);
 
   it('proxy fallback enables the query pool when no live writer holds the project', async () => {
@@ -582,7 +582,7 @@ describe('Shared MCP daemon (issue #411)', () => {
       await waitFor(() => findResponse(server.stdout, 1), 10000);
       sendMessage(server.child, {
         jsonrpc: '2.0', id: 2, method: 'tools/call',
-        params: { name: 'codegraph_files', arguments: {} },
+        params: { name: 'nervura_files', arguments: {} },
       });
       const reply = await waitFor(() => findResponse(server.stdout, 2), 10000);
       expect(reply.error).toBeUndefined();
@@ -597,7 +597,7 @@ describe('Shared MCP daemon (issue #411)', () => {
   it('clears a stale (dead-pid) lockfile and a fresh daemon takes over', async () => {
     // Plant a lockfile pointing at a definitely-dead pid + the real socket path.
     fs.writeFileSync(
-      path.join(realRoot, '.codegraph', 'daemon.pid'),
+      path.join(realRoot, '.nervura', 'daemon.pid'),
       JSON.stringify({
         pid: 999_999,
         version: '0.0.0-fake',
@@ -613,7 +613,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     const resp = await waitFor(() => findResponse(server.stdout, 1), 10000).catch((e) => {
       throw new Error(`${(e as Error).message}\nstderr:\n${server.stderr.join('\n')}\ndaemon.log:\n${readDaemonLog(realRoot)}`);
     });
-    expect(resp.result.serverInfo.name).toBe('codegraph');
+    expect(resp.result.serverInfo.name).toBe('nervura');
     await waitFor(() => countListeningLines(realRoot) >= 1, 10000);
     // The pidfile now names a live daemon, not the planted-dead 999999.
     const livePid = readLockPid(realRoot);
@@ -632,11 +632,11 @@ describe('Shared MCP daemon (issue #411)', () => {
     // initial connection is still being configured for this fixture.
     sendMessage(first.child, {
       jsonrpc: '2.0', id: 10, method: 'tools/call',
-      params: { name: 'codegraph_status', arguments: {} },
+      params: { name: 'nervura_status', arguments: {} },
     });
     const ready = await waitFor(() => findResponse(first.stdout, 10), 10000);
     expect(ready.result?.isError).not.toBe(true);
-    expect(JSON.stringify(ready.result)).toContain('CodeGraph Status');
+    expect(JSON.stringify(ready.result)).toContain('Nervura Status');
     const killedPid = readLockPid(realRoot)!;
 
     // End the first proxy before simulating PID reuse. Otherwise it can switch
@@ -648,8 +648,8 @@ describe('Shared MCP daemon (issue #411)', () => {
 
     // Model OS PID reuse without risking another process: the stale lock now
     // names this live vitest worker, but no daemon answers the leftover socket.
-    const daemonPath = path.join(realRoot, '.codegraph', 'daemon.pid');
-    const writerPath = path.join(realRoot, '.codegraph', 'writer.pid');
+    const daemonPath = path.join(realRoot, '.nervura', 'daemon.pid');
+    const writerPath = path.join(realRoot, '.nervura', 'writer.pid');
     const staleDaemonLock = JSON.stringify({
       pid: process.pid,
       version: CodeGraphPackageVersion,
@@ -666,13 +666,13 @@ describe('Shared MCP daemon (issue #411)', () => {
 
     // Make the index stale by changing the source, without opening a new
     // SQLite writer against the database of the daemon we just killed.
-    const before = fs.readFileSync(path.join(realRoot, '.codegraph', 'codegraph.db'));
+    const before = fs.readFileSync(path.join(realRoot, '.nervura', 'codegraph.db'));
     fs.writeFileSync(path.join(realRoot, 'app.ts'), 'export function changedSymbol() {}\n');
     const second = spawnServer(tempDir, env);
     servers.push(second);
     sendInitialize(second.child, `file://${tempDir}`, 2);
     const response = await waitFor(() => findResponse(second.stdout, 2), 12000);
-    expect(response.result.serverInfo.name).toBe('codegraph');
+    expect(response.result.serverInfo.name).toBe('nervura');
     await waitFor(
       () => second.stderr.some((line) =>
         line.includes('Attached to shared daemon') || line.includes('Shared daemon unavailable')
@@ -692,28 +692,28 @@ describe('Shared MCP daemon (issue #411)', () => {
       jsonrpc: '2.0',
       id: 3,
       method: 'tools/call',
-      params: { name: 'codegraph_status', arguments: {} },
+      params: { name: 'nervura_status', arguments: {} },
     });
     const toolResponse = await waitFor(() => findResponse(second.stdout, 3), 5000);
     expect(toolResponse.error).toBeUndefined();
     expect(toolResponse.result?.isError).not.toBe(true);
-    expect(JSON.stringify(toolResponse.result)).toContain('CodeGraph Status');
+    expect(JSON.stringify(toolResponse.result)).toContain('Nervura Status');
     expect(second.stderr.some((line) => line.includes('Serving reads in-process without auto-sync'))).toBe(true);
     second.child.stdin.end();
     await waitFor(() => second.child.exitCode !== null, 5000);
-    expect(fs.readFileSync(path.join(realRoot, '.codegraph', 'codegraph.db'))).toEqual(before);
+    expect(fs.readFileSync(path.join(realRoot, '.nervura', 'codegraph.db'))).toEqual(before);
     expect(fs.readFileSync(writerPath, 'utf8')).toBe(staleWriterLock);
   }, 50000);
 
   it('does not replace a live legacy lock with a second daemon', async () => {
-    const pidPath = path.join(realRoot, '.codegraph', 'daemon.pid');
+    const pidPath = path.join(realRoot, '.nervura', 'daemon.pid');
     fs.writeFileSync(pidPath, `${process.pid}\n`);
 
     const server = spawnServer(tempDir, { CODEGRAPH_DAEMON_IDLE_TIMEOUT_MS: '15000' });
     servers.push(server);
     sendInitialize(server.child, `file://${tempDir}`, 1);
     const response = await waitFor(() => findResponse(server.stdout, 1), 12000);
-    expect(response.result.serverInfo.name).toBe('codegraph');
+    expect(response.result.serverInfo.name).toBe('nervura');
 
     await waitFor(
       () => server.stderr.some((line) =>
@@ -733,7 +733,7 @@ describe('Shared MCP daemon (issue #411)', () => {
       jsonrpc: '2.0',
       id: 2,
       method: 'tools/call',
-      params: { name: 'codegraph_status', arguments: {} },
+      params: { name: 'nervura_status', arguments: {} },
     });
     const toolResponse = await waitFor(() => findResponse(server.stdout, 2), 5000);
     expect(toolResponse).toMatchObject({
@@ -742,7 +742,7 @@ describe('Shared MCP daemon (issue #411)', () => {
   }, 40000);
 
   it('does not start a fallback writer when the daemon lock is unreadable', async () => {
-    const pidPath = path.join(realRoot, '.codegraph', 'daemon.pid');
+    const pidPath = path.join(realRoot, '.nervura', 'daemon.pid');
     fs.mkdirSync(pidPath);
 
     const server = spawnServer(tempDir);
@@ -759,7 +759,7 @@ describe('Shared MCP daemon (issue #411)', () => {
       jsonrpc: '2.0',
       id: 2,
       method: 'tools/call',
-      params: { name: 'codegraph_status', arguments: {} },
+      params: { name: 'nervura_status', arguments: {} },
     });
     const toolResponse = await waitFor(() => findResponse(server.stdout, 2), 5000);
     expect(toolResponse).toMatchObject({
@@ -769,7 +769,7 @@ describe('Shared MCP daemon (issue #411)', () => {
 
   it.each([null, 'daemon', 'fallback'])('proxy falls back to read-only mode on a daemon version mismatch (writer: %s)', async (mode) => {
     const before = await staleIndex(realRoot);
-    const writerPath = path.join(realRoot, '.codegraph', 'writer.pid');
+    const writerPath = path.join(realRoot, '.nervura', 'writer.pid');
     const writer = JSON.stringify({ pid: process.pid, mode, startedAt: Date.now() });
     if (mode) fs.writeFileSync(writerPath, writer);
     const net = await import('net');
@@ -777,7 +777,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     // Plant a live-pid lockfile so the launcher treats the lock as held, and a
     // mini-server that answers with a mismatched-version hello.
     fs.writeFileSync(
-      path.join(realRoot, '.codegraph', 'daemon.pid'),
+      path.join(realRoot, '.nervura', 'daemon.pid'),
       JSON.stringify({ pid: process.pid, version: '0.0.0-mismatch', socketPath: sockPath, startedAt: Date.now() }),
     );
     const miniServer = net.createServer((sock) => {
@@ -798,7 +798,7 @@ describe('Shared MCP daemon (issue #411)', () => {
       // response — the proxy answers the handshake locally and, refusing to
       // attach across the version mismatch, serves the session in-process.
       const resp = await waitFor(() => findResponse(server.stdout, 1), 10000);
-      expect(resp.result.serverInfo.name).toBe('codegraph');
+      expect(resp.result.serverInfo.name).toBe('nervura');
       await waitFor(
         () => server.stderr.some((l) => l.includes('serving this session in-process')),
         6000,
@@ -808,17 +808,17 @@ describe('Shared MCP daemon (issue #411)', () => {
         jsonrpc: '2.0',
         id: 2,
         method: 'tools/call',
-        params: { name: 'codegraph_status', arguments: {} },
+        params: { name: 'nervura_status', arguments: {} },
       });
       const toolResponse = await waitFor(() => findResponse(server.stdout, 2), 5000);
       expect(toolResponse.error).toBeUndefined();
       expect(toolResponse.result?.isError).not.toBe(true);
-      expect(JSON.stringify(toolResponse.result)).toContain('CodeGraph Status');
+      expect(JSON.stringify(toolResponse.result)).toContain('Nervura Status');
       expect(fs.existsSync(writerPath)).toBe(mode !== null);
       expect(server.stderr.some((l) => l.includes('Serving reads in-process without auto-sync:'))).toBe(true);
       server.child.stdin.end();
       await waitFor(() => server.child.exitCode !== null, 5000);
-      expect(fs.readFileSync(path.join(realRoot, '.codegraph', 'codegraph.db'))).toEqual(before);
+      expect(fs.readFileSync(path.join(realRoot, '.nervura', 'codegraph.db'))).toEqual(before);
       expect(readLockPid(realRoot)).toBe(process.pid);
       if (mode) expect(fs.readFileSync(writerPath, 'utf8')).toBe(writer);
     } finally {
@@ -833,7 +833,7 @@ describe('Shared MCP daemon (issue #411)', () => {
   it.each(['wrong', 'none'] as const)('proxy serves in-process when the daemon cannot prove it runs as this user (proof: %s)', async (proof) => {
     const sockPath = getDaemonSocketPath(realRoot);
     fs.writeFileSync(
-      path.join(realRoot, '.codegraph', 'daemon.pid'),
+      path.join(realRoot, '.nervura', 'daemon.pid'),
       JSON.stringify({ pid: process.pid, version: CodeGraphPackageVersion, socketPath: sockPath, startedAt: Date.now() }),
     );
     const received: string[] = [];
@@ -865,18 +865,18 @@ describe('Shared MCP daemon (issue #411)', () => {
       servers.push(server);
       sendInitialize(server.child, `file://${tempDir}`, 1);
       const resp = await waitFor(() => findResponse(server.stdout, 1), 10000);
-      expect(resp.result.serverInfo.name).toBe('codegraph');
+      expect(resp.result.serverInfo.name).toBe('nervura');
       await waitFor(() => server.stderr.some((l) => l.includes('could not prove it runs as this user')), 10000);
 
       sendMessage(server.child, {
         jsonrpc: '2.0',
         id: 2,
         method: 'tools/call',
-        params: { name: 'codegraph_status', arguments: {} },
+        params: { name: 'nervura_status', arguments: {} },
       });
       const toolResponse = await waitFor(() => findResponse(server.stdout, 2), 5000);
       expect(toolResponse.error).toBeUndefined();
-      expect(JSON.stringify(toolResponse.result)).toContain('CodeGraph Status');
+      expect(JSON.stringify(toolResponse.result)).toContain('Nervura Status');
       // None of the session reached the stand-in: not the initialize, not the call.
       expect(received).toEqual([]);
       server.child.stdin.end();
@@ -914,12 +914,12 @@ describe('Shared MCP daemon (issue #411)', () => {
     );
     sendMessage(server.child, {
       jsonrpc: '2.0', id: 2, method: 'tools/call',
-      params: { name: 'codegraph_status', arguments: {} },
+      params: { name: 'nervura_status', arguments: {} },
     });
     const status = await waitFor(() => findResponse(server.stdout, 2), 10000);
     expect(status.error).toBeUndefined();
     expect(status.result?.isError).not.toBe(true);
-    expect(JSON.stringify(status.result)).toContain('CodeGraph Status');
+    expect(JSON.stringify(status.result)).toContain('Nervura Status');
     const daemonPid = readLockPid(realRoot)!;
     expect(attached).toContain(`(pid ${daemonPid},`);
     expect(isAlive(daemonPid)).toBe(true);
@@ -947,7 +947,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     server.child.stdin.end();
 
     expect(await waitProcessExit(daemonPid, 10000)).toBe(true);
-    expect(fs.existsSync(path.join(realRoot, '.codegraph', 'daemon.pid'))).toBe(false);
+    expect(fs.existsSync(path.join(realRoot, '.nervura', 'daemon.pid'))).toBe(false);
   }, 30000);
 
   it('proxy survives the daemon dying mid-session and keeps serving (#662)', async () => {
@@ -964,14 +964,14 @@ describe('Shared MCP daemon (issue #411)', () => {
     const daemonPid = readLockPid(realRoot)!;
 
     // A warm call goes through the daemon.
-    sendMessage(server.child, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'codegraph_status', arguments: {} } });
+    sendMessage(server.child, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'nervura_status', arguments: {} } });
     try {
       await waitFor(() => findResponse(server.stdout, 2), 30000, 25, 'warm tools/call via daemon');
     } catch (e) {
       // This is the wait that historically flaked — surface WHERE the request
       // died: proxy side (stderr) or daemon side (daemon.log).
       let daemonLog = '<no daemon.log>';
-      try { daemonLog = fs.readFileSync(path.join(realRoot, '.codegraph', 'daemon.log'), 'utf8').split('\n').slice(-25).join('\n'); } catch { /* absent */ }
+      try { daemonLog = fs.readFileSync(path.join(realRoot, '.nervura', 'daemon.log'), 'utf8').split('\n').slice(-25).join('\n'); } catch { /* absent */ }
       throw new Error(
         `${(e as Error).message}\ndaemonAlive=${isAlive(daemonPid)} proxyAlive=${isAlive(server.child.pid!)}\n` +
         `--- proxy stderr tail ---\n${server.stderr.slice(-15).join('')}\n--- daemon.log tail ---\n${daemonLog}`
@@ -985,7 +985,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     // The proxy must still be alive and still answer — served in-process now.
     expect(isAlive(server.child.pid!)).toBe(true);
     await waitFor(() => server.stderr.some((l) => l.includes('serving this session in-process')), 8000, 25, 'in-process failover log');
-    sendMessage(server.child, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'codegraph_status', arguments: {} } });
+    sendMessage(server.child, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'nervura_status', arguments: {} } });
     const resp = await waitFor(() => findResponse(server.stdout, 3), 15000);
     expect(resp.result !== undefined || resp.error !== undefined).toBe(true);
     expect(isAlive(server.child.pid!)).toBe(true);
@@ -1009,14 +1009,14 @@ describe('Shared MCP daemon (issue #411)', () => {
     sendInitialize(a.child, `file://${tempDir}`, 1);
     await waitFor(() => findResponse(a.stdout, 1), 20000, 25, 'initialize response');
     await waitFor(() => a.stderr.some((l) => l.includes('Attached to shared daemon')), 8000, 25, 'first daemon attach');
-    sendMessage(a.child, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'codegraph_status', arguments: {} } });
+    sendMessage(a.child, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'nervura_status', arguments: {} } });
     await waitFor(() => findResponse(a.stdout, 2), 30000, 25, 'warm tools/call via daemon');
     const firstDaemon = readLockPid(realRoot)!;
 
     process.kill(firstDaemon, 'SIGTERM');
     expect(await waitProcessExit(firstDaemon, 8000)).toBe(true);
     await waitFor(() => a.stderr.some((l) => l.includes('serving this session in-process')), 8000, 25, 'in-process failover');
-    sendMessage(a.child, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'codegraph_status', arguments: {} } });
+    sendMessage(a.child, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'nervura_status', arguments: {} } });
     await waitFor(() => findResponse(a.stdout, 3), 15000, 25, 'in-process tools/call');
 
     // The lockout: the in-process engine owns the project's writer slot.
@@ -1031,7 +1031,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     // Keep calling through the handover: every request gets exactly one reply.
     let nextId = 4;
     const send = (): void => {
-      sendMessage(a.child, { jsonrpc: '2.0', id: nextId++, method: 'tools/call', params: { name: 'codegraph_status', arguments: {} } });
+      sendMessage(a.child, { jsonrpc: '2.0', id: nextId++, method: 'tools/call', params: { name: 'nervura_status', arguments: {} } });
     };
     const ticker = setInterval(send, 250);
     let daemonWriter: { pid: number; mode: string } | null = null;
@@ -1064,7 +1064,7 @@ describe('Shared MCP daemon (issue #411)', () => {
       () => b.stderr.some((l) => l.includes('Attached to shared daemon') && l.includes(`(pid ${daemonWriter!.pid},`)),
       30000, 25, 'the second session to attach',
     );
-    sendMessage(b.child, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'codegraph_status', arguments: {} } });
+    sendMessage(b.child, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'nervura_status', arguments: {} } });
     const bReply = await waitFor(() => findResponse(b.stdout, 2), 15000, 25, 'second session tools/call');
     expect(bReply.error).toBeUndefined();
   }, 90000);
@@ -1074,7 +1074,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     // used to stay that way for life. Once the blocker is gone it now starts
     // and attaches to a daemon of its own version.
     const sockPath = getDaemonSocketPath(realRoot);
-    const pidPath = path.join(realRoot, '.codegraph', 'daemon.pid');
+    const pidPath = path.join(realRoot, '.nervura', 'daemon.pid');
     fs.writeFileSync(pidPath, JSON.stringify({ pid: process.pid, version: '0.0.0-mismatch', socketPath: sockPath, startedAt: Date.now() }));
     const miniServer = net.createServer((sock) => {
       sock.write(JSON.stringify({ codegraph: '0.0.0-mismatch', pid: process.pid, socketPath: sockPath, protocol: 1 }) + '\n');
@@ -1090,7 +1090,7 @@ describe('Shared MCP daemon (issue #411)', () => {
       servers.push(server);
       sendInitialize(server.child, `file://${tempDir}`, 1);
       await waitFor(() => server.stderr.some((l) => l.includes('serving this session in-process')), 10000, 25, 'in-process fallback');
-      sendMessage(server.child, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'codegraph_status', arguments: {} } });
+      sendMessage(server.child, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'nervura_status', arguments: {} } });
       const local = await waitFor(() => findResponse(server.stdout, 2), 10000, 25, 'read-only tools/call');
       expect(local.error).toBeUndefined();
       expect(server.stderr.some((l) => l.includes('Serving reads in-process without auto-sync'))).toBe(true);
@@ -1113,10 +1113,10 @@ describe('Shared MCP daemon (issue #411)', () => {
       const daemonPid = readLockPid(realRoot)!;
       expect(attached).toContain(`(pid ${daemonPid},`);
       expect(readWriterInfo(realRoot)).toMatchObject({ pid: daemonPid, mode: 'daemon' });
-      sendMessage(server.child, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'codegraph_status', arguments: {} } });
+      sendMessage(server.child, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'nervura_status', arguments: {} } });
       const viaDaemon = await waitFor(() => findResponse(server.stdout, 3), 15000, 25, 'tools/call through the daemon');
       expect(viaDaemon.error).toBeUndefined();
-      expect(JSON.stringify(viaDaemon.result)).toContain('CodeGraph Status');
+      expect(JSON.stringify(viaDaemon.result)).toContain('Nervura Status');
     } finally {
       if (miniServerOpen) await new Promise<void>((resolve) => miniServer.close(() => resolve()));
     }
@@ -1125,7 +1125,7 @@ describe('Shared MCP daemon (issue #411)', () => {
 
 function readWriterInfo(root: string): { pid: number; mode: string } | null {
   try {
-    const info = JSON.parse(fs.readFileSync(path.join(root, '.codegraph', 'writer.pid'), 'utf8'));
+    const info = JSON.parse(fs.readFileSync(path.join(root, '.nervura', 'writer.pid'), 'utf8'));
     return typeof info.pid === 'number' && typeof info.mode === 'string' ? info : null;
   } catch { return null; }
 }

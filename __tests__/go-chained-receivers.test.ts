@@ -32,7 +32,7 @@ afterEach(() => {
 });
 
 async function index(files: Record<string, string>): Promise<CodeGraph> {
-  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-2543-'));
+  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-2543-'));
   for (const [rel, source] of Object.entries({ 'go.mod': GO_MOD, ...files })) {
     fs.mkdirSync(path.dirname(path.join(tempDir, rel)), { recursive: true });
     fs.writeFileSync(path.join(tempDir, rel), source);

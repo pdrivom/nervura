@@ -30,7 +30,7 @@ const filler = (prefix: string): string =>
 
 /** qualified names of every `calls` target of the method/function `from`. */
 async function callees(file: string, source: string, from: string): Promise<string[]> {
-  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-enclosing-'));
+  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-enclosing-'));
   fs.writeFileSync(path.join(tempDir, file), source);
   cg = await CodeGraph.init(tempDir, { index: true });
   cg.resolveReferences();
@@ -139,7 +139,7 @@ ${filler('    //')}
 
 /** `qualifiedName@file` of every `calls` target of `from`, in a project of several files. */
 async function calleesIn(files: Record<string, string>, from: string): Promise<string[]> {
-  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-enclosing-'));
+  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-enclosing-'));
   for (const [rel, text] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(tempDir, rel)), { recursive: true });
     fs.writeFileSync(path.join(tempDir, rel), text);

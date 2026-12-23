@@ -236,9 +236,9 @@ export function writerLockHeldMessage(
     ? `PID ${existing.pid} (${existing.mode || 'unknown'} mode)`
     : 'another process';
   return (
-    'CodeGraph writer lock held by ' + who + '. ' +
+    'Nervura writer lock held by ' + who + '. ' +
     'Only one live MCP writer may serve a project (auto-sync / index). ' +
-    'Stop the other server (if it is the shared daemon, pick it in `codegraph daemon` to stop it; otherwise end the other MCP session), ' +
+    'Stop the other server (if it is the shared daemon, pick it in `nervura daemon` to stop it; otherwise end the other MCP session), ' +
     'or unset CODEGRAPH_NO_DAEMON so additional clients proxy to the shared daemon. ' +
     'If this is stale, delete ' + pidPath
   );
@@ -252,7 +252,7 @@ export function writerLockHeldMessage(
  */
 export class RebuildInProgressError extends Error {
   constructor() {
-    super('CodeGraph index rebuild is in progress; retry when it finishes.');
+    super('Nervura index rebuild is in progress; retry when it finishes.');
     this.name = 'RebuildInProgressError';
   }
 }

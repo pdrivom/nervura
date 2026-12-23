@@ -312,7 +312,7 @@ export const app = new Elysia({ prefix: '/v1' })
       const loadUser = cg.getNodesByKind('function').find((n) => n.name === 'loadUser')!;
       const hop = cg.getOutgoingEdges(loadUser.id).find((e) => e.target === route('GET /v1/api/users/:id').id);
       expect((hop?.metadata as { synthesizedBy?: string } | undefined)?.synthesizedBy).toBe('http-client');
-      const explored = await new ToolHandler(cg).execute('codegraph_explore', { query: 'loadUser findById load' });
+      const explored = await new ToolHandler(cg).execute('nervura_explore', { query: 'loadUser findById load' });
       const text = explored.content?.[0]?.text ?? '';
       const flow = text.slice(text.indexOf('**Flow (call path among the symbols you queried)**'));
       expect(flow).toMatch(/^\*\*Flow[^\n]*\n\n1\. loadUser [^\n]*\n[^\n]*HTTP GET[^\n]*\n2\. GET \/v1\/api\/users\/:id [^\n]*\n\s+↓ calls\n3\. findById [^\n]*\n\s+↓ calls\n4\. load /);

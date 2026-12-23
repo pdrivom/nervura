@@ -36,7 +36,7 @@ function destroy(p: Project | undefined): void {
 }
 
 async function explore(p: Project, query: string): Promise<string> {
-  const result = await new ToolHandler(p.cg).execute('codegraph_explore', { query });
+  const result = await new ToolHandler(p.cg).execute('nervura_explore', { query });
   expect(result.isError ?? false).toBe(false);
   return result.content?.[0]?.text ?? '';
 }
@@ -68,7 +68,7 @@ describe('which queries name one symbol', () => {
 describe('the answer for one TypeScript symbol', () => {
   let ts: Project | undefined;
   beforeAll(async () => {
-    ts = await project('codegraph-one-symbol-ts-', {
+    ts = await project('nervura-one-symbol-ts-', {
       'src/normalize.ts': [
         'export function normalize(value: string): string {',
         '  return value.trim();',
@@ -230,7 +230,7 @@ describe('the answer for one TypeScript symbol', () => {
 describe('the answer for one Python class', () => {
   let py: Project | undefined;
   beforeAll(async () => {
-    py = await project('codegraph-one-symbol-py-', {
+    py = await project('nervura-one-symbol-py-', {
       'storage/__init__.py': '',
       'storage/base.py': [
         'class BaseStorage:',
@@ -298,7 +298,7 @@ describe('the answer for one Python class', () => {
 describe('the answer for a Go value another package names', () => {
   let go: Project | undefined;
   beforeAll(async () => {
-    go = await project('codegraph-one-symbol-go-', {
+    go = await project('nervura-one-symbol-go-', {
       'go.mod': 'module example.test/app\n\ngo 1.21\n',
       'binding/query.go': 'package binding\n\ntype queryBinding struct{}\n\nfunc (queryBinding) Name() string { return "query" }\n',
       // Two build-tag variants of one variable, as gin has: the resolver can't
@@ -339,7 +339,7 @@ describe('the answer for a Go value another package names', () => {
 describe('the answer for one Rust function with unit tests', () => {
   let rs: Project | undefined;
   beforeAll(async () => {
-    rs = await project('codegraph-one-symbol-rs-', {
+    rs = await project('nervura-one-symbol-rs-', {
       'Cargo.toml': '[package]\nname = "demo"\nversion = "0.1.0"\nedition = "2021"\n',
       'src/lib.rs': 'pub mod store;\npub mod api;\n',
       'src/store.rs': [
@@ -382,7 +382,7 @@ describe('a dotted name that only a test mock spells', () => {
   let p: Project | undefined;
 
   beforeAll(async () => {
-    p = await project('codegraph-one-symbol-mock-', {
+    p = await project('nervura-one-symbol-mock-', {
       'lib/response.js': [
         'var res = Object.create(null);',
         '',
@@ -461,7 +461,7 @@ describe('a line that names an attribute spelled like the definition', () => {
   afterAll(() => { for (const p of projects) destroy(p); });
 
   it('does not count `self.prompt` as a use of the function `prompt` (the report)', async () => {
-    const p = await build('codegraph-one-symbol-attr-py-', {
+    const p = await build('nervura-one-symbol-attr-py-', {
       'pkg/__init__.py': '',
       'pkg/termui.py': text('def prompt(text):', '    return input(text)'),
       'pkg/core.py': text(
@@ -486,7 +486,7 @@ describe('a line that names an attribute spelled like the definition', () => {
   }, 120_000);
 
   it('keeps a type annotation, a second read and a spread; drops a member of another value (TypeScript)', async () => {
-    const p = await build('codegraph-one-symbol-attr-ts-', {
+    const p = await build('nervura-one-symbol-attr-ts-', {
       'src/widget.ts': text('export class Widget {', '  size = 1;', '}', '', 'export const MAX_ITEMS = 10;'),
       'src/use.ts': text(
         "import { MAX_ITEMS, Widget } from './widget';",
@@ -513,7 +513,7 @@ describe('a line that names an attribute spelled like the definition', () => {
   }, 120_000);
 
   it('keeps a use written with the definition\'s package or module in front (Go, Rust)', async () => {
-    const go = await build('codegraph-one-symbol-attr-go-', {
+    const go = await build('nervura-one-symbol-attr-go-', {
       'go.mod': text('module example.com/app', '', 'go 1.21'),
       'binding/binding.go': text('package binding', '', 'func Query(s string) string { return s }'),
       'app/app.go': text(
@@ -534,7 +534,7 @@ describe('a line that names an attribute spelled like the definition', () => {
     expect(query).toContain('2 sites in 1 file depend on it');
     expect(listed(query, 'Used by')).toEqual([expect.stringContaining('`app/app.go:9`: `f := binding.Query`')]);
 
-    const rust = await build('codegraph-one-symbol-attr-rs-', {
+    const rust = await build('nervura-one-symbol-attr-rs-', {
       'Cargo.toml': text('[package]', 'name = "app"', 'version = "0.1.0"', 'edition = "2021"'),
       'src/limits.rs': text('pub const LIMIT: usize = 5;'),
       'src/main.rs': text(
@@ -563,7 +563,7 @@ describe('a line that names an attribute spelled like the definition', () => {
   }, 120_000);
 
   it('drops an instance variable and a `->` member (Ruby, C++)', async () => {
-    const ruby = await build('codegraph-one-symbol-attr-rb-', {
+    const ruby = await build('nervura-one-symbol-attr-rb-', {
       'lib/termui.rb': text('def prompt(text)', '  text', 'end'),
       'lib/option.rb': text(
         "require_relative 'termui'",
@@ -581,7 +581,7 @@ describe('a line that names an attribute spelled like the definition', () => {
     expect(rb).toContain('1 site in 1 file depends on it');
     expect(listed(rb, 'Used by')).toEqual([]);
 
-    const cpp = await build('codegraph-one-symbol-attr-cpp-', {
+    const cpp = await build('nervura-one-symbol-attr-cpp-', {
       'src/termui.h': text('#pragma once', 'int prompt(int x);'),
       'src/termui.cpp': text('#include "termui.h"', 'int prompt(int x) { return x; }'),
       'src/use.cpp': text(

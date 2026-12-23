@@ -27,11 +27,11 @@ function affected(cwd: string, arg: string): string[] {
   return out.split('\n').map((s) => s.trim()).filter(Boolean);
 }
 
-describe('codegraph affected — input path normalization (#825)', () => {
+describe('nervura affected — input path normalization (#825)', () => {
   let tempDir: string;
 
   beforeEach(async () => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-affected-paths-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-affected-paths-'));
     fs.mkdirSync(path.join(tempDir, 'src'));
     // util.ts <- helper.ts <- helper.test.ts (transitive test dependency)
     fs.writeFileSync(path.join(tempDir, 'src/util.ts'), 'export function util(x: number){ return x + 1; }\n');

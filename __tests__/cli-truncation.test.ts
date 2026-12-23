@@ -18,7 +18,7 @@ describe('CLI truncation reporting (#1639)', () => {
   let tempDir: string;
 
   beforeEach(async () => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cli-truncation-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cli-truncation-'));
     fs.writeFileSync(
       path.join(tempDir, 'lib.ts'),
       [

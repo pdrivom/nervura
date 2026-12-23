@@ -141,7 +141,7 @@ describe('linked git worktrees below the indexed folder (#3495)', () => {
       expect(scanDirectory(ws).sort()).toEqual(['api/a.ts', 'app/a.ts', 'docs/worktrees/d.ts', 'host/libs/core/l.ts', 'notes/n.ts']);
     });
 
-    it('still indexes the root when CodeGraph runs inside a worktree', async () => {
+    it('still indexes the root when Nervura runs inside a worktree', async () => {
       // Where git lists the files.
       expect(scanDirectory(path.join(ws, 'app-feature'))).toEqual(['a.ts']);
       expect(buildScopeIgnore(path.join(ws, 'app-feature')).ignores('a.ts')).toBe(false);
@@ -157,8 +157,8 @@ describe('linked git worktrees below the indexed folder (#3495)', () => {
       expect(cg.getNodesByKind('function').map((n) => n.name).sort()).toEqual(['more', 'orphaned']);
     });
 
-    it('still indexes a worktree that `include` in codegraph.json names', () => {
-      fs.writeFileSync(path.join(ws, 'codegraph.json'), JSON.stringify({ include: ['app-feature/**'] }));
+    it('still indexes a worktree that `include` in nervura.json names', () => {
+      fs.writeFileSync(path.join(ws, 'nervura.json'), JSON.stringify({ include: ['app-feature/**'] }));
       clearProjectConfigCache();
       expect(scanDirectory(ws).sort()).toEqual(['app-feature/a.ts', 'app/a.ts']);
       expect(buildScopeIgnore(ws).ignores('app-feature/a.ts')).toBe(false);

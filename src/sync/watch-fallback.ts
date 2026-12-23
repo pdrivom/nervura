@@ -19,11 +19,11 @@ export async function offerWatchFallback(
   if (!reason) return; // Watcher runs normally — nothing to set up.
 
   clack.log.warn(`Live file watching is disabled here — ${reason}.`);
-  clack.log.info('Until you re-sync, the CodeGraph index stays frozen — it will not pick up edits on its own.');
+  clack.log.info('Until you re-sync, the Nervura index stays frozen — it will not pick up edits on its own.');
 
   // No git repo → the commit-hook path doesn't apply; point at manual sync.
   if (!isGitRepo(projectPath)) {
-    clack.log.info('Run `codegraph sync` after changing files to refresh the index.');
+    clack.log.info('Run `nervura sync` after changing files to refresh the index.');
     return;
   }
 
@@ -38,22 +38,22 @@ export async function offerWatchFallback(
     choice = 'hook';
   } else {
     const sel = await clack.select({
-      message: 'How should CodeGraph keep its index fresh?',
+      message: 'How should Nervura keep its index fresh?',
       options: [
         { value: 'hook' as const, label: 'Sync on git commit / pull / checkout', hint: 'installs git hooks (recommended)' },
-        { value: 'manual' as const, label: 'I\'ll run `codegraph sync` myself', hint: 'fully manual' },
+        { value: 'manual' as const, label: 'I\'ll run `nervura sync` myself', hint: 'fully manual' },
       ],
       initialValue: 'hook' as const,
     });
     if (clack.isCancel(sel)) {
-      clack.log.info('Skipped — run `codegraph sync` after changes to refresh the index.');
+      clack.log.info('Skipped — run `nervura sync` after changes to refresh the index.');
       return;
     }
     choice = sel;
   }
 
   if (choice === 'manual') {
-    clack.log.info('Run `codegraph sync` after changing files to refresh the index.');
+    clack.log.info('Run `nervura sync` after changing files to refresh the index.');
     return;
   }
 
@@ -63,18 +63,18 @@ export async function offerWatchFallback(
       `Installed git ${result.installed.join(', ')} hook${result.installed.length > 1 ? 's' : ''} — ` +
       'the index refreshes in the background after each.',
     );
-    clack.log.info('Run `codegraph sync` anytime to refresh immediately.');
+    clack.log.info('Run `nervura sync` anytime to refresh immediately.');
   } else {
     clack.log.warn(
       `Could not install git hooks${result.skipped ? ` (${result.skipped})` : ''}. ` +
-      'Run `codegraph sync` after changes instead.',
+      'Run `nervura sync` after changes instead.',
     );
   }
   if (result.unsupported && result.unsupported.length > 0) {
     clack.log.warn(
       `Left your ${result.unsupported.join(', ')} hook${result.unsupported.length > 1 ? 's' : ''} unchanged — ` +
       `${result.unsupported.length > 1 ? 'they are' : 'it is'} not a shell script. ` +
-      `Add \`codegraph sync ${projectPath}\` to ${result.unsupported.length > 1 ? 'them' : 'it'} to refresh the index there too.`,
+      `Add \`nervura sync ${projectPath}\` to ${result.unsupported.length > 1 ? 'them' : 'it'} to refresh the index there too.`,
     );
   }
 }

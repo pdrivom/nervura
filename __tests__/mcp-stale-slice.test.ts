@@ -79,8 +79,8 @@ describe('MCP stale-slice guard (#1474)', () => {
   let handler: ToolHandler;
 
   beforeEach(async () => {
-    fixtureDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-stale-slice-fx-'));
-    otherDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-stale-slice-other-'));
+    fixtureDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-stale-slice-fx-'));
+    otherDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-stale-slice-other-'));
     fs.mkdirSync(path.join(fixtureDir, 'src'));
     fs.mkdirSync(path.join(otherDir, 'src'));
     fs.writeFileSync(path.join(fixtureDir, 'src', 'big.ts'), bigFileContent());
@@ -121,9 +121,9 @@ describe('MCP stale-slice guard (#1474)', () => {
     fs.writeFileSync(p, insertedPrelude() + fs.readFileSync(p, 'utf-8'));
   }
 
-  it('codegraph_node never serves another symbol\'s body from a drifted file (cross-project)', async () => {
+  it('nervura_node never serves another symbol\'s body from a drifted file (cross-project)', async () => {
     shiftBigFile();
-    const result = await handler.execute('codegraph_node', {
+    const result = await handler.execute('nervura_node', {
       symbol: 'orchestrate',
       includeCode: true,
       projectPath: fixtureDir,
@@ -138,10 +138,10 @@ describe('MCP stale-slice guard (#1474)', () => {
     expect(text).toContain('orchestrate');
   });
 
-  it('codegraph_node serves the full CURRENT source of a small drifted file (Read-parity fallback)', async () => {
+  it('nervura_node serves the full CURRENT source of a small drifted file (Read-parity fallback)', async () => {
     const p = path.join(fixtureDir, 'src', 'small.ts');
     fs.writeFileSync(p, '/** new first line */\nexport const shift = 1;\n' + fs.readFileSync(p, 'utf-8'));
-    const result = await handler.execute('codegraph_node', {
+    const result = await handler.execute('nervura_node', {
       symbol: 'smallTarget',
       includeCode: true,
       projectPath: fixtureDir,
@@ -157,7 +157,7 @@ describe('MCP stale-slice guard (#1474)', () => {
   it('an identical rewrite (mtime churn, same bytes) does not trip the guard', async () => {
     const p = path.join(fixtureDir, 'src', 'big.ts');
     fs.writeFileSync(p, fs.readFileSync(p, 'utf-8'));
-    const result = await handler.execute('codegraph_node', {
+    const result = await handler.execute('nervura_node', {
       symbol: 'orchestrate',
       includeCode: true,
       projectPath: fixtureDir,
@@ -167,9 +167,9 @@ describe('MCP stale-slice guard (#1474)', () => {
     expect(text).toContain('export function orchestrate');
   });
 
-  it('codegraph_explore omits (never mis-slices) a big drifted file and flags line refs', async () => {
+  it('nervura_explore omits (never mis-slices) a big drifted file and flags line refs', async () => {
     shiftBigFile();
-    const result = await handler.execute('codegraph_explore', {
+    const result = await handler.execute('nervura_explore', {
       query: 'orchestrate handler3',
       projectPath: fixtureDir,
     });
@@ -188,7 +188,7 @@ describe('MCP stale-slice guard (#1474)', () => {
     // Fresh handler: the drift verdict is briefly memoized per handler.
     const freshHandler = new ToolHandler(cgOther);
     try {
-      const result = await freshHandler.execute('codegraph_node', {
+      const result = await freshHandler.execute('nervura_node', {
         symbol: 'orchestrate',
         includeCode: true,
         projectPath: fixtureDir,
@@ -207,7 +207,7 @@ describe('MCP stale-slice guard (#1474)', () => {
     shiftBigFile();
     const direct = new ToolHandler(cgFixture);
     try {
-      const result = await direct.execute('codegraph_node', {
+      const result = await direct.execute('nervura_node', {
         symbol: 'orchestrate',
         includeCode: true,
       });

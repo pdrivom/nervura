@@ -19,7 +19,7 @@ let tempDir: string;
 let cg: CodeGraph | null = null;
 
 async function index(files: Record<string, string>): Promise<void> {
-  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-deep-this-'));
+  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-deep-this-'));
   for (const [rel, content] of Object.entries(files)) {
     const abs = path.join(tempDir, rel);
     fs.mkdirSync(path.dirname(abs), { recursive: true });

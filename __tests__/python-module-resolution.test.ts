@@ -20,7 +20,7 @@ describe('Python module resolution', () => {
   let cg: CodeGraph | undefined;
 
   beforeEach(() => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-pymod-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-pymod-'));
     cg = undefined;
   });
 
@@ -1103,9 +1103,9 @@ def go():
     }
 
     async function freshEdges(): Promise<string[]> {
-      const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-pymod-fresh-'));
+      const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-pymod-fresh-'));
       try {
-        fs.cpSync(tempDir, copy, { recursive: true, filter: (src) => !src.includes('.codegraph') });
+        fs.cpSync(tempDir, copy, { recursive: true, filter: (src) => !src.includes('.nervura') });
         const fresh = await CodeGraph.init(copy, { index: true });
         const edges = pythonEdges(fresh);
         fresh.destroy();

@@ -54,7 +54,7 @@ function flowSection(text: string): string {
   return text.slice(at, end < 0 ? undefined : end);
 }
 
-describe('codegraph_explore — dynamic-dispatch links are listed per link', () => {
+describe('nervura_explore — dynamic-dispatch links are listed per link', () => {
   let dir = '';
   let cg: CodeGraph | undefined;
 
@@ -119,7 +119,7 @@ describe('codegraph_explore — dynamic-dispatch links are listed per link', () 
     const handler = await indexShapes(['Square', 'Triangle']);
     expect(implementationsInEdgeOrder().sort()).toEqual(['Circle', 'Square', 'Triangle']);
 
-    const res = await handler.execute('codegraph_explore', { query: 'report Shape.area Square.area scale' });
+    const res = await handler.execute('nervura_explore', { query: 'report Shape.area Square.area scale' });
     const text = res.content[0].text as string;
 
     // Precondition: the Flow runs through Circle, so Square's link is not on it.
@@ -153,7 +153,7 @@ describe('codegraph_explore — dynamic-dispatch links are listed per link', () 
     expect([...order].sort()).toEqual([...others].sort());
     const last = order[order.length - 1]!;
 
-    const res = await handler.execute('codegraph_explore', { query: `report Shape.area ${last}.area scale` });
+    const res = await handler.execute('nervura_explore', { query: `report Shape.area ${last}.area scale` });
     const text = res.content[0].text as string;
     expect(flowSection(text)).toMatch(/\d\. area \(circle\.ts:\d+\)/);
 
@@ -180,7 +180,7 @@ describe('codegraph_explore — dynamic-dispatch links are listed per link', () 
     expect([...order].sort()).toEqual([...production, ...doubles].sort());
     expect(order.slice(0, 6).some((owner) => doubles.includes(owner))).toBe(true);
 
-    const res = await handler.execute('codegraph_explore', { query: 'report Shape.area scale' });
+    const res = await handler.execute('nervura_explore', { query: 'report Shape.area scale' });
     const text = res.content[0].text as string;
     expect(flowSection(text)).toMatch(/\d\. area \(circle\.ts:\d+\)/);
     const links = linkLines(text);
@@ -221,7 +221,7 @@ describe('codegraph_explore — dynamic-dispatch links are listed per link', () 
       .flatMap((n) => cg!.getOutgoingEdges(n.id).filter((e) => e.metadata?.synthesizedBy === 'interface-impl'));
     expect(discoveryLinks).toHaveLength(5);
 
-    const res = await new ToolHandler(cg).execute('codegraph_explore', {
+    const res = await new ToolHandler(cg).execute('nervura_explore', {
       query: 'Discovery.refresh Refresher.refresh Hcloud.refresh',
     });
     const links = linkLines(res.content[0].text as string);
@@ -253,7 +253,7 @@ describe('codegraph_explore — dynamic-dispatch links are listed per link', () 
     cg = CodeGraph.initSync(dir, { config: { include: ['**/*.ts'], exclude: [] } });
     await cg.indexAll();
 
-    const res = await new ToolHandler(cg).execute('codegraph_explore', { query: 'Wide.run Narrow.run' });
+    const res = await new ToolHandler(cg).execute('nervura_explore', { query: 'Wide.run Narrow.run' });
     const links = linkLines(res.content[0].text as string);
     expect(links).toHaveLength(6);
     // Both of Narrow's links make the list, taking turns with Wide's.
@@ -295,7 +295,7 @@ describe('codegraph_explore — dynamic-dispatch links are listed per link', () 
 
     const handler = new ToolHandler(cg);
     // Two symbols make no Flow: each implementation's link, once.
-    const pair = await handler.execute('codegraph_explore', { query: 'Binding.Bind formBinding.Bind' });
+    const pair = await handler.execute('nervura_explore', { query: 'Binding.Bind formBinding.Bind' });
     expect(linkLines(pair.content[0].text as string)).toEqual([
       '- Binding.Bind → formBinding.Bind   [dynamic: interface → impl @form.go:5]',
       '- Binding.Bind → queryBinding.Bind   [dynamic: interface → impl @query.go:5]',
@@ -303,7 +303,7 @@ describe('codegraph_explore — dynamic-dispatch links are listed per link', () 
 
     // The Flow runs through one declaration's link to formBinding.Bind. The other
     // declaration's link reads exactly like that hop, so it is not listed under it.
-    const res = await handler.execute('codegraph_explore', { query: 'Binding.Bind formBinding.Bind mapForm' });
+    const res = await handler.execute('nervura_explore', { query: 'Binding.Bind formBinding.Bind mapForm' });
     const text = res.content[0].text as string;
     expect(flowSection(text)).toMatch(/\d\. Bind \(binding(_nomsgpack)?\.go:\d+\)\n\s+↓ dynamic: interface → impl @form\.go:5\n\d\. Bind \(form\.go:5\)/);
     expect(linkLines(text)).toEqual([

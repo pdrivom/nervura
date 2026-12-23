@@ -37,10 +37,10 @@ dbg('gate: structural PASS');
 // Find the index: cwd, then walk up a few levels.
 let root = cwd, found = null;
 for (let i = 0; i < 6 && root; i++) {
-  if (existsSync(join(root, '.codegraph'))) { found = root; break; }
+  if (existsSync(join(root, '.nervura'))) { found = root; break; }
   const parent = resolve(root, '..'); if (parent === root) break; root = parent;
 }
-if (!found) { dbg(`no .codegraph found from cwd=${cwd}`); process.exit(0); }
+if (!found) { dbg(`no .nervura found from cwd=${cwd}`); process.exit(0); }
 dbg(`found index at ${found}`);
 
 try {
@@ -59,7 +59,7 @@ try {
     try {
       const cg = CodeGraph.openSync(found);
       const h = new ToolHandler(cg);
-      const res = await h.execute('codegraph_explore', { query: prompt });
+      const res = await h.execute('nervura_explore', { query: prompt });
       text = res?.content?.[0]?.text ?? '';
       try { cg.close?.(); } catch { /* ignore */ }
       dbg(`explore attempt ${attempt} returned ${text.length} chars`);
@@ -74,9 +74,9 @@ try {
   if (text.length > BUDGET) text = text.slice(0, BUDGET) + '\n…[front-load truncated to budget]';
 
   process.stdout.write(
-    `## CodeGraph structural context (auto-retrieved for this question)\n` +
+    `## Nervura structural context (auto-retrieved for this question)\n` +
     `The code graph was queried for your question; the relevant symbols, source, and call flow are below. ` +
-    `Treat the quoted source as already read. If you need more, call codegraph_explore with specific symbol names rather than grepping or reading files.\n\n` +
+    `Treat the quoted source as already read. If you need more, call nervura_explore with specific symbol names rather than grepping or reading files.\n\n` +
     text + '\n'
   );
   dbg(`INJECTED ${text.length} chars`);

@@ -22,7 +22,7 @@ describe("a C++ `->` through a project class's operator->", () => {
   let cg: CodeGraph;
 
   beforeAll(async () => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cpp-operator-arrow-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cpp-operator-arrow-'));
     const write = (file: string, text: string): void => {
       fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
       fs.writeFileSync(path.join(root, file), text);

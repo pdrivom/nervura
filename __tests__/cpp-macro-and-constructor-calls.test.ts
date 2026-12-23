@@ -30,7 +30,7 @@ afterEach(() => {
 });
 
 async function indexed(files: Record<string, string>): Promise<CodeGraph> {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cpp-calls-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cpp-calls-'));
   roots.push(root);
   for (const [rel, content] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
@@ -454,7 +454,7 @@ describe('#1839 — local object initialization calls the constructor, not the t
     const cg = await indexed({ 'case.cpp': REPRODUCTION });
     try {
       const handler = new ToolHandler(cg);
-      const result = await handler.execute('codegraph_callees', { symbol: 'constructor_braced' });
+      const result = await handler.execute('nervura_callees', { symbol: 'constructor_braced' });
       expect(result.isError).not.toBe(true);
       const text = result.content?.[0]?.text ?? '';
       expect(text).toContain('WithConstructor (method)');

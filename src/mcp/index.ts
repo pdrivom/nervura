@@ -112,7 +112,7 @@ const HANDOVER_CANDIDATE_WAIT_MS = 5_000;
  * the same as a healthy one in the logs.
  */
 function readOnlyFallback(holder: string): MCPEngine {
-  process.stderr.write(`[CodeGraph MCP] Serving reads in-process without auto-sync: ${holder}.\n`);
+  process.stderr.write(`[Nervura MCP] Serving reads in-process without auto-sync: ${holder}.\n`);
   return new MCPEngine({ readOnly: true });
 }
 
@@ -156,7 +156,7 @@ function makeFallbackEngine(root: string): MCPEngine {
   // for the same reason, which is how it got here.
   if (CodeGraphPackageVersion !== '0.0.0-unknown' &&
       installChangedReason(CodeGraphPackageJsonPath, CodeGraphPackageVersion) !== null) {
-    return readOnlyFallback('this session\'s CodeGraph install was upgraded or removed; restart the session to use the current one');
+    return readOnlyFallback('this session\'s Nervura install was upgraded or removed; restart the session to use the current one');
   }
   return new MCPEngine({ writerLockRoot: root, queryPool: true, queryPoolDefaultMax: DIRECT_QUERY_POOL_MAX });
 }
@@ -398,19 +398,19 @@ async function replaceOlderDaemon(root: string, answered: boolean): Promise<'sto
   // No older daemon in the lock (none, or already replaced), or it had exited.
   if (!result || result.outcome === 'not-running') return 'none';
   const daemon = result.version
-    ? `the CodeGraph ${result.version} daemon (pid ${result.pid})`
-    : 'an older CodeGraph daemon';
+    ? `the Nervura ${result.version} daemon (pid ${result.pid})`
+    : 'an older Nervura daemon';
   if (result.outcome === 'term' || result.outcome === 'kill') {
     process.stderr.write(
-      `[CodeGraph MCP] Stopped ${daemon} serving this project; starting one from this install (${CodeGraphPackageVersion}).\n`
+      `[Nervura MCP] Stopped ${daemon} serving this project; starting one from this install (${CodeGraphPackageVersion}).\n`
     );
     return 'stopped';
   }
   if (result.outcome === 'still-running') {
-    process.stderr.write(`[CodeGraph MCP] Asked ${daemon} serving this project to stop, but it has not exited yet.\n`);
+    process.stderr.write(`[Nervura MCP] Asked ${daemon} serving this project to stop, but it has not exited yet.\n`);
   } else if (answered) {
     process.stderr.write(
-      `[CodeGraph MCP] Found ${daemon} serving this project but could not verify it, so left it running; serving this session in-process.\n`
+      `[Nervura MCP] Found ${daemon} serving this project but could not verify it, so left it running; serving this session in-process.\n`
     );
   }
   return 'kept';
@@ -429,7 +429,7 @@ async function outwaitCandidate(root: string, handoverFrom: number | null, pid: 
     return handoverFrom !== null && writer?.pid === handoverFrom && writer.mode === 'handover';
   };
   if (!heldForUs()) return false;
-  process.stderr.write(`[CodeGraph daemon] Waiting for daemon candidate pid ${pid} to give up the lock; the writer lock is held for this daemon.\n`);
+  process.stderr.write(`[Nervura daemon] Waiting for daemon candidate pid ${pid} to give up the lock; the writer lock is held for this daemon.\n`);
   const deadline = Date.now() + HANDOVER_CANDIDATE_WAIT_MS;
   while (Date.now() < deadline) {
     if (!heldForUs()) return false;
@@ -510,7 +510,7 @@ export class MCPServer {
     if (!root) {
       // No initialized project found — daemon mode has nowhere to put its
       // socket. The fresh-checkout / outside-project case; behave as before.
-      return this.startDirect('no .codegraph/ root found');
+      return this.startDirect('no .nervura/ root found');
     }
 
     try {
@@ -526,7 +526,7 @@ export class MCPServer {
       // Belt-and-braces: a throw during proxy SETUP (before the client was served)
       // is still safe to recover from with a direct-mode session.
       const msg = err instanceof Error ? err.message : String(err);
-      process.stderr.write(`[CodeGraph MCP] Proxy path failed (${msg}); falling back to direct mode.\n`);
+      process.stderr.write(`[Nervura MCP] Proxy path failed (${msg}); falling back to direct mode.\n`);
       return this.startDirect('proxy path threw');
     }
   }
@@ -570,7 +570,7 @@ export class MCPServer {
   /** Single-process stdio MCP session — the pre-issue-#411 code path. */
   private async startDirect(reason: string): Promise<void> {
     if (reason && process.env.CODEGRAPH_MCP_DEBUG) {
-      process.stderr.write(`[CodeGraph MCP] Direct mode: ${reason}.\n`);
+      process.stderr.write(`[Nervura MCP] Direct mode: ${reason}.\n`);
     }
 
     // #1740: refuse a second direct writer on an initialized project. Daemon
@@ -581,7 +581,7 @@ export class MCPServer {
       const writer = tryAcquireWriterLock(writerRoot, 'direct');
       if (writer.kind === 'taken') {
         const msg = writerLockHeldMessage(writer.existing, writer.pidPath);
-        process.stderr.write(`[CodeGraph MCP] ${msg}\n`);
+        process.stderr.write(`[Nervura MCP] ${msg}\n`);
         process.exit(1);
       }
       this.writerLockRoot = writerRoot;
@@ -621,7 +621,7 @@ export class MCPServer {
     // after session.start() attached the real stdin consumer.
     armStartupHandshakeTimeout(() => {
       process.stderr.write(
-        '[CodeGraph MCP] No MCP traffic since startup; assuming an abandoned launch and shutting down (#1185). ' +
+        '[Nervura MCP] No MCP traffic since startup; assuming an abandoned launch and shutting down (#1185). ' +
         'Tune with CODEGRAPH_STARTUP_HANDSHAKE_TIMEOUT_MS (0 disables).\n'
       );
       this.stop();
@@ -663,7 +663,7 @@ export class MCPServer {
     // than take the folder's locks and serve it.
     const refusal = resolveServerRoot(this.projectPath ?? process.cwd()).refusal;
     if (refusal) {
-      process.stderr.write(`[CodeGraph daemon] ${refusal}; exiting.\n`);
+      process.stderr.write(`[Nervura daemon] ${refusal}; exiting.\n`);
       process.exit(0);
     }
     const root = resolveDaemonRoot(this.projectPath) ?? this.projectPath ?? process.cwd();
@@ -709,7 +709,7 @@ export class MCPServer {
           // starting in its way, which cannot get the slot and leaves (#2335).
           if (stillStarting && await outwaitCandidate(root, handoverFrom, existing.pid)) continue;
           process.stderr.write(
-            `[CodeGraph daemon] Another daemon (pid ${existing.pid}) already holds the lock; exiting.\n`
+            `[Nervura daemon] Another daemon (pid ${existing.pid}) already holds the lock; exiting.\n`
           );
           process.exit(0);
         }
@@ -732,7 +732,7 @@ export class MCPServer {
       await sleep(TAKEOVER_RETRY_DELAY_MS);
     }
 
-    process.stderr.write('[CodeGraph daemon] Could not acquire the daemon lock; exiting.\n');
+    process.stderr.write('[Nervura daemon] Could not acquire the daemon lock; exiting.\n');
     process.exit(0);
   }
 
@@ -809,7 +809,7 @@ export class MCPServer {
       });
       if (reason) {
         process.stderr.write(
-          `[CodeGraph MCP] Parent process exited (${reason}); shutting down.\n`
+          `[Nervura MCP] Parent process exited (${reason}); shutting down.\n`
         );
         this.stop();
       }

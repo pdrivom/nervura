@@ -154,7 +154,7 @@ describe('a relaunched process killed by a signal (#3277)', () => {
     expect(signalExitCode('SIGTERM')).toBe(143);
     expect(signalExitCode('SIGNOTREAL')).toBe(1);
     expect(signalKillMessage('SIGKILL')).toMatch(/killed by SIGKILL.*out of memory/);
-    expect(signalKillMessage('SIGTERM')).toBe('codegraph: the process was stopped by SIGTERM.');
+    expect(signalKillMessage('SIGTERM')).toBe('nervura: the process was stopped by SIGTERM.');
   });
 
   /** Run a script through the real relaunch; its relaunched copy ends as `how` says (a signal, or an exit code). */
@@ -184,7 +184,7 @@ describe('a relaunched process killed by a signal (#3277)', () => {
   it('passes an exit code through unchanged, with nothing on stderr', () => {
     const res = relaunchEndingWith('3');
     expect(res.status).toBe(3);
-    expect(res.stderr).not.toContain('codegraph:');
+    expect(res.stderr).not.toContain('nervura:');
   });
 
   // Windows has no signals: a process ended from outside has an exit code, so
@@ -192,12 +192,12 @@ describe('a relaunched process killed by a signal (#3277)', () => {
   it.runIf(process.platform !== 'win32')('names SIGKILL as a likely out-of-memory kill and exits 137', () => {
     const res = relaunchEndingWith('SIGKILL');
     expect(res.status).toBe(137);
-    expect(res.stderr).toContain('codegraph: the process was killed by SIGKILL; the system may have run out of memory.');
+    expect(res.stderr).toContain('nervura: the process was killed by SIGKILL; the system may have run out of memory.');
   });
 
   it.runIf(process.platform !== 'win32')('names another signal and exits 128 plus its number', () => {
     const res = relaunchEndingWith('SIGTERM');
     expect(res.status).toBe(143);
-    expect(res.stderr).toContain('codegraph: the process was stopped by SIGTERM.');
+    expect(res.stderr).toContain('nervura: the process was stopped by SIGTERM.');
   });
 });

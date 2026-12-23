@@ -268,24 +268,24 @@ describe('a sync follows a module-config change (#2977)', () => {
     expect(stateOf(root, graph)).toEqual(await fullIndexWithDb('other'));
   }, 120_000);
 
-  it("a codegraph.json webRoot appears, the PHP untouched (#3298)", async () => {
-    const { root, graph, full } = await syncEdit(PHP_SITE, { 'codegraph.json': JSON.stringify({ webRoot: 'public' }) });
+  it("a nervura.json webRoot appears, the PHP untouched (#3298)", async () => {
+    const { root, graph, full } = await syncEdit(PHP_SITE, { 'nervura.json': JSON.stringify({ webRoot: 'public' }) });
     expect(phpIncludeTargets(graph, 'public/index.php')).toEqual(['public/config.php']);
     expect(stateOf(root, graph)).toEqual(full);
   }, 120_000);
 
   it('a webRoot moves to the project root, then goes away', async () => {
     const { root, graph, full } = await syncEdit(
-      { ...PHP_SITE, 'codegraph.json': JSON.stringify({ webRoot: 'public' }) },
-      { 'codegraph.json': JSON.stringify({ webRoot: '.' }) }
+      { ...PHP_SITE, 'nervura.json': JSON.stringify({ webRoot: 'public' }) },
+      { 'nervura.json': JSON.stringify({ webRoot: '.' }) }
     );
     expect(phpIncludeTargets(graph, 'public/index.php')).toEqual(['config.php']);
     expect(stateOf(root, graph)).toEqual(full);
-    write(root, { 'codegraph.json': JSON.stringify({ deprioritize: ['scripts/'] }) });
+    write(root, { 'nervura.json': JSON.stringify({ deprioritize: ['scripts/'] }) });
     await graph.sync();
     expect(phpIncludeTargets(graph, 'public/index.php')).toEqual([]);
     const fullRoot = tempRoot();
-    write(fullRoot, { ...PHP_SITE, 'codegraph.json': JSON.stringify({ deprioritize: ['scripts/'] }) });
+    write(fullRoot, { ...PHP_SITE, 'nervura.json': JSON.stringify({ deprioritize: ['scripts/'] }) });
     expect(stateOf(root, graph)).toEqual(stateOf(fullRoot, await index(fullRoot)));
   }, 120_000);
 
@@ -336,16 +336,16 @@ describe('a sync follows a module-config change (#2977)', () => {
     expect(phpIncludeTargets(graph, 'index.php')).toEqual(['lib/a.php', 'lib/b.php', 'lib/c.php']);
   }, 120_000);
 
-  it('a codegraph.json that sets no webRoot re-opens nothing, written or edited', async () => {
+  it('a nervura.json that sets no webRoot re-opens nothing, written or edited', async () => {
     const root = tempRoot();
     write(root, PHP_SITE);
     const graph = await index(root);
     const before = stateOf(root, graph);
     const reopen = vi.spyOn(ExtractionOrchestrator.prototype, 'resurrectResolutionEdgesForLanguage');
     try {
-      write(root, { 'codegraph.json': JSON.stringify({ deprioritize: ['scripts/'] }) });
+      write(root, { 'nervura.json': JSON.stringify({ deprioritize: ['scripts/'] }) });
       await graph.sync();
-      write(root, { 'codegraph.json': JSON.stringify({ deprioritize: ['scripts/', 'tools/'] }) });
+      write(root, { 'nervura.json': JSON.stringify({ deprioritize: ['scripts/', 'tools/'] }) });
       await graph.sync();
       expect(reopen).not.toHaveBeenCalled();
     } finally {

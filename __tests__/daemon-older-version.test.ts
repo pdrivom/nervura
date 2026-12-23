@@ -124,7 +124,7 @@ describe('swapWriterLock', () => {
   let root: string;
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'cg-writer-swap-'));
-    fs.mkdirSync(path.join(root, '.codegraph'));
+    fs.mkdirSync(path.join(root, '.nervura'));
   });
   afterEach(() => { fs.rmSync(root, { recursive: true, force: true }); });
 
@@ -141,7 +141,7 @@ describe('swapWriterLock', () => {
     fs.rmSync(file);
     expect(swapWriterLock(root, 333, record(444, 'daemon'))).toBe(false);
     expect(fs.existsSync(file)).toBe(false);
-    expect(fs.readdirSync(path.join(root, '.codegraph'))).toEqual([]);
+    expect(fs.readdirSync(path.join(root, '.nervura'))).toEqual([]);
   });
 });
 
@@ -174,7 +174,7 @@ describe('stopOlderDaemon', () => {
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'cg-older-daemon-'));
-    fs.mkdirSync(path.join(root, '.codegraph'));
+    fs.mkdirSync(path.join(root, '.nervura'));
     pidPath = getDaemonPidPath(root);
     socketPath = getDaemonSocketPath(root);
     server = null;
@@ -431,7 +431,7 @@ describe('a launcher meeting a daemon of another version (#2335)', () => {
       await exited;
     }));
     sessions.length = 0;
-    const lockPid = (): number | null => readJson(path.join(realRoot, '.codegraph', 'daemon.pid'))?.pid ?? null;
+    const lockPid = (): number | null => readJson(path.join(realRoot, '.nervura', 'daemon.pid'))?.pid ?? null;
     await settleLosingCandidates(tempDir, lockPid);
     const holder = lockPid();
     if (holder) daemonPids.add(holder);
@@ -478,22 +478,22 @@ describe('a launcher meeting a daemon of another version (#2335)', () => {
   }
 
   async function status(session: Session, id: number, label: string): Promise<any> {
-    send(session, { jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'codegraph_status', arguments: {} } });
+    send(session, { jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'nervura_status', arguments: {} } });
     const reply = await waitFor(() => findResponse(session.stdout, id), 20000, label).catch((err: Error) => {
       throw new Error(`${err.message}\n--- stderr ---\n${session.stderr.join('\n')}\n--- daemon.log ---\n${daemonLog()}`);
     });
     expect(reply.error, label).toBeUndefined();
     expect(reply.result?.isError, label).not.toBe(true);
-    expect(JSON.stringify(reply.result), label).toContain('CodeGraph Status');
+    expect(JSON.stringify(reply.result), label).toContain('Nervura Status');
     return reply;
   }
 
   const attachedLine = (session: Session): string | undefined =>
     session.stderr.find((l) => l.includes('Attached to shared daemon'));
-  const daemonLock = (): any => readJson(path.join(realRoot, '.codegraph', 'daemon.pid'));
-  const writerLock = (): any => readJson(path.join(realRoot, '.codegraph', 'writer.pid'));
+  const daemonLock = (): any => readJson(path.join(realRoot, '.nervura', 'daemon.pid'));
+  const writerLock = (): any => readJson(path.join(realRoot, '.nervura', 'writer.pid'));
   const daemonLog = (): string => {
-    try { return fs.readFileSync(path.join(realRoot, '.codegraph', 'daemon.log'), 'utf8'); } catch { return ''; }
+    try { return fs.readFileSync(path.join(realRoot, '.nervura', 'daemon.log'), 'utf8'); } catch { return ''; }
   };
 
   /** A session of `install` attached to a daemon of its own, which owns the project. */
@@ -528,7 +528,7 @@ describe('a launcher meeting a daemon of another version (#2335)', () => {
   /** The slot as a launcher that just stopped an older daemon holds it: this test process stands in. */
   function holdWriterSlotForSuccessor(): string {
     const claim = JSON.stringify({ pid: process.pid, mode: 'handover', startedAt: Date.now(), ready: false }) + '\n';
-    fs.writeFileSync(path.join(realRoot, '.codegraph', 'writer.pid'), claim);
+    fs.writeFileSync(path.join(realRoot, '.nervura', 'writer.pid'), claim);
     return claim;
   }
 
@@ -540,7 +540,7 @@ describe('a launcher meeting a daemon of another version (#2335)', () => {
     const [strangerCode] = await once(stranger.child, 'exit');
     expect(strangerCode).toBe(1);
     expect(stranger.log.join('\n')).toContain(`writer lock held by PID ${process.pid} (handover mode)`);
-    expect(fs.readFileSync(path.join(realRoot, '.codegraph', 'writer.pid'), 'utf8')).toBe(claim);
+    expect(fs.readFileSync(path.join(realRoot, '.nervura', 'writer.pid'), 'utf8')).toBe(claim);
 
     const successor = startDaemon({ CODEGRAPH_DAEMON_HANDOVER: String(process.pid) });
     await waitFor(
@@ -557,7 +557,7 @@ describe('a launcher meeting a daemon of another version (#2335)', () => {
     // cannot get the writer slot, so it will give up.
     const candidate = startDetachedProcess();
     daemonPids.add(candidate);
-    const pidPath = path.join(realRoot, '.codegraph', 'daemon.pid');
+    const pidPath = path.join(realRoot, '.nervura', 'daemon.pid');
     const candidateLock = encodeLockInfo({
       pid: candidate, version: CodeGraphPackageVersion, socketPath: getDaemonSocketPath(realRoot), startedAt: Date.now(),
     });
@@ -593,7 +593,7 @@ describe('a launcher meeting a daemon of another version (#2335)', () => {
     // then, it would claim it — with the code of the install being replaced.
     let next = 100;
     const calling = setInterval(() => {
-      send(before.session, { jsonrpc: '2.0', id: next++, method: 'tools/call', params: { name: 'codegraph_status', arguments: {} } });
+      send(before.session, { jsonrpc: '2.0', id: next++, method: 'tools/call', params: { name: 'nervura_status', arguments: {} } });
     }, 20);
     let after: Session;
     try {
@@ -623,10 +623,10 @@ describe('a launcher meeting a daemon of another version (#2335)', () => {
 
     const after = startSession(null);
     const stopped = await waitFor(
-      () => after.stderr.find((l) => l.includes('[CodeGraph MCP] Stopped')),
+      () => after.stderr.find((l) => l.includes('[Nervura MCP] Stopped')),
       30000, 'the older daemon to be stopped',
     );
-    expect(stopped).toContain(`the CodeGraph ${OLDER} daemon (pid ${before.pid})`);
+    expect(stopped).toContain(`the Nervura ${OLDER} daemon (pid ${before.pid})`);
     expect(stopped).toContain(`from this install (${CodeGraphPackageVersion})`);
     expect(await waitProcessExit(before.pid, 10000)).toBe(true);
 
@@ -675,10 +675,10 @@ describe('a launcher meeting a daemon of another version (#2335)', () => {
 
       const session = startSession(null);
       const stopped = await waitFor(
-        () => session.stderr.find((l) => l.includes('[CodeGraph MCP] Stopped')),
+        () => session.stderr.find((l) => l.includes('[Nervura MCP] Stopped')),
         30000, 'the older daemon to be stopped',
       );
-      expect(stopped).toContain(`the CodeGraph ${OLDER} daemon (pid ${older.pid})`);
+      expect(stopped).toContain(`the Nervura ${OLDER} daemon (pid ${older.pid})`);
       expect(await waitProcessExit(older.pid!, 10000)).toBe(true);
       const attached = await waitFor(() => attachedLine(session), 20000, 'the session to attach');
       const lock = daemonLock();
@@ -706,7 +706,7 @@ describe('a launcher meeting a daemon of another version (#2335)', () => {
     );
     await status(current, 2, 'a tool call served in-process');
     expect(current.stderr.some((l) => l.includes('Serving reads in-process without auto-sync'))).toBe(true);
-    expect(current.stderr.some((l) => l.includes('[CodeGraph MCP] Stopped'))).toBe(false);
+    expect(current.stderr.some((l) => l.includes('[Nervura MCP] Stopped'))).toBe(false);
 
     expect(isAlive(newer.pid)).toBe(true);
     expect(daemonLock()).toEqual(lock);
@@ -735,7 +735,7 @@ describe('a launcher meeting a daemon of another version (#2335)', () => {
 
       await status(before.session, 3, 'a tool call after the daemon exited');
       const stderr = before.session.stderr.join('\n');
-      expect(stderr).toContain("this session's CodeGraph install was upgraded or removed");
+      expect(stderr).toContain("this session's Nervura install was upgraded or removed");
       expect(stderr).not.toContain('File watcher active');
       expect(writerLock()).toBeNull();
 

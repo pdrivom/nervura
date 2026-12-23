@@ -95,7 +95,7 @@ function check(cg, response, names) {
 async function runCase(root, { query, symbols }) {
   const cg = CodeGraph.openSync(root);
   try {
-    const res = await new ToolHandler(cg).execute('codegraph_explore', { query });
+    const res = await new ToolHandler(cg).execute('nervura_explore', { query });
     const response = res.content?.[0]?.text ?? '';
     return { response, results: check(cg, response, symbols) };
   } finally {
@@ -129,7 +129,7 @@ if (positional.length >= 3) {
   const dir = mkdtempSync(join(tmpdir(), 'cg-named-'));
   try {
     cpSync(src, dir, { recursive: true });
-    rmSync(join(dir, '.codegraph'), { recursive: true, force: true });
+    rmSync(join(dir, '.nervura'), { recursive: true, force: true });
     const cg = CodeGraph.initSync(dir);
     await cg.indexAll();
     cg.close?.();

@@ -67,12 +67,12 @@ describe('the relaunch reports a child killed by a signal (#3277)', () => {
   it('names SIGKILL as a likely out-of-memory kill and exits 137', () => {
     const { code, stderr } = relaunchEndingAs({ status: null, signal: 'SIGKILL' });
     expect(code).toBe(137);
-    expect(stderr).toBe('codegraph: the process was killed by SIGKILL; the system may have run out of memory.\n');
+    expect(stderr).toBe('nervura: the process was killed by SIGKILL; the system may have run out of memory.\n');
   });
 
   it('names any other signal and exits 128 plus its number', () => {
-    expect(relaunchEndingAs({ status: null, signal: 'SIGTERM' })).toEqual({ code: 143, stderr: 'codegraph: the process was stopped by SIGTERM.\n' });
-    expect(relaunchEndingAs({ status: null, signal: 'SIGNOTREAL' })).toEqual({ code: 1, stderr: 'codegraph: the process was stopped by SIGNOTREAL.\n' });
+    expect(relaunchEndingAs({ status: null, signal: 'SIGTERM' })).toEqual({ code: 143, stderr: 'nervura: the process was stopped by SIGTERM.\n' });
+    expect(relaunchEndingAs({ status: null, signal: 'SIGNOTREAL' })).toEqual({ code: 1, stderr: 'nervura: the process was stopped by SIGNOTREAL.\n' });
   });
 
   it('passes an exit code through, with nothing on stderr', () => {

@@ -384,22 +384,22 @@ export class OrderStateMachine {
       '¿cómo se procesan los pedidos?',
       'how does OrderStateMachine work?',
     ]) {
-      expect.soft(hook(prompt), prompt).toContain('Structural context from CodeGraph');
+      expect.soft(hook(prompt), prompt).toContain('Structural context from Nervura');
     }
   });
 
   it('stays silent on a subagent hand-back envelope, even one that names indexed symbols (#2184)', () => {
     const report = 'how does OrderStateMachine work? submitOrder() calls into the state machine.';
-    expect(hook(report)).toContain('Structural context from CodeGraph');
+    expect(hook(report)).toContain('Structural context from Nervura');
     expect(hook(`<agent-message from="agent-7f3e">\n[Subagent hand-back] ${report}\n</agent-message>`)).toBe('');
   });
 
   it('uses MEDIUM for indexed prose segments without a strong keyword or verified token', () => {
     for (const prompt of ['como state machine?', 'wie state machine?']) {
       const output = hook(prompt);
-      expect(output, prompt).toContain('CodeGraph found indexed symbols matching this prompt');
+      expect(output, prompt).toContain('Nervura found indexed symbols matching this prompt');
       expect(output).toContain('OrderStateMachine');
-      expect(output).not.toContain('Structural context from CodeGraph');
+      expect(output).not.toContain('Structural context from Nervura');
     }
   });
 });
@@ -441,7 +441,7 @@ export class OrderStateMachine {
 
   it('explores what the user typed, not the reminders', () => {
     const output = hook(`${reminders}how does submitOrder reach transition?`);
-    expect(output).toContain('Structural context from CodeGraph');
+    expect(output).toContain('Structural context from Nervura');
     expect(output).toContain('**Exploration: how does submitOrder reach transition?**');
     expect(output).not.toContain('Linked sessions');
     expect(output).not.toContain('trace-order-flow');
@@ -449,9 +449,9 @@ export class OrderStateMachine {
 
   it('gates on what the user typed: prose that names indexed symbols gets the MEDIUM tier', () => {
     const output = hook(`${linked}\n\nstate machine`);
-    expect(output).toContain('CodeGraph found indexed symbols matching this prompt');
+    expect(output).toContain('Nervura found indexed symbols matching this prompt');
     expect(output).toContain('OrderStateMachine');
-    expect(output).not.toContain('Structural context from CodeGraph');
+    expect(output).not.toContain('Structural context from Nervura');
   });
 
   it.each([
@@ -551,13 +551,13 @@ export class OrderStateMachine {
   it('prints the same plain-text context for the same prompt', () => {
     const prompt = 'how does submitOrder reach transition?';
     const forCodex = runPromptHook(tmp, prompt, codexPayload(prompt));
-    expect(forCodex).toContain('Structural context from CodeGraph');
+    expect(forCodex).toContain('Structural context from Nervura');
     expect(forCodex).toContain('**Exploration: how does submitOrder reach transition?**');
     expect(forCodex).toBe(runPromptHook(tmp, prompt));
     // Plain text, which Codex adds to the model's context as it is. Output
     // that looks like JSON is read as a hook's JSON reply, and refused when
     // it is not one.
-    expect(forCodex.trimStart().startsWith('<codegraph_context')).toBe(true);
+    expect(forCodex.trimStart().startsWith('<nervura_context')).toBe(true);
   });
 
   it('prints nothing for a prompt that is not about structure', () => {
@@ -584,7 +584,7 @@ describe('prompt-hook injection cap (#1694)', () => {
     const out = capPromptHookInjection(over);
     expect(out.length).toBeLessThan(over.length);
     expect(out.startsWith('a'.repeat(PROMPT_HOOK_INJECTION_MAX))).toBe(true);
-    expect(out).toContain('…(truncated; call codegraph_explore for the rest)');
+    expect(out).toContain('…(truncated; call nervura_explore for the rest)');
     // Capped body alone must still fit under the host inline limit.
     expect(out.length).toBeLessThan(CLAUDE_CODE_INLINE_HOOK_OUTPUT_LIMIT);
   });

@@ -35,7 +35,7 @@ beforeAll(async () => {
 
 // Create a temporary directory for each test
 function createTempDir(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-pr19-test-'));
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-pr19-test-'));
 }
 
 // Clean up temporary directory

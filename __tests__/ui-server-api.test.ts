@@ -100,7 +100,7 @@ async function idOf(name: string, kind?: string): Promise<string> {
 }
 
 beforeAll(async () => {
-  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-ui-api-'));
+  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-ui-api-'));
   projectRoot = path.join(tempDir, 'project');
   const srcDir = path.join(projectRoot, 'src');
   const testsDir = path.join(projectRoot, '__tests__');
@@ -1237,7 +1237,7 @@ describe('GET /api/nodes', () => {
 // `a b.ts` and so shown as changed on disk with no lines.
 describe('GET /api/source and /api/file/<path> — file names with % in them', () => {
   it('serves each file as itself', async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-ui-percent-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-ui-percent-'));
     const files: Record<string, string> = {
       'src/a%20b.ts': 'export function percentNamed() { return "A"; }',
       'src/a b.ts': 'export function spaceNamed() { return "B"; }',
@@ -1283,7 +1283,7 @@ describe('GET /api/source and /api/file/<path> — file names with % in them', (
 
 describe('an index that is not there', () => {
   it('answers with the same guidance the CLI prints, not a stack trace', async () => {
-    const emptyRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-ui-noindex-'));
+    const emptyRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-ui-noindex-'));
     const detached = createGraphApi({ projectRoot: emptyRoot });
     const detachedServer = await startUiServer({
       projectRoot: emptyRoot,
@@ -1297,8 +1297,8 @@ describe('an index that is not there', () => {
       expect(res.status).toBe(503);
       const body = JSON.parse(res.body);
       expect(body.code).toBe('no-index');
-      expect(body.error).toContain('No CodeGraph index found');
-      expect(body.hint).toContain('codegraph init');
+      expect(body.error).toContain('No Nervura index found');
+      expect(body.hint).toContain('nervura init');
       expect(body.error).not.toContain('    at ');
     } finally {
       detached.close();

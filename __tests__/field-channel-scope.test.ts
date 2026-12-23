@@ -43,7 +43,7 @@ describe('field-channel registration scope (#1355)', () => {
     expect(edges).toHaveLength(1);
     expect(cg!.getNode(edges[0]!.target)).toMatchObject({ qualifiedName: 'Real::triggerRender', filePath: file });
     expect(edges[0]).toMatchObject({ provenance: 'heuristic', metadata: { registeredAt: `${file}:4` } });
-    const result = await new ToolHandler(cg!).execute('codegraph_explore', { query: 'Store.emit Real.triggerRender' });
+    const result = await new ToolHandler(cg!).execute('nervura_explore', { query: 'Store.emit Real.triggerRender' });
     const text = result.content?.[0]?.text ?? '';
     expect(text).toContain(`emit → triggerRender   [dynamic: callback via \`subscribe\` @${file}:4]`);
     expect(text).toContain(`${file}:4`);

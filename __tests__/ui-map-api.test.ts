@@ -81,7 +81,7 @@ function write(root: string, rel: string, body: string): void {
 }
 
 beforeAll(async () => {
-  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-ui-map-'));
+  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-ui-map-'));
   projectRoot = path.join(tempDir, 'project');
 
   write(projectRoot, 'src/types.ts', `export interface Row {\n  id: string;\n}\n`);

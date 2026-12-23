@@ -48,7 +48,7 @@ describe('the engine stays unloaded until something needs it', () => {
   }
 
   beforeAll(async () => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-lazy-engine-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-lazy-engine-'));
     dir = path.join(root, 'project');
     fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'src/auth.ts'), 'export function parseToken(t: string) { return t.trim(); }\n');
@@ -74,21 +74,21 @@ describe('the engine stays unloaded until something needs it', () => {
   it.each([
     ['callers', ['callers', 'parseToken', '-p', '.'], 'login'],
     ['query', ['query', 'parseToken', '-p', '.'], 'parseToken'],
-  ])('`codegraph %s` answers without it', (_name, args, expected) => {
+  ])('`nervura %s` answers without it', (_name, args, expected) => {
     const { stdout, loaded } = cli(args);
     expect(stdout).toContain(expected);
     expect(loaded).toContain('index.js');
     expect(loaded.filter((f) => ENGINE_FILES.includes(f))).toEqual([]);
   });
 
-  it('`codegraph status` loads it for what only the engine can answer', () => {
+  it('`nervura status` loads it for what only the engine can answer', () => {
     const { stdout, loaded } = cli(['status', dir]);
     expect(stdout).toContain('Index Statistics');
     expect(stdout).not.toContain('Pending Changes');
     expect(loaded).toContain('extraction/index.js');
   });
 
-  it('`codegraph sync` writes through it', () => {
+  it('`nervura sync` writes through it', () => {
     fs.writeFileSync(path.join(dir, 'src/auth.ts'), 'export function parseToken(t: string) { return t; }\nexport function freshName() {}\n');
     const { loaded } = cli(['sync', dir]);
     expect(loaded).toContain('extraction/index.js');
@@ -100,7 +100,7 @@ describe('the engine stays unloaded until something needs it', () => {
       const lib = require(${JSON.stringify(path.join(DIST, 'index.js'))});
       const loaded = (f) => Object.keys(require.cache).some((k) => k.endsWith(require('path').join(...f.split('/'))));
       const before = loaded('extraction/tree-sitter.js') || loaded('mcp/index.js');
-      const names = ['CodeGraph', 'MCPServer', 'FileWatcher', 'LockUnavailableError', 'initGrammars', 'detectLanguage', 'loadAllGrammars'];
+      const names = ['CodeGraph', 'MCPServer', 'FileWatcher', 'LockUnavailableError', 'initGrammars', 'detectLanguage', 'loadAllGrammars']; // rebrand-keep: export names
       const missing = names.filter((n) => !Object.keys(lib).includes(n));
       const stillLazy = !loaded('extraction/tree-sitter.js');
       const server = typeof lib.MCPServer;

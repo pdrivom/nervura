@@ -46,8 +46,8 @@ function tempDir(prefix: string): string {
 }
 
 describe('the daemon key (#3284)', () => {
-  it('lives in this user\'s ~/.codegraph', () => {
-    expect(daemonKeyPath()).toBe(path.join(os.homedir(), '.codegraph', 'daemon.key'));
+  it('lives in this user\'s ~/.nervura', () => {
+    expect(daemonKeyPath()).toBe(path.join(os.homedir(), '.nervura', 'daemon.key'));
   });
 
   it('is made on first use, private, and the same key every time after', () => {
@@ -112,7 +112,7 @@ describe('the daemon key (#3284)', () => {
 describe('a daemon proof (#3284)', () => {
   const key = randomBytes(32);
   const challenge = newDaemonChallenge();
-  const where = '/project/.codegraph/daemon.sock';
+  const where = '/project/.nervura/daemon.sock';
 
   it('matches only its own key, challenge and path', () => {
     const proof = daemonProof(key, challenge, where);
@@ -146,7 +146,7 @@ describe('a daemon proof (#3284)', () => {
 /** A socket or named-pipe path no other test uses. */
 function uniqueSocketPath(): string {
   const id = randomBytes(6).toString('hex');
-  return posix ? path.join(tempDir('cg-proofsock-'), `d-${id}.sock`) : `\\\\.\\pipe\\codegraph-prooftest-${id}`;
+  return posix ? path.join(tempDir('cg-proofsock-'), `d-${id}.sock`) : `\\\\.\\pipe\\nervura-prooftest-${id}`;
 }
 
 /** Read lines off `socket` as they come. */

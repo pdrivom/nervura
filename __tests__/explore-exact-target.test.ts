@@ -80,14 +80,14 @@ function helpers(n: number): string {
 const COMPILER = 'compiler.py';
 const PLANNER = 'planner.py';
 
-describe('codegraph_explore — exact targets (qualified names, line anchors)', () => {
+describe('nervura_explore — exact targets (qualified names, line anchors)', () => {
   let testDir: string;
   let cg: CodeGraph;
   let handler: ToolHandler;
   const lineOf: Record<string, number> = {};
 
   beforeAll(async () => {
-    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-explore-exact-'));
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-explore-exact-'));
 
     // compiler.py — get_select and get_qualify_sql ABOVE as_sql, as in django.
     const compiler = `
@@ -231,7 +231,7 @@ class IExact:
   });
 
   const explore = async (query: string): Promise<string> => {
-    const result = await handler.execute('codegraph_explore', { query });
+    const result = await handler.execute('nervura_explore', { query });
     return result.content?.[0]?.text ?? '';
   };
 
@@ -303,7 +303,7 @@ class IExact:
     // Windowed, not dumped: most of the 430-line body is elided...
     expect(lines.size).toBeLessThan(300);
     // ...and each hole is named with the explore query that returns it.
-    expect(section).toMatch(/lines \d+-\d+ of `plan` elided — codegraph_explore `planner\.py:\d+-\d+` returns them/);
+    expect(section).toMatch(/lines \d+-\d+ of `plan` elided — nervura_explore `planner\.py:\d+-\d+` returns them/);
     // Steered to explore, never to Read (the tag's own "do NOT Read" aside).
     expect(section.replace(/do NOT Read/g, '')).not.toMatch(/\bRead\b/);
   });

@@ -106,7 +106,7 @@ describe('getTypeHierarchy()', () => {
   });
 });
 
-describe('codegraph implementations', () => {
+describe('nervura implementations', () => {
   it('lists a trait\'s implementors with the edge kind, and marks the #[cfg(test)] mock as test code', () => {
     const out = json(['Store']);
     expect(out.ambiguous).toBe(false);

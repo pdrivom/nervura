@@ -109,10 +109,10 @@ describe('entry points on a routed service', () => {
 
   beforeAll(async () => {
     resetEntryPointsCache();
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-ui-entry-go-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-ui-entry-go-'));
     fs.cpSync(FIXTURE_GO, dir, { recursive: true });
     // A stray index in the checked-in tree would be copied in and reused.
-    fs.rmSync(path.join(dir, '.codegraph'), { recursive: true, force: true });
+    fs.rmSync(path.join(dir, '.nervura'), { recursive: true, force: true });
 
     const cg = CodeGraph.initSync(dir);
     await cg.indexAll();
@@ -227,7 +227,7 @@ describe('entry points on a project with no routes', () => {
 
   beforeAll(async () => {
     resetEntryPointsCache();
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-ui-entry-lib-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-ui-entry-lib-'));
     const root = path.join(dir, 'project');
     fs.mkdirSync(root, { recursive: true });
 
@@ -398,7 +398,7 @@ describe('entry points skip a vendored bundle', () => {
 
   beforeAll(async () => {
     resetEntryPointsCache();
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-ui-entry-bundle-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-ui-entry-bundle-'));
     const root = path.join(dir, 'project');
     fs.mkdirSync(root, { recursive: true });
     write(

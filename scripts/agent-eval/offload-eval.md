@@ -1,8 +1,8 @@
-# CodeGraph AI offload — accuracy & adoption eval harness
+# Nervura AI offload — accuracy & adoption eval harness
 
-Measures the managed **offload** (`codegraph_explore` → reasoning model synthesis) and the
-**front-load hook** (approach 1) against plain codegraph and no-codegraph, across repo sizes,
-on **time · main-session tokens/cost · CodeGraph-AI tokens/cost · accuracy**.
+Measures the managed **offload** (`nervura_explore` → reasoning model synthesis) and the
+**front-load hook** (approach 1) against plain nervura and no-codegraph, across repo sizes,
+on **time · main-session tokens/cost · Nervura-AI tokens/cost · accuracy**.
 
 All agent arms run `claude -p --model sonnet --effort high` (the deliberate floor model — an
 affordance that lands on Sonnet generalizes up). Everything writes to a scratch dir
@@ -25,16 +25,16 @@ Verified ground-truth flows (the judge's reference) live in `offload-eval-ground
 
 ## Arms
 
-- **offload** — codegraph + managed offload ON (requires `codegraph login`); records AI tokens/credits via `CODEGRAPH_OFFLOAD_USAGE_LOG`.
-- **raw** — codegraph, `CODEGRAPH_OFFLOAD_DISABLE=1` (returns raw source).
+- **offload** — nervura + managed offload ON (requires `nervura login`); records AI tokens/credits via `CODEGRAPH_OFFLOAD_USAGE_LOG`.
+- **raw** — nervura, `CODEGRAPH_OFFLOAD_DISABLE=1` (returns raw source).
 - **nocg** — empty MCP config; Read/Grep baseline.
-- **frontload** — codegraph (offload-disabled) + a `UserPromptSubmit` hook (`offload-eval-hook.mjs`) that runs raw explore on the prompt and injects the result into context (approach 1).
+- **frontload** — nervura (offload-disabled) + a `UserPromptSubmit` hook (`offload-eval-hook.mjs`) that runs raw explore on the prompt and injects the result into context (approach 1).
 
 ## Run it
 
 ```bash
 npm run build                       # the harness shells out to dist/
-codegraph login                     # only needed for the offload arm
+nervura login                     # only needed for the offload arm
 export AGENT_EVAL_OUT=/tmp/cg-offload-eval
 
 bash scripts/agent-eval/offload-eval-setup.sh            # clone + index the 4 repos
@@ -63,7 +63,7 @@ Single repo: `offload-eval-3arm.sh <indexed-repo> <tier> <reps> "<question>"` (o
 
 ## Findings (2026-06, n=3 — direction consistent, magnitudes noisy)
 
-- **Raw codegraph is the efficiency win** — ~nocg accuracy, fewer reads, faster, no AI cost.
+- **Raw nervura is the efficiency win** — ~nocg accuracy, fewer reads, faster, no AI cost.
 - **The offload is the least-accurate arm in all 4 tiers** — synthesized fidelity 12–27/100 with
   fabrication in 3/4 (e.g. invented website services; traced `ClientPlain`/`SessionPlain` instead of
   the real encrypted path). Its speed/cost win is narrow (medium-only) and inversely correlated with

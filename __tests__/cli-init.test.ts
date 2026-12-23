@@ -42,11 +42,11 @@ function runCodegraph(args: string[], cwd: string): RunResult {
   }
 }
 
-describe('codegraph init --yes (#1578)', () => {
+describe('nervura init --yes (#1578)', () => {
   let tempDir: string;
 
   beforeEach(() => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-init-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-init-'));
     fs.writeFileSync(
       path.join(tempDir, 'a.ts'),
       `export function greet(name: string) { return hello(name); }\n` +
@@ -62,13 +62,13 @@ describe('codegraph init --yes (#1578)', () => {
     const r = runCodegraph(['init', '--yes'], tempDir);
     expect(r.status, r.stdout + r.stderr).toBe(0);
     expect(r.stdout).toContain('Initialized in');
-    expect(fs.existsSync(path.join(tempDir, '.codegraph', 'codegraph.db'))).toBe(true);
+    expect(fs.existsSync(path.join(tempDir, '.nervura', 'codegraph.db'))).toBe(true);
   });
 
   it('prints help, and installs nothing, when run with no arguments', () => {
     const r = runCodegraph([], tempDir);
     expect(r.status).toBe(0);
-    expect(r.stdout).toContain('Usage: codegraph');
+    expect(r.stdout).toContain('Usage: nervura');
   });
 
   it('init --yes installs the git sync hooks where live watching is off', () => {
@@ -83,7 +83,7 @@ describe('codegraph init --yes (#1578)', () => {
       if (before === undefined) delete process.env.CODEGRAPH_NO_WATCH;
       else process.env.CODEGRAPH_NO_WATCH = before;
     }
-    expect(fs.readFileSync(path.join(tempDir, '.git', 'hooks', 'post-commit'), 'utf8')).toContain('codegraph sync');
+    expect(fs.readFileSync(path.join(tempDir, '.git', 'hooks', 'post-commit'), 'utf8')).toContain('nervura sync');
   });
 
   it('documents --yes in --help', () => {
@@ -98,12 +98,12 @@ describe('codegraph init --yes (#1578)', () => {
  * It now says how the last run ended, with the words `status` uses, and tells
  * an interrupted run from one another process is running right now.
  */
-describe('codegraph init on an index whose last run did not finish (#3228)', () => {
+describe('nervura init on an index whose last run did not finish (#3228)', () => {
   let tempDir: string;
-  const USUAL_HINT = 'Use "codegraph index" to re-index or "codegraph sync" to update';
+  const USUAL_HINT = 'Use "nervura index" to re-index or "nervura sync" to update';
 
   beforeEach(() => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-init-unfinished-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-init-unfinished-'));
     fs.writeFileSync(path.join(tempDir, 'a.ts'), 'export function a() { return b(); }\nexport function b() { return 1; }\n');
     expect(runCodegraph(['init', '--yes'], tempDir).status).toBe(0);
   });
@@ -116,7 +116,7 @@ describe('codegraph init on an index whose last run did not finish (#3228)', () 
   function setIndexState(state: string): void {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { DatabaseSync } = require('node:sqlite');
-    const db = new DatabaseSync(path.join(tempDir, '.codegraph', 'codegraph.db'));
+    const db = new DatabaseSync(path.join(tempDir, '.nervura', 'codegraph.db'));
     try {
       db.prepare(
         "INSERT INTO project_metadata (key, value, updated_at) VALUES ('index_state', ?, 0) " +
@@ -137,7 +137,7 @@ describe('codegraph init on an index whose last run did not finish (#3228)', () 
     expect(r.status, r.stdout + r.stderr).toBe(0);
     expect(r.stdout).toContain('its index is incomplete');
     expect(r.stdout).toContain(words);
-    expect(r.stdout).toContain('Re-run "codegraph index"');
+    expect(r.stdout).toContain('Re-run "nervura index"');
     expect(r.stdout).not.toContain('Already initialized');
     expect(r.stdout).not.toContain(USUAL_HINT);
   });
@@ -155,15 +155,15 @@ describe('codegraph init on an index whose last run did not finish (#3228)', () 
     // the rebuild lock, here naming this (live) test process.
     setIndexState('indexing');
     const lock = JSON.stringify({ pid: process.pid, mode: 'rebuild', startedAt: Date.now(), ready: false });
-    fs.writeFileSync(path.join(tempDir, '.codegraph', 'rebuild.pid'), lock);
+    fs.writeFileSync(path.join(tempDir, '.nervura', 'rebuild.pid'), lock);
     const r = runCodegraph(['init', '--yes'], tempDir);
     expect(r.status, r.stdout + r.stderr).toBe(0);
     expect(r.stdout).toContain('Already initialized');
-    expect(r.stdout).toContain('An index rebuild ("codegraph index") is running in another process');
+    expect(r.stdout).toContain('An index rebuild ("nervura index") is running in another process');
     expect(r.stdout).not.toContain('never finished');
 
     // The same lock left by a process that is gone is no rebuild.
-    fs.writeFileSync(path.join(tempDir, '.codegraph', 'rebuild.pid'), JSON.stringify({ pid: 2_147_483_000, mode: 'rebuild', startedAt: 0, ready: false }));
+    fs.writeFileSync(path.join(tempDir, '.nervura', 'rebuild.pid'), JSON.stringify({ pid: 2_147_483_000, mode: 'rebuild', startedAt: 0, ready: false }));
     const dead = runCodegraph(['init', '--yes'], tempDir);
     expect(dead.stdout).toContain('The last index run never finished');
   });

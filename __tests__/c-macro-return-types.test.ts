@@ -115,7 +115,7 @@ describe('a C function whose return type is a macro call', () => {
   });
 
   const index = async (files: Record<string, string>): Promise<CodeGraph> => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-c-macro-return-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-c-macro-return-'));
     roots.push(root);
     for (const [rel, text] of Object.entries(files)) fs.writeFileSync(path.join(root, rel), text);
     const cg = await CodeGraph.init(root, { index: true });

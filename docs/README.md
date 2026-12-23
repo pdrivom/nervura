@@ -1,6 +1,6 @@
 # Documentation
 
-To install and use CodeGraph, start with the [project README](../README.md). To build it and send a change, see [Contributing](../CONTRIBUTING.md).
+To install and use Nervura, start with the [project README](../README.md). To build it and send a change, see [Contributing](../CONTRIBUTING.md).
 
 ## Guides
 
@@ -21,6 +21,6 @@ To install and use CodeGraph, start with the [project README](../README.md). To 
 
 - [Design](design/): architecture notes and feature proposals. Some describe planned work rather than what has shipped.
 - [Benchmarks](benchmarks/): measurements and how they were taken. Read each against the revision and setup it records.
-- [Grammars](grammars/): notes and patches for the parser grammars CodeGraph builds itself.
+- [Grammars](grammars/): notes and patches for the parser grammars Nervura builds itself.
 - [Plans](plans/): implementation plans.
 - [Discussion notes](from-chat/): supporting notes from design discussions.

@@ -26,7 +26,7 @@ afterEach(() => {
 const lines = (...l: string[]): string => [...l, ''].join('\n');
 
 function project(files: Record<string, string>): string {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cpp-template-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cpp-template-'));
   roots.push(root);
   write(root, files);
   return root;
@@ -1368,7 +1368,7 @@ describe('how a hop reads', () => {
     });
     const { ToolHandler } = await import('../src/mcp/tools');
     const handler = new ToolHandler(cg);
-    const result = await handler.execute('codegraph_explore', { query: 'Start Mixin::Add PlainTxn::Put' });
+    const result = await handler.execute('nervura_explore', { query: 'Start Mixin::Add PlainTxn::Put' });
     const text = result.content.map((c) => ('text' in c ? c.text : '')).join('\n');
     expect(text).toContain('template argument `PlainTxn` for `Txn`');
     expect(text).toContain('use.cc:2');

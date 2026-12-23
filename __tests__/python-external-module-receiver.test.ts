@@ -16,7 +16,7 @@ let tempDir: string;
 let cg: CodeGraph | null = null;
 
 async function calls(files: Record<string, string>, fromName: string): Promise<string[]> {
-  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-2599-'));
+  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-2599-'));
   for (const [rel, source] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(tempDir, rel)), { recursive: true });
     fs.writeFileSync(path.join(tempDir, rel), source);

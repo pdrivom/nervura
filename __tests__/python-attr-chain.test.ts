@@ -483,7 +483,7 @@ describe('python attribute-chain receivers', () => {
     it('an assignment inside a nested def is not typed by the enclosing method', async () => {
       expect(await resolves('class Svc:\n    def __init__(self, c: Foo):\n        def on_ready(c):\n            self.x = c\n        self.cb = on_ready\n\n    def go(self):\n        return self.x.m()\n')).toEqual([]);
       cg!.close(); cg = undefined;
-      fs.rmSync(path.join(tempDir, '.codegraph'), { recursive: true, force: true });
+      fs.rmSync(path.join(tempDir, '.nervura'), { recursive: true, force: true });
       expect(await resolves('def load():\n    return object\n\nclass Svc:\n    def __init__(self):\n        def setup():\n            Foo = load()\n            self.x = Foo()\n        setup()\n\n    def go(self):\n        return self.x.m()\n')).toEqual([]);
     });
 

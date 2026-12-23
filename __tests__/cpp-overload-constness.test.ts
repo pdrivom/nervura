@@ -20,7 +20,7 @@ describe("a C++ call picks between const and non-const overloads by its argument
   let cg: CodeGraph;
 
   beforeAll(async () => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cpp-overload-constness-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cpp-overload-constness-'));
     const write = (file: string, text: string): void => {
       fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
       fs.writeFileSync(path.join(root, file), text);

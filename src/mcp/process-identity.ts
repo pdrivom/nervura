@@ -31,7 +31,7 @@ export interface ProcessDescription {
  * A live lock holder is a CodeGraph MCP server (`codegraph-server`), provably
  * something else (`other`), or a process the OS won't describe (`unknown`).
  */
-export type LockHolderKind = 'codegraph-server' | 'other' | 'unknown';
+export type LockHolderKind = 'nervura-server' | 'other' | 'unknown';
 
 const LOOKUP_TIMEOUT_MS = 5_000;
 
@@ -124,13 +124,15 @@ export async function describeProcess(pid: number): Promise<ProcessDescription> 
  */
 export function isCodeGraphServerCommandLine(commandLine: string): boolean {
   const args = commandLine.replace(/["']/g, ' ').split(/\s+/);
-  return /codegraph/i.test(commandLine) && args.includes('serve') && args.some((a) => a === '--mcp' || a.startsWith('--mcp='));
+  // `codegraph.js` is this package's own entry file; `nervura` is the bin and bundle launcher.
+  return /nervura|codegraph/i.test(commandLine) && // rebrand-keep
+    args.includes('serve') && args.some((a) => a === '--mcp' || a.startsWith('--mcp='));
 }
 
 /** Whether an executable could be a JavaScript runtime that runs CodeGraph. */
 function mayRunCodeGraph(name: string): boolean {
   const base = path.basename(name.replace(/\\/g, '/')).toLowerCase().replace(/\.exe$/, '');
-  return /node|codegraph|bun|deno/.test(base);
+  return /node|nervura|bun|deno/.test(base);
 }
 
 /**
@@ -139,7 +141,7 @@ function mayRunCodeGraph(name: string): boolean {
  */
 export function classifyLockHolder(description: ProcessDescription): LockHolderKind {
   if (description.commandLine !== null) {
-    return isCodeGraphServerCommandLine(description.commandLine) ? 'codegraph-server' : 'other';
+    return isCodeGraphServerCommandLine(description.commandLine) ? 'nervura-server' : 'other';
   }
   if (description.name !== null && !mayRunCodeGraph(description.name)) return 'other';
   return 'unknown';

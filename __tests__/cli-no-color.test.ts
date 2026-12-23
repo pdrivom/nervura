@@ -52,7 +52,7 @@ describe('CLI color handling (#1281)', () => {
   let tempDir: string;
 
   beforeAll(async () => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-no-color-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-no-color-'));
     fs.writeFileSync(
       path.join(tempDir, 'a.ts'),
       'export function alpha(): number { return beta(); }\nexport function beta(): number { return 1; }\n'
@@ -97,7 +97,7 @@ describe('CLI color handling (#1281)', () => {
     expect(out).toContain('alpha');
   });
 
-  it('piped `codegraph index` emits plain per-phase lines: no ANSI, no \\r rewrites', () => {
+  it('piped `nervura index` emits plain per-phase lines: no ANSI, no \\r rewrites', () => {
     const out = run(['index'], colorEnv(), tempDir);
     expect(out).not.toMatch(ANSI);
     expect(out).not.toContain('\r');

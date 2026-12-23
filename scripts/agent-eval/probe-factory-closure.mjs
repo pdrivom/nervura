@@ -53,7 +53,7 @@ const ToolHandler = toolsMod.ToolHandler ?? toolsMod.default?.ToolHandler;
 
 const dir = mkdtempSync(join(tmpdir(), 'cg-factory-'));
 cpSync(FIXTURE, dir, { recursive: true });
-rmSync(join(dir, '.codegraph'), { recursive: true, force: true });
+rmSync(join(dir, '.nervura'), { recursive: true, force: true });
 
 let out;
 try {
@@ -74,7 +74,7 @@ try {
   const sidecar = join(dir, 'diag.jsonl');
   process.env.CODEGRAPH_EXPLORE_DEBUG = sidecar;
   cg = CodeGraph.openSync(dir);
-  const res = await new ToolHandler(cg).execute('codegraph_explore', { query: QUERY });
+  const res = await new ToolHandler(cg).execute('nervura_explore', { query: QUERY });
   const text = res.content?.[0]?.text ?? '';
   cg.close?.();
   delete process.env.CODEGRAPH_EXPLORE_DEBUG;

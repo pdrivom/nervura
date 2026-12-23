@@ -41,17 +41,17 @@ function edgeIndexes(conn: DatabaseConnection): string[] {
   ).all() as Array<{ name: string }>).map((r) => r.name).sort();
 }
 
-describe('codegraph status during an index rebuild (#2913)', () => {
+describe('nervura status during an index rebuild (#2913)', () => {
   let dir: string;
   let dbPath: string;
 
   beforeEach(async () => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-status-rebuild-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-status-rebuild-'));
     fs.writeFileSync(path.join(dir, 'a.ts'), 'export function a() { return b(); }\nexport function b() { return 1; }\n');
     const cg = CodeGraph.initSync(dir);
     await cg.indexAll();
     cg.close();
-    dbPath = path.join(dir, '.codegraph', 'codegraph.db');
+    dbPath = path.join(dir, '.nervura', 'codegraph.db');
   });
 
   afterEach(() => {
@@ -61,8 +61,8 @@ describe('codegraph status during an index rebuild (#2913)', () => {
   /** Both locks name this process, as `codegraph index` writes them. */
   function holdRebuildLocks(pid: number): void {
     const lock = JSON.stringify({ pid, mode: 'rebuild', startedAt: Date.now(), ready: false });
-    fs.writeFileSync(path.join(dir, '.codegraph', 'rebuild.pid'), lock);
-    fs.writeFileSync(path.join(dir, '.codegraph', 'writer.pid'), lock);
+    fs.writeFileSync(path.join(dir, '.nervura', 'rebuild.pid'), lock);
+    fs.writeFileSync(path.join(dir, '.nervura', 'writer.pid'), lock);
   }
 
   it('leaves the indexes a bulk load dropped alone, so the writer goes on writing', async () => {
@@ -109,7 +109,7 @@ describe('codegraph status during an index rebuild (#2913)', () => {
 
   it('says a rebuild is running, and not when its lock belongs to a dead process', () => {
     holdRebuildLocks(process.pid);
-    expect(runStatus(dir, false)).toContain('An index rebuild ("codegraph index") is running in another process');
+    expect(runStatus(dir, false)).toContain('An index rebuild ("nervura index") is running in another process');
 
     // A pid no process has: the lock is stale, not a rebuild.
     holdRebuildLocks(2_147_483_000);
@@ -176,7 +176,7 @@ describe('codegraph status during an index rebuild (#2913)', () => {
     expect(during).toContain('is running in another process');
     expect(during).toContain('Index Statistics');
     expect(during).not.toContain('from an interrupted run');
-    expect(during).not.toContain('Run "codegraph');
+    expect(during).not.toContain('Run "nervura');
 
     // The same index at rest, its rebuild lock left by a dead process.
     holdRebuildLocks(2_147_483_000);
@@ -186,17 +186,17 @@ describe('codegraph status during an index rebuild (#2913)', () => {
   });
 });
 
-describe('codegraph status on an index an older release built (#2913)', () => {
+describe('nervura status on an index an older release built (#2913)', () => {
   let dir: string;
   let dbPath: string;
 
   beforeEach(async () => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-status-legacy-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-status-legacy-'));
     fs.writeFileSync(path.join(dir, 'a.ts'), 'export function a() { return b(); }\nexport function b() { return 1; }\n');
     const cg = CodeGraph.initSync(dir);
     await cg.indexAll();
     cg.close();
-    dbPath = path.join(dir, '.codegraph', 'codegraph.db');
+    dbPath = path.join(dir, '.nervura', 'codegraph.db');
   });
 
   afterEach(() => {
@@ -249,7 +249,7 @@ describe('codegraph status on an index an older release built (#2913)', () => {
     // sync leaves unchanged files as the older engine read them.
     const out = runStatus(dir, false);
     expect(out).toContain('re-index to pick up');
-    expect(out).toContain('Run "codegraph index" for a full rebuild');
-    expect(out).not.toContain('codegraph sync');
+    expect(out).toContain('Run "nervura index" for a full rebuild');
+    expect(out).not.toContain('nervura sync');
   });
 });

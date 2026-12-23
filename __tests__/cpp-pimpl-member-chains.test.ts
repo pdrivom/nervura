@@ -21,7 +21,7 @@ describe('a C++ call through a member of a pimpl Rep', () => {
   let cg: CodeGraph;
 
   beforeAll(async () => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cpp-pimpl-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cpp-pimpl-'));
     const write = (file: string, text: string): void => {
       fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
       fs.writeFileSync(path.join(root, file), text);

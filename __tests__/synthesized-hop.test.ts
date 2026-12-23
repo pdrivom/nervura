@@ -82,8 +82,8 @@ export function runExport(exporter: Exporter): string {
     expect(callPaths).not.toContain('→[event');
   });
 
-  it('codegraph_explore tags the same hop with the same words', async () => {
-    const res = await new ToolHandler(cg).execute('codegraph_explore', { query });
+  it('nervura_explore tags the same hop with the same words', async () => {
+    const res = await new ToolHandler(cg).execute('nervura_explore', { query });
     expect(res.content?.[0]?.text).toContain('↓ dynamic: interface → impl @src/pdf-exporter.ts:5');
   });
 });

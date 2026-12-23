@@ -230,7 +230,7 @@ export function writeConfig(): void {}
     expect(cg.getSegmentMatches(['state', 'machine']).map((m) => m.name)).toContain('OrderStateMachine');
   });
 
-  it('a full index into a fresh database still starts the vocabulary over (`codegraph index`)', async () => {
+  it('a full index into a fresh database still starts the vocabulary over (`nervura index`)', async () => {
     // `codegraph index` recreates the database, then runs a full index.
     const before = vocabRows();
     cg.close();

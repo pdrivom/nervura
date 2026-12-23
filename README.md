@@ -41,7 +41,7 @@ nervura callers someFunction
 nervura serve --mcp
 ```
 
-The engine's internal names have not changed yet. The index lives in `.codegraph/`, settings start with `CODEGRAPH_`, and the MCP tool is `codegraph_explore`. The `codegraph` command also still works, so `npm link` will shadow an existing CodeGraph install. For every command, see [CodeGraph's documentation](https://github.com/colbymchenry/codegraph/tree/v1.6.7#readme).
+The index lives in `.nervura/`, shared state in `~/.nervura/`, and the MCP tool is `nervura_explore`, so Nervura can sit beside a CodeGraph install without touching it. Settings still use `CODEGRAPH_` environment variables, as the engine does: unset `CODEGRAPH_DIR` if you set it for CodeGraph. For the commands, run `nervura --help`.
 
 ## Where it is going
 

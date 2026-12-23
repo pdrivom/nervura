@@ -417,7 +417,7 @@ function mockAdapter(): { adapter: GraphAdapter; calls: string[] } {
         // nothing.
         readOnly: true,
         readOnlyReason: 'This host does not store trails.',
-        directory: '.codegraph/ui/trails',
+        directory: '.nervura/ui/trails',
         skipped: 0,
         bounded: false,
       }),

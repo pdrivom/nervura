@@ -49,7 +49,7 @@ describe('git index currency across commits and restores (#1829)', () => {
   beforeEach(async () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'cg-git-currency-'));
     git('init'); git('config', 'user.email', 'test@example.invalid'); git('config', 'user.name', 'Test');
-    fs.writeFileSync(path.join(root, '.gitignore'), '.codegraph/\n');
+    fs.writeFileSync(path.join(root, '.gitignore'), '.nervura/\n');
     write('source.ts', 'original'); commit();
     cg = CodeGraph.initSync(root);
     expect((await cg.indexAll()).success).toBe(true);

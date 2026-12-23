@@ -29,7 +29,7 @@ import type { Node } from '../src/types';
 interface Project { dir: string; cg: CodeGraph }
 
 async function project(files: Record<string, string>): Promise<Project> {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-named-sizing-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-named-sizing-'));
   for (const [rel, text] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
     fs.writeFileSync(path.join(dir, rel), text);
@@ -45,7 +45,7 @@ async function explore(p: Project, query: string, sizing = true): Promise<string
   if (sizing) delete process.env.CODEGRAPH_EXPLORE_NAMED_SIZING;
   else process.env.CODEGRAPH_EXPLORE_NAMED_SIZING = '0';
   try {
-    const result = await new ToolHandler(p.cg).execute('codegraph_explore', { query });
+    const result = await new ToolHandler(p.cg).execute('nervura_explore', { query });
     expect(result.isError ?? false).toBe(false);
     return result.content?.[0]?.text ?? '';
   } finally {
@@ -603,7 +603,7 @@ describe('a named symbol is never lost to the sizing', () => {
     // Showing all eight costs what eight definitions cost, and no more than the tier allows.
     expect(text.length).toBeLessThanOrEqual(getExploreOutputBudget(p!.cg.getStats().fileCount).maxOutputChars + 2500);
     // A file count the caller passes is the caller's to keep.
-    const result = await new ToolHandler(p!.cg).execute('codegraph_explore', { query, maxFiles: 2 });
+    const result = await new ToolHandler(p!.cg).execute('nervura_explore', { query, maxFiles: 2 });
     const two = result.content?.[0]?.text ?? '';
     expect(PARTS.filter((name) => two.includes(`export interface ${name} {`)).length).toBeLessThanOrEqual(2);
   });

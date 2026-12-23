@@ -50,7 +50,7 @@ const toolsMod = await load('dist/mcp/tools.js');
 const CodeGraph = idx.default?.default ?? idx.default ?? idx.CodeGraph;
 const ToolHandler = toolsMod.ToolHandler ?? toolsMod.default?.ToolHandler;
 if (typeof CodeGraph?.openSync !== 'function' || typeof ToolHandler !== 'function') {
-  console.error('could not resolve CodeGraph/ToolHandler from dist/ — run `npm run build`');
+  console.error('could not resolve Nervura/ToolHandler from dist/ — run `npm run build`');
   process.exit(2);
 }
 
@@ -60,7 +60,7 @@ try {
   for (const { id, q } of SUITE) {
     if (only.length > 0 && !only.includes(id)) continue;
     const repo = join(CORPUS, id);
-    if (!existsSync(join(repo, '.codegraph', 'codegraph.db'))) {
+    if (!existsSync(join(repo, '.nervura', 'codegraph.db'))) {
       say(`${id}: no index at ${repo} — skipped`);
       continue;
     }
@@ -68,7 +68,7 @@ try {
     process.env.CODEGRAPH_EXPLORE_DEBUG = sidecar;
     const cg = CodeGraph.openSync(repo);
     const h = new ToolHandler(cg);
-    const res = await h.execute('codegraph_explore', { query: q });
+    const res = await h.execute('nervura_explore', { query: q });
     const text = res.content?.[0]?.text ?? '';
     try { cg.close?.(); } catch { /* best effort */ }
     const report = JSON.parse(readFileSync(sidecar, 'utf8').trim().split('\n').pop());

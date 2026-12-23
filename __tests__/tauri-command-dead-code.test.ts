@@ -16,7 +16,7 @@ afterEach(() => {
 
 describe('Tauri command dead-code exclusion (#1543)', () => {
   it('counts commands as decorated entry points while retaining unannotated helpers', async () => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-tauri-dead-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-tauri-dead-'));
     fs.writeFileSync(path.join(root, 'commands.rs'), `
 pub fn reached() {}
 #[tauri::command]

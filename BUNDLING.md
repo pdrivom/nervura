@@ -2,7 +2,7 @@
 
 Nervura ships only as a plugin for Claude Code, Codex and Antigravity. The plugin uses the bundle built here. Nothing is released yet.
 
-CodeGraph ships a **vendored Node runtime** alongside the app. Because Node 22.5+
+Nervura ships a **vendored Node runtime** alongside the app. Because Node 22.5+
 has a built-in real SQLite (`node:sqlite`, with WAL + FTS5), bundling Node means:
 
 - **No native build** — `better-sqlite3` is gone, so there are zero native addons
@@ -17,13 +17,13 @@ Built by [`scripts/build-bundle.sh`](scripts/build-bundle.sh) — one archive pe
 platform, identical recipe (only the Node download differs):
 
 ```
-codegraph-<target>/
+nervura-<target>/
   node | node.exe          # official Node runtime for <target>
   lib/
     dist/                  # compiled app (+ tree-sitter .wasm grammars, schema.sql)
     node_modules/          # production deps only (pure JS / wasm — portable)
   bin/
-    codegraph | codegraph.cmd   # launcher → runs the bundled Node with the app
+    nervura | nervura.cmd   # launcher → runs the bundled Node with the app
 ```
 
 Targets: `darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`, `win32-x64`,

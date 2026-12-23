@@ -181,7 +181,7 @@ describe.skipIf(!kernelBuilt || process.env.CODEGRAPH_KERNEL === '0')('kernel de
   describe.skipIf(!distBuilt)('inside a default-sized (4 MiB) parse worker, through dist/', () => {
     let tmp: string;
     beforeEach(() => {
-      tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-deep-'));
+      tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-deep-'));
     });
     afterEach(() => {
       fs.rmSync(tmp, { recursive: true, force: true });
@@ -235,10 +235,10 @@ describe.skipIf(!kernelBuilt || process.env.CODEGRAPH_KERNEL === '0')('kernel de
     }, 30_000);
   });
 
-  describe.skipIf(!distBuilt)('end-to-end: codegraph init on a repo holding the deep file', () => {
+  describe.skipIf(!distBuilt)('end-to-end: nervura init on a repo holding the deep file', () => {
     let tmp: string;
     beforeEach(() => {
-      tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-deep-cli-'));
+      tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-deep-cli-'));
     });
     afterEach(() => {
       fs.rmSync(tmp, { recursive: true, force: true });
@@ -260,7 +260,7 @@ describe.skipIf(!kernelBuilt || process.env.CODEGRAPH_KERNEL === '0')('kernel de
         },
       });
       const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
-      const db = new DatabaseSync(path.join(tmp, '.codegraph', 'codegraph.db'), { readOnly: true });
+      const db = new DatabaseSync(path.join(tmp, '.nervura', 'codegraph.db'), { readOnly: true });
       try {
         const files = (db.prepare('SELECT path FROM files ORDER BY path').all() as Array<{ path: string }>).map((r) => r.path);
         expect(files).toEqual(['deep.c', 'ok.c']);

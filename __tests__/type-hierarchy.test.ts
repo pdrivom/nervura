@@ -63,7 +63,7 @@ function nodeNamed(name: string, kind?: string): Node {
 }
 
 beforeAll(async () => {
-  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-hierarchy-'));
+  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-hierarchy-'));
   projectRoot = path.join(tempDir, 'project');
   const src = path.join(projectRoot, 'src');
   fs.mkdirSync(src, { recursive: true });

@@ -20,7 +20,7 @@ describe('installChangedReason', () => {
   let pkg: string;
 
   beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-install-check-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-install-check-'));
     pkg = path.join(dir, 'package.json');
     fs.writeFileSync(pkg, JSON.stringify({ name: 'nervura', version: '1.6.2' }));
   });

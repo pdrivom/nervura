@@ -36,7 +36,7 @@ function run(cwd: string, args: string[]) {
 
 /** A `.codegraph/codegraph.db` that exists but is not a codegraph index. */
 function plantBrokenDb(dir: string, kind: 'empty' | 'no-tables' | 'garbage'): string {
-  const cgDir = path.join(dir, '.codegraph');
+  const cgDir = path.join(dir, '.nervura');
   fs.mkdirSync(cgDir, { recursive: true });
   const dbPath = path.join(cgDir, 'codegraph.db');
   if (kind === 'empty') {
@@ -90,11 +90,11 @@ describe('a schema-less codegraph.db is not an initialized project (#1895)', () 
     // non-writable the read-only open throws. That is a database we cannot
     // inspect, not a schema-less one — it must keep resolving (#1913 review).
     await indexProject(parent);
-    const src = path.join(parent, '.codegraph', 'codegraph.db');
+    const src = path.join(parent, '.nervura', 'codegraph.db');
     const other = path.join(tmp, 'other');
-    fs.mkdirSync(path.join(other, '.codegraph'), { recursive: true });
-    fs.copyFileSync(src, path.join(other, '.codegraph', 'codegraph.db'));
-    const dir = path.join(other, '.codegraph');
+    fs.mkdirSync(path.join(other, '.nervura'), { recursive: true });
+    fs.copyFileSync(src, path.join(other, '.nervura', 'codegraph.db'));
+    const dir = path.join(other, '.nervura');
     fs.chmodSync(dir, 0o555);
     try {
       expect(isInitialized(other)).toBe(true);
@@ -178,26 +178,26 @@ describe('a schema-less codegraph.db is not an initialized project (#1895)', () 
     plantBrokenDb(parent, 'no-tables');
     const r = run(child, ['status']);
     expect(r.out).toMatch(/not initialized/i);
-    expect(r.out).toContain('codegraph init');
+    expect(r.out).toContain('nervura init');
     expect(r.out).not.toMatch(/SQLITE_|not a database|no such table/i);
   });
 
   it('(b) MCP: the handler returns success-shaped not-indexed guidance for the child', async () => {
     plantBrokenDb(parent, 'no-tables');
     const handler = new ToolHandler(null);
-    const res = await handler.execute('codegraph_explore', { query: 'alpha', projectPath: child });
+    const res = await handler.execute('nervura_explore', { query: 'alpha', projectPath: child });
     expect(res.isError).toBeUndefined();
     const text = res.content.map((c: any) => c.text ?? '').join('\n');
-    expect(text).toMatch(/isn't indexed|codegraph init/i);
+    expect(text).toMatch(/isn't indexed|nervura init/i);
     expect(text).not.toMatch(/SQLITE_|not a database|no such table/i);
   });
 
-  it('(d) codegraph init in the directory with the broken file repairs it', () => {
+  it('(d) nervura init in the directory with the broken file repairs it', () => {
     const dbPath = plantBrokenDb(parent, 'no-tables');
     fs.writeFileSync(path.join(parent, 'a.py'), 'def alpha():\n    return 1\n');
     const r = run(parent, ['init', '--yes']);
     expect(r.status).toBe(0);
-    expect(r.out).toContain('without the codegraph schema');
+    expect(r.out).toContain('without the nervura schema');
     expect(r.out).not.toContain('Already initialized');
     expect(isInitialized(parent)).toBe(true);
     const db = new DatabaseSync(dbPath, { readOnly: true });
@@ -211,13 +211,13 @@ describe('a schema-less codegraph.db is not an initialized project (#1895)', () 
     fs.writeFileSync(path.join(parent, 'a.py'), 'def alpha():\n    return 1\n');
     const empty = run(parent, ['init', '--yes']);
     expect(empty.status).toBe(0);
-    expect(empty.out).toContain('without the codegraph schema');
+    expect(empty.out).toContain('without the nervura schema');
     expect(isInitialized(parent)).toBe(true);
 
     for (const bytes of ['x'.repeat(4096), 'hello']) {
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-1895-foreign-'));
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-1895-foreign-'));
       try {
-        const cgDir = path.join(dir, '.codegraph');
+        const cgDir = path.join(dir, '.nervura');
         fs.mkdirSync(cgDir);
         const dbPath = path.join(cgDir, 'codegraph.db');
         fs.writeFileSync(dbPath, bytes);

@@ -23,7 +23,7 @@ describe('Python self-calls do not resolve through a same-named import', () => {
   });
 
   async function callsIn(files: Record<string, string>): Promise<string[]> {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-py-self-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-py-self-'));
     dirs.push(dir);
     for (const [rel, content] of Object.entries(files)) {
       fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });

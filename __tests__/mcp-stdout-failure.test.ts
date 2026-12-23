@@ -32,7 +32,7 @@ const INITIALIZE = line({
   method: 'initialize',
   params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0.0.0' } },
 });
-const call = (id: number, name = 'codegraph_status'): string =>
+const call = (id: number, name = 'nervura_status'): string =>
   line({ id, method: 'tools/call', params: { name, arguments: {} } });
 /** No watchdogs, prompt hook or handshake timer: only the stdout failure can end these processes. */
 const QUIET = {
@@ -132,7 +132,7 @@ describe('MCP stdio output failure (#2991)', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cg-stdout-direct-'));
     dirs.push(dir);
     CodeGraph.initSync(dir).close();
-    const writerPid = path.join(dir, '.codegraph', 'writer.pid');
+    const writerPid = path.join(dir, '.nervura', 'writer.pid');
 
     // The runtime flags make this child the server itself, not a relauncher.
     const server = start([...WASM_RUNTIME_FLAGS, BIN, 'serve', '--mcp', '--path', dir], { CODEGRAPH_NO_DAEMON: '1' });

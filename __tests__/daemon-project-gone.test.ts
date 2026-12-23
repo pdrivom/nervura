@@ -40,7 +40,7 @@ describe('projectGoneReason (#3245)', () => {
 
   beforeEach(() => {
     root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cg-project-gone-')));
-    fs.mkdirSync(path.join(root, '.codegraph'));
+    fs.mkdirSync(path.join(root, '.nervura'));
     pidPath = writeLock(root, 4242);
   });
 
@@ -48,7 +48,7 @@ describe('projectGoneReason (#3245)', () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  it('is null while the folder, .codegraph/ and a lock naming this daemon are there', () => {
+  it('is null while the folder, .nervura/ and a lock naming this daemon are there', () => {
     expect(projectGoneReason(root, pidPath, 4242)).toBeNull();
   });
 
@@ -57,9 +57,9 @@ describe('projectGoneReason (#3245)', () => {
     expect(projectGoneReason(root, pidPath, 4242)).toMatch(/was removed/);
   });
 
-  it('reports .codegraph/ removed', () => {
-    fs.rmSync(path.join(root, '.codegraph'), { recursive: true, force: true });
-    expect(projectGoneReason(root, pidPath, 4242)).toMatch(/\.codegraph was removed/);
+  it('reports .nervura/ removed', () => {
+    fs.rmSync(path.join(root, '.nervura'), { recursive: true, force: true });
+    expect(projectGoneReason(root, pidPath, 4242)).toMatch(/\.nervura was removed/);
   });
 
   it('reports the lock file removed, as deleting the folder does on Windows', () => {
@@ -82,7 +82,7 @@ describe('Daemon.checkProject (#3245)', () => {
   // A Daemon is safe to construct (nothing binds until start()); stop() is
   // replaced so a positive check can't tear down the test process.
   const makeDaemon = (rootGoneGraceMs: number) => {
-    const d = new Daemon(path.join(os.tmpdir(), 'codegraph-project-gone-unit-test'), { idleTimeoutMs: 0, rootGoneGraceMs }) as any;
+    const d = new Daemon(path.join(os.tmpdir(), 'nervura-project-gone-unit-test'), { idleTimeoutMs: 0, rootGoneGraceMs }) as any;
     d.stop = vi.fn(async () => {});
     return d;
   };
@@ -124,7 +124,7 @@ describe('deregisterDaemon with a pid (#3245)', () => {
   it('removes this daemon\'s record and leaves one that names another daemon', () => {
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cg-project-gone-registry-')));
     // The record files themselves: listDaemons leaves out a record whose pid is dead.
-    const registry = path.join(os.homedir(), '.codegraph', 'daemons');
+    const registry = path.join(os.homedir(), '.nervura', 'daemons');
     const naming = (pid: number) => {
       let files: string[] = [];
       try { files = fs.readdirSync(registry); } catch { return 0; }

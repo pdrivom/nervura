@@ -95,7 +95,7 @@ describe('projectPath inside a nested git repository the ancestor index excludes
 
   it('answers with success-shaped "isn\'t indexed" guidance instead of the parent\'s code', async () => {
     handler = new ToolHandler(cg); // the server runs in the parent, as in the issue
-    const res = await handler.execute('codegraph_explore', {
+    const res = await handler.execute('nervura_explore', {
       query: 'parentOnly nestedOnly',
       projectPath: nested,
       maxFiles: 10,
@@ -103,7 +103,7 @@ describe('projectPath inside a nested git repository the ancestor index excludes
     const body = text(res);
     expect(res.isError).toBeUndefined();
     expect(body).toMatch(/isn't indexed/);
-    expect(body).toMatch(/codegraph init/);
+    expect(body).toMatch(/nervura init/);
     expect(body).toMatch(/built-in tools/);
     expect(body).not.toContain('parent-only.ts');
     expect(body).not.toContain('parentOnly()');
@@ -112,7 +112,7 @@ describe('projectPath inside a nested git repository the ancestor index excludes
   it('covers a subdirectory of the nested repository, existing or not', async () => {
     handler = new ToolHandler(cg);
     for (const projectPath of [path.join(nested, 'lib'), path.join(nested, 'lib', 'not-created-yet')]) {
-      const res = await handler.execute('codegraph_search', { query: 'parentOnly', projectPath });
+      const res = await handler.execute('nervura_search', { query: 'parentOnly', projectPath });
       expect(res.isError).toBeUndefined();
       expect(text(res)).toMatch(/isn't indexed/);
     }
@@ -121,19 +121,19 @@ describe('projectPath inside a nested git repository the ancestor index excludes
   it('refuses the same way when the parent is not the session\'s default project', async () => {
     __setLoadCodeGraphForTests(CodeGraph);
     handler = new ToolHandler(null);
-    const res = await handler.execute('codegraph_search', { query: 'parentOnly', projectPath: nested });
+    const res = await handler.execute('nervura_search', { query: 'parentOnly', projectPath: nested });
     expect(res.isError).toBeUndefined();
     expect(text(res)).toMatch(/isn't indexed/);
 
     // …while the parent itself is still served by projectPath.
-    const ok = await handler.execute('codegraph_search', { query: 'parentOnly', projectPath: parent });
+    const ok = await handler.execute('nervura_search', { query: 'parentOnly', projectPath: parent });
     expect(ok.isError).toBeUndefined();
     expect(text(ok)).toContain('parent-only.ts');
   });
 
   it('keeps resolving an ordinary subdirectory of the parent to the parent index', async () => {
     handler = new ToolHandler(cg);
-    const res = await handler.execute('codegraph_search', {
+    const res = await handler.execute('nervura_search', {
       query: 'parentSub',
       projectPath: path.join(parent, 'src'),
     });
@@ -148,7 +148,7 @@ describe('projectPath inside a nested git repository the ancestor index excludes
     const wt = path.join(parent, 'wt');
     git(parent, 'worktree', 'add', '-q', '-b', 'feature', wt);
     handler = new ToolHandler(cg);
-    const res = await handler.execute('codegraph_search', { query: 'parentOnly', projectPath: wt });
+    const res = await handler.execute('nervura_search', { query: 'parentOnly', projectPath: wt });
     expect(res.isError).toBeUndefined();
     expect(text(res)).not.toMatch(/isn't indexed/);
     expect(text(res)).toContain('different git worktree');
@@ -159,7 +159,7 @@ describe('projectPath inside a nested git repository the ancestor index excludes
     const wt = path.join(parent, 'wt');
     git(parent, 'worktree', 'add', '-q', '-b', 'feature', wt);
     handler = new ToolHandler(cg);
-    const res = await handler.execute('codegraph_search', {
+    const res = await handler.execute('nervura_search', {
       query: 'parentOnly',
       projectPath: path.join(wt, 'src', 'sub.ts'),
     });
@@ -181,13 +181,13 @@ describe('projectPath inside a nested git repository the ancestor index excludes
     for (const defaultCg of [cg, null]) {
       if (handler) await handler.closeAll();
       handler = new ToolHandler(defaultCg);
-      const res = await handler.execute('codegraph_search', { query: 'parentOnly', projectPath: lowerWt });
+      const res = await handler.execute('nervura_search', { query: 'parentOnly', projectPath: lowerWt });
       expect(res.isError).toBeUndefined();
       expect(text(res)).not.toMatch(/isn't indexed/);
       expect(text(res)).toContain('different git worktree');
       expect(text(res)).toContain('parent-only.ts');
 
-      const status = await handler.execute('codegraph_status', { projectPath: lowerWt });
+      const status = await handler.execute('nervura_status', { projectPath: lowerWt });
       expect(status.isError).toBeUndefined();
       expect(text(status)).toContain('different git working tree');
     }
@@ -195,7 +195,7 @@ describe('projectPath inside a nested git repository the ancestor index excludes
 
   it('notices the nested repository joining the index without a restart', async () => {
     handler = new ToolHandler(cg);
-    const before = await handler.execute('codegraph_search', { query: 'nestedOnly', projectPath: nested });
+    const before = await handler.execute('nervura_search', { query: 'nestedOnly', projectPath: nested });
     expect(text(before)).toMatch(/isn't indexed/);
 
     // The user stops ignoring it and the parent re-syncs (an embedded clone the
@@ -204,7 +204,7 @@ describe('projectPath inside a nested git repository the ancestor index excludes
     await cg.sync();
     expect(cg.getFile('nested/nested-only.ts')).not.toBeNull();
 
-    const after = await handler.execute('codegraph_search', { query: 'nestedOnly', projectPath: nested });
+    const after = await handler.execute('nervura_search', { query: 'nestedOnly', projectPath: nested });
     expect(after.isError).toBeUndefined();
     expect(text(after)).not.toMatch(/isn't indexed/);
     expect(text(after)).toContain('nested/nested-only.ts');
@@ -216,7 +216,7 @@ describe('projectPath inside a nested git repository the ancestor index excludes
     nestedCg.close();
     __setLoadCodeGraphForTests(CodeGraph);
     handler = new ToolHandler(cg);
-    const res = await handler.execute('codegraph_search', { query: 'nestedOnly', projectPath: nested });
+    const res = await handler.execute('nervura_search', { query: 'nestedOnly', projectPath: nested });
     expect(res.isError).toBeUndefined();
     expect(text(res)).not.toMatch(/isn't indexed/);
     expect(text(res)).toContain('nested-only.ts');
@@ -227,7 +227,7 @@ describe('projectPath inside a nested git repository the ancestor index excludes
     const savedPath = process.env.PATH;
     process.env.PATH = '';
     try {
-      const res = await handler.execute('codegraph_search', { query: 'parentOnly', projectPath: nested });
+      const res = await handler.execute('nervura_search', { query: 'parentOnly', projectPath: nested });
       expect(res.isError).toBeUndefined();
       expect(text(res)).not.toMatch(/isn't indexed/);
     } finally {
@@ -258,7 +258,7 @@ describe('projectPath inside a nested git repository the ancestor index DOES cov
 
   it('keeps resolving to the parent index, which answers for the nested repository', async () => {
     expect(cg.getFile('nested/nested-only.ts')).not.toBeNull();
-    const res = await new ToolHandler(cg).execute('codegraph_search', {
+    const res = await new ToolHandler(cg).execute('nervura_search', {
       query: 'nestedOnly',
       projectPath: nested,
     });
@@ -278,7 +278,7 @@ describe('projectPath inside a nested git repository the ancestor index DOES cov
     await cg.sync();
     expect(cg.getFile('service-a/lib.ts')).not.toBeNull();
 
-    const res = await new ToolHandler(cg).execute('codegraph_search', {
+    const res = await new ToolHandler(cg).execute('nervura_search', {
       query: 'fromSubmodule',
       projectPath: path.join(parent, 'service-a'),
     });
@@ -373,7 +373,7 @@ describe('stdio MCP: projectPath inside an excluded nested git repository (#2110
       id: 3,
       method: 'tools/call',
       params: {
-        name: 'codegraph_explore',
+        name: 'nervura_explore',
         arguments: { query: 'parentOnly nestedOnly', projectPath: nested, maxFiles: 10 },
       },
     });
@@ -385,7 +385,7 @@ describe('stdio MCP: projectPath inside an excluded nested git repository (#2110
     const ok = await request(child, {
       id: 4,
       method: 'tools/call',
-      params: { name: 'codegraph_explore', arguments: { query: 'parentOnly', projectPath: parent } },
+      params: { name: 'nervura_explore', arguments: { query: 'parentOnly', projectPath: parent } },
     });
     const okResult = ok.result as { content: Array<{ text: string }>; isError?: boolean };
     expect(okResult.isError).toBeUndefined();

@@ -113,7 +113,7 @@ describe('.inc language detection (#2279)', () => {
       expect(detectLanguage('defs.inc', '')).toBe('php');
     });
 
-    it('lets an explicit codegraph.json mapping for .inc win', () => {
+    it('lets an explicit nervura.json mapping for .inc win', () => {
       expect(detectLanguage('defs.inc', DIRECTIVES, { '.inc': 'php' })).toBe('php');
       expect(detectLanguage('defs.inc', '#define X 1\n', { '.inc': 'cpp' })).toBe('cpp');
       expect(detectLanguage('page.inc', '<?php echo 1;', { '.inc': 'pascal' })).toBe('pascal');
@@ -198,8 +198,8 @@ describe('.inc language detection (#2279)', () => {
       }
     });
 
-    it('honors a codegraph.json .inc mapping through index and sync', async () => {
-      write('codegraph.json', JSON.stringify({ extensions: { '.inc': 'php' } }));
+    it('honors a nervura.json .inc mapping through index and sync', async () => {
+      write('nervura.json', JSON.stringify({ extensions: { '.inc': 'php' } }));
       write('defs.inc', DIRECTIVES);
       const cg = await CodeGraph.init(dir, { index: true });
       try {

@@ -171,7 +171,7 @@ function fixture(rel: string): string {
 }
 
 beforeAll(async () => {
-  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-ui-events-'));
+  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-ui-events-'));
   projectRoot = path.join(tempDir, 'project');
   fs.mkdirSync(path.join(projectRoot, 'src'), { recursive: true });
   fs.writeFileSync(fixture('src/greet.ts'), ORIGINAL);

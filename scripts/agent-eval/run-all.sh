@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# With/without A/B (and optional interactive) eval for a codegraph version on a
-# repo. Codegraph is the ONLY variable: both arms launch claude with
-# --strict-mcp-config — with = codegraph-only MCP (pointed at $CG_BIN),
+# With/without A/B (and optional interactive) eval for a nervura version on a
+# repo. Nervura is the ONLY variable: both arms launch claude with
+# --strict-mcp-config — with = nervura-only MCP (pointed at $CG_BIN),
 # without = empty MCP. Built-in Read/Grep/Bash stay available in both arms.
 #
 # Usage: run-all.sh <repo-path> "<question>" [headless|tmux|all]
@@ -23,7 +23,7 @@
 # Segments land in run-<label>.jsonl, run-<label>.t2.jsonl, … and parse-run.mjs
 # stitches them back into one session.
 #
-# Env:   CG_BIN          codegraph binary (default: command -v codegraph)
+# Env:   CG_BIN          nervura binary (default: command -v nervura)
 #        AGENT_EVAL_OUT  output dir (default: /tmp/agent-eval)
 #        MODEL / EFFORT  claude model/effort (default: sonnet / high — the
 #                        standing A/B policy; see CLAUDE.md, don't raise)
@@ -41,18 +41,18 @@ while [ "$rest" != "${rest#*||}" ]; do
   rest="${rest#*||}"
 done
 TURNS+=("$rest")
-CG_BIN="${CG_BIN:-$(command -v codegraph)}"
+CG_BIN="${CG_BIN:-$(command -v nervura)}"
 OUT="${AGENT_EVAL_OUT:-/tmp/agent-eval}"
 HARNESS="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$OUT"
 
-# Neutralize any ambient CodeGraph prompt-hook (~/.claude) in BOTH arms:
-# the hook injects codegraph context into every prompt, which contaminates
+# Neutralize any ambient Nervura prompt-hook (~/.claude) in BOTH arms:
+# the hook injects nervura context into every prompt, which contaminates
 # the without-arm (free structural context) and double-counts the with-arm.
 # The A/B's only variable must be the MCP server wired below.
 export CODEGRAPH_NO_PROMPT_HOOK=1
 
-# Hide the codegraph CLI from BOTH arms, so the only way to reach codegraph is
+# Hide the nervura CLI from BOTH arms, so the only way to reach nervura is
 # the MCP server wired below — which is what makes it the A/B's single variable.
 # Two layers (sanitized PATH + a PreToolUse hook that blocks absolute-path
 # invocations), both in no-cli-shim.sh, which ab-new-vs-baseline.sh shares; the
@@ -61,17 +61,17 @@ export CODEGRAPH_NO_PROMPT_HOOK=1
 . "$HARNESS/no-cli-shim.sh"
 cg_no_cli_setup "$OUT" || exit 1
 
-[ -n "$CG_BIN" ] || { echo "no codegraph binary on PATH (set CG_BIN)"; exit 1; }
-[ -d "$REPO/.codegraph" ] || { echo "no .codegraph index at $REPO — index it first"; exit 1; }
+[ -n "$CG_BIN" ] || { echo "no nervura binary on PATH (set CG_BIN)"; exit 1; }
+[ -d "$REPO/.nervura" ] || { echo "no .nervura index at $REPO — index it first"; exit 1; }
 case "$MODE" in headless|tmux|all) ;; *) echo "mode must be headless|tmux|all (got '$MODE')"; exit 1;; esac
 
 # MCP config files (path form avoids inline-JSON quoting through tmux).
 cat > "$OUT/mcp-codegraph.json" <<JSON
-{"mcpServers":{"codegraph":{"command":"$CG_BIN","args":["serve","--mcp","--path","$REPO"]}}}
+{"mcpServers":{"nervura":{"command":"$CG_BIN","args":["serve","--mcp","--path","$REPO"]}}}
 JSON
 echo '{"mcpServers":{}}' > "$OUT/mcp-empty.json"
 
-echo "###### codegraph: $CG_BIN"
+echo "###### nervura: $CG_BIN"
 echo "###### repo:      $REPO"
 echo "###### turns:     ${#TURNS[@]}"
 for t in "${TURNS[@]}"; do echo "######   - $t"; done

@@ -21,10 +21,10 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 
-const MARKER_BEGIN = '# >>> codegraph sync hook >>>';
-const MARKER_END = '# <<< codegraph sync hook <<<';
+const MARKER_BEGIN = '# >>> nervura sync hook >>>';
+const MARKER_END = '# <<< nervura sync hook <<<';
 /** Names the project root a block syncs. Blocks written before it have none. */
-const ROOT_PREFIX = '# codegraph-root: ';
+const ROOT_PREFIX = '# nervura-root: ';
 /** Interpreters our shell snippet can be added to. */
 const SHELL_INTERPRETERS = new Set(['sh', 'bash', 'dash', 'zsh', 'ksh', 'mksh', 'ash']);
 
@@ -124,12 +124,12 @@ function shellQuote(value: string): string {
 function markerBlock(root: string): string {
   return [
     MARKER_BEGIN,
-    '# Keeps the CodeGraph index fresh while the live file watcher is off',
+    '# Keeps the Nervura index fresh while the live file watcher is off',
     '# (e.g. WSL2 /mnt drives). Runs in the background so it never blocks git.',
-    '# Managed by codegraph; remove with `codegraph uninit` or delete this block.',
+    '# Managed by nervura; remove with `nervura uninit` or delete this block.',
     `${ROOT_PREFIX}${root}`,
-    'if command -v codegraph >/dev/null 2>&1; then',
-    `  ( codegraph sync ${shellQuote(root)} >/dev/null 2>&1 & ) >/dev/null 2>&1`,
+    'if command -v nervura >/dev/null 2>&1; then',
+    `  ( nervura sync ${shellQuote(root)} >/dev/null 2>&1 & ) >/dev/null 2>&1`,
     'fi',
     MARKER_END,
   ].join('\n');

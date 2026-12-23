@@ -42,7 +42,7 @@ const { CodeGraph } = require(require('node:path').join(process.argv[1], 'index.
 (async () => { const cg = await CodeGraph.init(process.argv[2], { index: true }); cg.close(); })()
   .catch((error) => { console.error(error); process.exit(1); });
 `;
-const SKIPPED = /[\\/](?:\.codegraph|node_modules|\.git)(?:[\\/]|$)/;
+const SKIPPED = /[\\/](?:\.nervura|node_modules|\.git)(?:[\\/]|$)/;
 
 /** Index a copy of `project` with the build at `dist`; the dump of its graph and the seconds it took. */
 function graphOf(dist, project) {
@@ -54,7 +54,7 @@ function graphOf(dist, project) {
     const seconds = (Date.now() - started) / 1000;
     if (indexed.status !== 0) throw new Error(`indexing with ${dist} failed:\n${indexed.stderr}`);
     // To a file: the dump of a large project is longer than a string can be.
-    const out = join(dir, '.codegraph', 'graph.dump');
+    const out = join(dir, '.nervura', 'graph.dump');
     const dumped = spawnSync(process.execPath, [dumpScript, dir], { env, stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 2 ** 31 - 1 });
     if (dumped.status !== 0 || !dumped.stdout) throw new Error(`dump-graph.mjs failed for ${project}`);
     writeFileSync(out, dumped.stdout);

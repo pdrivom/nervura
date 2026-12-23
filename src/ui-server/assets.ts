@@ -25,10 +25,10 @@ export { VIEWER_PATH_ENV };
 export class ViewerMissingError extends Error {
   constructor(searched: readonly string[]) {
     super(
-      'The CodeGraph viewer assets are missing from this installation.\n' +
+      'The Nervura viewer assets are missing from this installation.\n' +
         'Looked in:\n' +
         searched.map((p) => `  ${p}`).join('\n') +
-        '\n\nIf you installed CodeGraph normally, reinstall it — the release bundle ' +
+        '\n\nIf you installed Nervura normally, reinstall it — the release bundle ' +
         'ships the viewer.\nIf you are working from a source checkout, run: npm run build'
     );
     this.name = 'ViewerMissingError';

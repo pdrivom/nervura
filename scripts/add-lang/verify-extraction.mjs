@@ -32,7 +32,7 @@ function findWindowsShim() {
   for (const dir of (process.env.PATH || '').split(path.delimiter)) {
     if (!dir) continue;
     for (const ext of exts) {
-      const file = path.join(dir, `codegraph${ext}`);
+      const file = path.join(dir, `nervura${ext}`);
       if (existsSync(file)) return ext === '.bat' || ext === '.cmd' ? file : null;
     }
   }
@@ -54,7 +54,7 @@ function quoteForCmd(token) {
 function runCodegraph(args) {
   const options = { encoding: 'utf8' };
   const bin = process.env.CODEGRAPH_BIN || (process.platform === 'win32' ? findWindowsShim() : null);
-  if (!bin) return execFileSync('codegraph', args, options);
+  if (!bin) return execFileSync('nervura', args, options);
   if (/\.[cm]?js$/i.test(bin)) return execFileSync(process.execPath, [bin, ...args], options);
   if (process.platform === 'win32' && /\.(bat|cmd)$/i.test(bin)) {
     // A single command string with no args array: Node hands it to cmd.exe
@@ -69,7 +69,7 @@ try {
   const out = runCodegraph(['status', repo, '--json']);
   status = JSON.parse(out);
 } catch (e) {
-  console.error(`[verify] could not read codegraph status for ${repo}: ${e.message}`);
+  console.error(`[verify] could not read nervura status for ${repo}: ${e.message}`);
   process.exit(2);
 }
 

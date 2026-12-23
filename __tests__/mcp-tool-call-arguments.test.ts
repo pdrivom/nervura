@@ -56,7 +56,7 @@ describe('a tools/call whose arguments are not an object (#2981)', () => {
     const call = (id: number, args: unknown) =>
       handle!({
         jsonrpc: '2.0', id, method: 'tools/call',
-        params: args === undefined ? { name: 'codegraph_explore' } : { name: 'codegraph_explore', arguments: args },
+        params: args === undefined ? { name: 'nervura_explore' } : { name: 'nervura_explore', arguments: args },
       } as JsonRpcRequest);
     return { call, results, errors, executed };
   }
@@ -125,9 +125,9 @@ describe('a tools/call whose arguments are not an object (#2981)', () => {
     try {
       send({ id: 1, method: 'initialize', params: {} });
       await until(() => !!reply(1));
-      send({ id: 2, method: 'tools/call', params: { name: 'codegraph_explore', arguments: 'alpha' } });
-      send({ id: 3, method: 'tools/call', params: { name: 'codegraph_status', arguments: [1] } });
-      send({ id: 4, method: 'tools/call', params: { name: 'codegraph_status' } });
+      send({ id: 2, method: 'tools/call', params: { name: 'nervura_explore', arguments: 'alpha' } });
+      send({ id: 3, method: 'tools/call', params: { name: 'nervura_status', arguments: [1] } });
+      send({ id: 4, method: 'tools/call', params: { name: 'nervura_status' } });
       await until(() => !!reply(2) && !!reply(3) && !!reply(4));
       expect(reply(2).error).toEqual({ code: -32602, message: 'Tool arguments must be an object' });
       expect(reply(3).error).toEqual({ code: -32602, message: 'Tool arguments must be an object' });

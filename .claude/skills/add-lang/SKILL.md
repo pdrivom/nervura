@@ -1,11 +1,11 @@
 ---
 name: add-lang
-description: Add tree-sitter language support to codegraph end-to-end — wire the grammar + extractor, write tests, then benchmark extraction quality and retrieval value on 3 popular real-world repos. Use when the user runs /add-lang <language> or asks to add/support a new language (e.g. Lua, Elixir, Zig, OCaml) in codegraph.
+description: Add tree-sitter language support to nervura end-to-end — wire the grammar + extractor, write tests, then benchmark extraction quality and retrieval value on 3 popular real-world repos. Use when the user runs /add-lang <language> or asks to add/support a new language (e.g. Lua, Elixir, Zig, OCaml) in nervura.
 ---
 
-# Add a language to CodeGraph
+# Add a language to Nervura
 
-Wire a new tree-sitter language into codegraph's extraction pipeline, prove it
+Wire a new tree-sitter language into nervura's extraction pipeline, prove it
 extracts real symbols on popular repos, and prove it beats no-codegraph for an
 agent. Runs **fully autonomously** — pick repos, benchmark, update docs, then
 report. **Never commit, push, publish, or tag** (house rule); leave all changes
@@ -16,7 +16,7 @@ The argument is the language token used throughout the `Language` union, e.g.
 single-token form everywhere (`csharp`, not `c#`).
 
 ## Prerequisites
-- Run from the codegraph repo root. `node`, `git`, `gh`, and a logged-in
+- Run from the nervura repo root. `node`, `git`, `gh`, and a logged-in
   `claude` CLI (the benchmark spawns real `claude -p` runs).
 - The benchmark uses the local dev build — Step 8 builds + links it on PATH.
 
@@ -99,7 +99,7 @@ These are exact, fragile wiring — match the existing style precisely:
 1. **`src/types.ts`** — TWO edits:
    - add `'<lang>',` to the `LANGUAGES` const (before `'unknown'`);
    - add `'**/*.<ext>',` to `DEFAULT_CONFIG.include`. **Don't skip this** — it's
-     the file-scan allowlist; without the glob, `codegraph init` finds **0
+     the file-scan allowlist; without the glob, `nervura init` finds **0
      files** even though detection/extraction are wired.
 2. **`src/extraction/grammars.ts`** — three maps:
    - `WASM_GRAMMAR_FILES`: `<lang>: 'tree-sitter-<lang>.wasm',`
@@ -134,7 +134,7 @@ npm run build            # tsc + copy-assets (copies any vendored *.wasm into di
 ```
 Index a small sample repo and check extraction:
 ```bash
-( cd <sample-repo> && codegraph init )
+( cd <sample-repo> && nervura init )
 node scripts/add-lang/verify-extraction.mjs <sample-repo> <lang>
 ```
 `verify-extraction.mjs` fails (exit 1) if the language isn't detected or only
@@ -171,7 +171,7 @@ needs tracing across files). Add a `"<Language>"` block to
 
 ### Step 8 — Benchmark all 3 (extraction + A/B)
 
-Make the dev build the codegraph on PATH **once**, then loop:
+Make the dev build the nervura on PATH **once**, then loop:
 ```bash
 npm run build && npm link
 scripts/add-lang/bench.sh <lang> <name> <url> "<question>" headless   # ×3
@@ -180,7 +180,7 @@ scripts/add-lang/bench.sh <lang> <name> <url> "<question>" headless   # ×3
 `verify-extraction.mjs`, then the with/without retrieval A/B via
 `scripts/agent-eval/run-all.sh` (skips the paid A/B if extraction is broken).
 Read each `parse-run.mjs` summary printed by `run-all.sh`: tool calls, file
-`Read`s, Grep/Bash, codegraph-tool calls, duration, and **cost** — for both the
+`Read`s, Grep/Bash, nervura-tool calls, duration, and **cost** — for both the
 `with` and `without` arms. After the loop, restore the dev link if needed:
 `npm run build && npm link`.
 
@@ -191,7 +191,7 @@ Read each `parse-run.mjs` summary printed by `run-all.sh`: tool calls, file
   `| <Lang> | \`.ext\` | Full support (classes, methods, …) |`.
 - **CHANGELOG.md**: add an `## [Unreleased]` section at the top (above the
   latest version) with `### Added` → a user-perspective bullet, e.g.
-  *"CodeGraph now indexes **<Lang>** (`.ext`) — functions, classes, imports, and
+  *"Nervura now indexes **<Lang>** (`.ext`) — functions, classes, imports, and
   call edges."* If `## [Unreleased]` already exists, append under it. (It's
   folded into the next versioned block at release time.)
 
@@ -202,7 +202,7 @@ Summarize for review:
   CHANGELOG + corpus.json (+ any vendored `.wasm`).
 - **Extraction** per repo: files / nodes / edges / `verify-extraction` result.
 - **A/B** per repo: `with` vs `without` (tool calls, file Reads, cost) and a
-  one-line verdict — did codegraph reduce effort, and did both arms reach a
+  one-line verdict — did nervura reduce effort, and did both arms reach a
   correct answer?
 - **Gaps / follow-ups** (node types not yet mapped, resolution edges missing,
   framework routes, etc.).

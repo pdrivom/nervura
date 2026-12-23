@@ -16,6 +16,6 @@ const ToolHandler = tools.ToolHandler ?? tools.default?.ToolHandler;
 
 const cg = CodeGraph.openSync(repo);
 const h = new ToolHandler(cg);
-const res = await h.execute('codegraph_context', { task });
+const res = await h.execute('nervura_context', { task });
 console.log(res.content?.[0]?.text ?? '(no text)');
 try { cg.close?.(); } catch {}

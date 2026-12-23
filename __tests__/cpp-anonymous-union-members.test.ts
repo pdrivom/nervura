@@ -20,7 +20,7 @@ describe('a C++ call through a member of an anonymous union', () => {
   let cg: CodeGraph;
 
   beforeAll(async () => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cpp-anonymous-union-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cpp-anonymous-union-'));
     const write = (file: string, text: string): void => {
       fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
       fs.writeFileSync(path.join(root, file), text);

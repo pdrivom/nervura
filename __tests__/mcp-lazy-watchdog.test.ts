@@ -20,7 +20,7 @@ import * as path from 'path';
 import { CodeGraph } from '../src';
 
 const BIN = path.resolve(__dirname, '../dist/bin/codegraph.js');
-const ARMED = /\[CodeGraph watchdog\] armed \(child pid (\d+)\)/;
+const ARMED = /\[Nervura watchdog\] armed \(child pid (\d+)\)/;
 
 function spawnServer(cwd: string, args: string[] = []): { child: ChildProcessWithoutNullStreams; stderr: () => string } {
   const env: NodeJS.ProcessEnv = {
@@ -114,7 +114,7 @@ describe('a direct session arms its liveness watchdog when work begins (#3250)',
     await new Promise((r) => setTimeout(r, 1000));
     expect(server.stderr()).not.toMatch(ARMED);
 
-    const call = await request(child, { id: 3, method: 'tools/call', params: { name: 'codegraph_status', arguments: {} } });
+    const call = await request(child, { id: 3, method: 'tools/call', params: { name: 'nervura_status', arguments: {} } });
     expect(call.result).toBeDefined();
     expect(server.stderr()).toMatch(ARMED);
   }, 60_000);
@@ -151,7 +151,7 @@ describe('a direct session arms its liveness watchdog when work begins (#3250)',
     const server = spawnServer(tempDir);
     child = server.child;
     await initialize(child);
-    await request(child, { id: 2, method: 'tools/call', params: { name: 'codegraph_status', arguments: {} } });
+    await request(child, { id: 2, method: 'tools/call', params: { name: 'nervura_status', arguments: {} } });
     const watchdogPid = Number(ARMED.exec(server.stderr())?.[1]);
     expect(watchdogPid).toBeGreaterThan(0);
     const exited = new Promise<number | null>((resolve) => child!.once('exit', (code) => resolve(code)));

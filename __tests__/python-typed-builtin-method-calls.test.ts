@@ -448,7 +448,7 @@ describe('sync after an edit to the file a typed local reads (#2583)', () => {
     await graph!.sync();
     const synced = getCalls(graph!, qualifiedName);
     graph!.close();
-    fs.rmSync(path.join(tmp, '.codegraph'), { recursive: true, force: true });
+    fs.rmSync(path.join(tmp, '.nervura'), { recursive: true, force: true });
     graph = await CodeGraph.init(tmp, { index: true });
     expect(synced).toEqual(getCalls(graph, qualifiedName));
     return synced;

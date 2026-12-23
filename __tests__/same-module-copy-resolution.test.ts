@@ -27,7 +27,7 @@ describe('exact-name resolution prefers the caller\'s own copy of a duplicated m
   let cg: CodeGraph | null = null;
 
   beforeEach(() => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-same-module-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-same-module-'));
     for (const mod of ['rc2', 'rcpro2']) {
       write(tempDir, `${ROOT}/${mod}/util.py`, ['def compute():', '    return 1']);
       write(tempDir, `${ROOT}/${mod}/main.py`, ['def run():', '    return compute()']);

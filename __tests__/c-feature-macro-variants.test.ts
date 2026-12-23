@@ -20,7 +20,7 @@ describe('a C call past a definition only a flag nothing sets compiles', () => {
   let cg: CodeGraph;
 
   beforeAll(async () => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-c-feature-variants-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-c-feature-variants-'));
     const write = (file: string, text: string): void => {
       fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
       fs.writeFileSync(path.join(root, file), text);

@@ -60,7 +60,7 @@ function searchCall(id: number): JsonRpcRequest {
     jsonrpc: '2.0',
     id,
     method: 'tools/call',
-    params: { name: 'codegraph_search', arguments: { query: 'alpha' } },
+    params: { name: 'nervura_search', arguments: { query: 'alpha' } },
   };
 }
 
@@ -72,7 +72,7 @@ describe('MCP index extraction-version warning (#1852)', () => {
   const extraRoots: string[] = [];
 
   beforeEach(async () => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-mcp-version-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-mcp-version-'));
     fs.writeFileSync(path.join(root, 'alpha.ts'), 'export function alpha() { return 1; }\n');
     cg = await CodeGraph.init(root, { index: false });
     await cg.indexAll();
@@ -98,23 +98,23 @@ describe('MCP index extraction-version warning (#1852)', () => {
     const state = new IndexVersionWarningState();
 
     const first = await handler.execute(
-      'codegraph_search',
+      'nervura_search',
       { query: 'alpha' },
       undefined,
       state,
     );
     const second = await handler.execute(
-      'codegraph_search',
+      'nervura_search',
       { query: 'alpha' },
       undefined,
       state,
     );
 
     expect(resultText(first)).toMatch(/index predates the running extraction engine/i);
-    expect(resultText(first)).toContain('CodeGraph v0.1.0');
+    expect(resultText(first)).toContain('Nervura v0.1.0');
     expect(resultText(first)).toContain(`extraction ${EXTRACTION_VERSION - 1}`);
     expect(resultText(first)).toContain(`extraction ${EXTRACTION_VERSION}`);
-    expect(resultText(first)).toContain('codegraph index');
+    expect(resultText(first)).toContain('nervura index');
     // Indexing stays the user's call, never the agent's.
     expect(resultText(first)).toContain("the user's decision");
     expect(resultText(second)).not.toMatch(/index predates the running extraction engine/i);
@@ -132,7 +132,7 @@ describe('MCP index extraction-version warning (#1852)', () => {
     const state = new IndexVersionWarningState();
 
     const invalid = await handler.execute(
-      'codegraph_search',
+      'nervura_search',
       { query: '' },
       undefined,
       state,
@@ -141,7 +141,7 @@ describe('MCP index extraction-version warning (#1852)', () => {
     expect(resultText(invalid)).not.toMatch(/index predates/i);
 
     const successful = await handler.execute(
-      'codegraph_search',
+      'nervura_search',
       { query: 'alpha' },
       undefined,
       state,
@@ -151,7 +151,7 @@ describe('MCP index extraction-version warning (#1852)', () => {
 
   it('does not warn for a current or never-indexed project', async () => {
     const current = await handler.execute(
-      'codegraph_search',
+      'nervura_search',
       { query: 'alpha' },
       undefined,
       new IndexVersionWarningState(),
@@ -159,22 +159,22 @@ describe('MCP index extraction-version warning (#1852)', () => {
     expect(resultText(current)).not.toMatch(/index predates/i);
 
     const currentStatus = await handler.execute(
-      'codegraph_status',
+      'nervura_status',
       {},
       undefined,
       new IndexVersionWarningState(),
     );
     expect(resultText(currentStatus)).toContain(
-      `**Index built with:** CodeGraph v`,
+      `**Index built with:** Nervura v`,
     );
     expect(resultText(currentStatus)).toContain(
-      `**Running CodeGraph:** v`,
+      `**Running Nervura:** v`,
     );
     expect(resultText(currentStatus)).toContain(
       `**Re-index recommended:** no`,
     );
 
-    const uninitializedRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-mcp-uninitialized-'));
+    const uninitializedRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-mcp-uninitialized-'));
     extraRoots.push(uninitializedRoot);
     fs.writeFileSync(path.join(uninitializedRoot, 'pending.ts'), 'export const pending = true;\n');
     const uninitialized = await CodeGraph.init(uninitializedRoot, { index: false });
@@ -182,7 +182,7 @@ describe('MCP index extraction-version warning (#1852)', () => {
     expect(uninitialized.isIndexStale()).toBe(false);
 
     const uninitializedResult = await new ToolHandler(uninitialized).execute(
-      'codegraph_search',
+      'nervura_search',
       { query: 'pending' },
       undefined,
       new IndexVersionWarningState(),
@@ -190,7 +190,7 @@ describe('MCP index extraction-version warning (#1852)', () => {
     expect(resultText(uninitializedResult)).not.toMatch(/index predates/i);
 
     const uninitializedStatus = await new ToolHandler(uninitialized).execute(
-      'codegraph_status',
+      'nervura_status',
       {},
       undefined,
       new IndexVersionWarningState(),
@@ -201,7 +201,7 @@ describe('MCP index extraction-version warning (#1852)', () => {
 
   it('tracks explicit projectPath projects independently by resolved root', async () => {
     stampStale(cg, '0.1.0');
-    const otherRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-mcp-version-other-'));
+    const otherRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-mcp-version-other-'));
     extraRoots.push(otherRoot);
     fs.mkdirSync(path.join(otherRoot, 'src'));
     fs.writeFileSync(path.join(otherRoot, 'src', 'bravo.ts'), 'export function bravo() { return 2; }\n');
@@ -212,26 +212,26 @@ describe('MCP index extraction-version warning (#1852)', () => {
 
     const state = new IndexVersionWarningState();
     const defaultFirst = await handler.execute(
-      'codegraph_search',
+      'nervura_search',
       { query: 'alpha' },
       undefined,
       state,
     );
     const otherFirst = await handler.execute(
-      'codegraph_search',
+      'nervura_search',
       { query: 'bravo', projectPath: otherRoot },
       undefined,
       state,
     );
     const otherAlias = await handler.execute(
-      'codegraph_search',
+      'nervura_search',
       { query: 'bravo', projectPath: path.join(otherRoot, 'src') },
       undefined,
       state,
     );
 
-    expect(resultText(defaultFirst)).toContain('CodeGraph v0.1.0');
-    expect(resultText(otherFirst)).toContain('CodeGraph v0.2.0');
+    expect(resultText(defaultFirst)).toContain('Nervura v0.1.0');
+    expect(resultText(otherFirst)).toContain('Nervura v0.2.0');
     expect(resultText(otherAlias)).not.toMatch(/index predates/i);
   });
 
@@ -239,15 +239,15 @@ describe('MCP index extraction-version warning (#1852)', () => {
     stampStale(cg, '0.1.0');
     const state = new IndexVersionWarningState();
 
-    const first = await handler.execute('codegraph_status', {}, undefined, state);
-    const second = await handler.execute('codegraph_status', {}, undefined, state);
+    const first = await handler.execute('nervura_status', {}, undefined, state);
+    const second = await handler.execute('nervura_status', {}, undefined, state);
 
     expect(resultText(first)).toMatch(/index predates the running extraction engine/i);
     for (const result of [first, second]) {
       const text = resultText(result);
-      expect(text).toContain(`**Index built with:** CodeGraph v0.1.0 (extraction ${EXTRACTION_VERSION - 1})`);
-      expect(text).toMatch(new RegExp(`\\*\\*Running CodeGraph:\\*\\* v.+ \\(extraction ${EXTRACTION_VERSION}\\)`));
-      expect(text).toContain('**Re-index recommended:** yes — the user can run `codegraph index`');
+      expect(text).toContain(`**Index built with:** Nervura v0.1.0 (extraction ${EXTRACTION_VERSION - 1})`);
+      expect(text).toMatch(new RegExp(`\\*\\*Running Nervura:\\*\\* v.+ \\(extraction ${EXTRACTION_VERSION}\\)`));
+      expect(text).toContain('**Re-index recommended:** yes — the user can run `nervura index`');
     }
     expect(resultText(second)).not.toMatch(/index predates the running extraction engine/i);
   });

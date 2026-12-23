@@ -38,7 +38,7 @@ function importEdges(fromFile: string): string[] {
 }
 
 async function indexed(files: Record<string, string>): Promise<void> {
-  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-from-module-'));
+  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-from-module-'));
   write(files);
   cg = await CodeGraph.init(tempDir, { index: true });
 }
@@ -121,7 +121,7 @@ describe('the module of a Python from-import links its file', () => {
     await cg!.sync();
     const synced = importEdges('packs.py');
     cg!.close();
-    fs.rmSync(path.join(tempDir, '.codegraph'), { recursive: true, force: true });
+    fs.rmSync(path.join(tempDir, '.nervura'), { recursive: true, force: true });
     cg = await CodeGraph.init(tempDir, { index: true });
     expect(synced).toEqual(importEdges('packs.py'));
     expect(synced).toEqual(['class:Registry@loader.py', 'file:loader.py@loader.py']);

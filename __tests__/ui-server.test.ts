@@ -96,14 +96,14 @@ function refuseListenOn(...refused: number[]): { mockRestore(): void } {
     });
 }
 
-describe('codegraph ui server', () => {
+describe('nervura ui server', () => {
   let tempDir: string;
   let viewerDir: string;
   let projectRoot: string;
   let server: UiServerHandle;
 
   beforeAll(async () => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-ui-server-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-ui-server-'));
 
     // A stand-in for dist/viewer: same shape (index.html + hashed assets/), so
     // the tests don't need the Svelte build to have run.
@@ -476,7 +476,7 @@ describe('resolveProjectFile — the source read chokepoint', () => {
   let projectRoot: string;
 
   beforeAll(() => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-ui-paths-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-ui-paths-'));
     projectRoot = path.join(tempDir, 'project');
     fs.mkdirSync(path.join(projectRoot, 'src'), { recursive: true });
     fs.writeFileSync(path.join(projectRoot, 'src', 'auth.ts'), 'export const token = 1;\n');
@@ -633,7 +633,7 @@ describe('security helpers', () => {
   });
 
   it('resolveStaticAsset returns null for anything that is not a file in the root', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-ui-static-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-ui-static-'));
     try {
       fs.mkdirSync(path.join(dir, 'assets'));
       fs.writeFileSync(path.join(dir, 'index.html'), 'x');
@@ -742,7 +742,7 @@ describe('port fallback on each platform', () => {
   it('leaves the pinned in-use message and other failures as they were', () => {
     expect(
       describeBindFailure(bindError('EADDRINUSE', 8080), 8080, { port: 8080, fallback: false }, 'win32').message
-    ).toBe('Port 8080 is already in use. Pick another with --port, or omit --port to let CodeGraph find a free one.');
+    ).toBe('Port 8080 is already in use. Pick another with --port, or omit --port to let Nervura find a free one.');
     const other = bindError('EADDRNOTAVAIL', 4747);
     expect(describeBindFailure(other, 4747, { port: 4747, fallback: true }, 'linux')).toBe(other);
   });

@@ -25,11 +25,11 @@ function affected(cwd: string, args: string[]): string[] {
   return out.split('\n').map((s) => s.trim()).filter(Boolean);
 }
 
-describe('codegraph affected — test-file conventions (#1507)', () => {
+describe('nervura affected — test-file conventions (#1507)', () => {
   let dir: string;
 
   beforeAll(async () => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-affected-conv-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-affected-conv-'));
     const w = (rel: string, body: string) => {
       fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
       fs.writeFileSync(path.join(dir, rel), body);

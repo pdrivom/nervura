@@ -142,10 +142,10 @@ function ready(root: string, project: Project): Promise<void> {
     if (isWalValveAbort(err)) {
       project.retryDelayMs = Math.min(project.retryDelayMs > 0 ? project.retryDelayMs * 2 : VALVE_RETRY_BASE_MS, VALVE_RETRY_MAX_MS);
       project.retryAt = Date.now() + project.retryDelayMs;
-      process.stderr.write(`[CodeGraph MCP] Catch-up sync failed for ${root}: ${message} Trying again in ${Math.round(project.retryDelayMs / 1000)}s.\n`);
+      process.stderr.write(`[Nervura MCP] Catch-up sync failed for ${root}: ${message} Trying again in ${Math.round(project.retryDelayMs / 1000)}s.\n`);
       return;
     }
-    process.stderr.write(`[CodeGraph MCP] Catch-up sync failed for ${root}: ${message}\n`);
+    process.stderr.write(`[Nervura MCP] Catch-up sync failed for ${root}: ${message}\n`);
   }).finally(() => {
     if (project.gate === gate) project.gate = null;
   });
@@ -203,10 +203,10 @@ async function activate(root: string, project: Project): Promise<void> {
   }
   const disabled = watchDisabledReason(root);
   if (disabled) {
-    process.stderr.write(`[CodeGraph MCP] File watcher disabled for ${root} — ${disabled}.\n`);
+    process.stderr.write(`[Nervura MCP] File watcher disabled for ${root} — ${disabled}.\n`);
   } else {
     if (project.cg.watch(project.options)) {
-      process.stderr.write(`[CodeGraph MCP] File watcher active for ${root} — graph will auto-sync on changes\n`);
+      process.stderr.write(`[Nervura MCP] File watcher active for ${root} — graph will auto-sync on changes\n`);
     }
   }
   await project.cg.sync();
@@ -241,6 +241,6 @@ function daemonCatchUp(socket: Socket): Promise<void> {
     socket.on('data', onData);
     socket.once('close', finish);
     socket.write(JSON.stringify({ jsonrpc: '2.0', id: 'project-catchup', method: 'tools/call',
-      params: { name: 'codegraph_status', arguments: {} } }) + '\n');
+      params: { name: 'nervura_status', arguments: {} } }) + '\n');
   });
 }

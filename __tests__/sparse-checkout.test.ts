@@ -120,7 +120,7 @@ describe('a repository with tracked files off the disk', () => {
     git('config', 'user.email', 'test@example.invalid');
     git('config', 'user.name', 'Test');
     git('config', 'commit.gpgsign', 'false');
-    fs.writeFileSync(path.join(root, '.gitignore'), '.codegraph/\n');
+    fs.writeFileSync(path.join(root, '.gitignore'), '.nervura/\n');
     write('kept/Here.java');
     write('kept/deep/There.java');
     write('away/one/two/Gone.java');

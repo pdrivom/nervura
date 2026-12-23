@@ -34,13 +34,13 @@ function sourcedFiles(text: string): string[] {
   return out;
 }
 
-describe('codegraph_explore — NL-stopword collision guard', () => {
+describe('nervura_explore — NL-stopword collision guard', () => {
   let testDir: string;
   let cg: CodeGraph;
   let handler: ToolHandler;
 
   beforeEach(async () => {
-    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-stopword-'));
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-stopword-'));
 
     // --- The collision file: an unrelated class whose methods are ordinary
     // English words ("check", "drain", "fire" — the only defs of those names).
@@ -93,7 +93,7 @@ describe('codegraph_explore — NL-stopword collision guard', () => {
   });
 
   async function explore(query: string): Promise<string> {
-    const res = await handler.execute('codegraph_explore', { query });
+    const res = await handler.execute('nervura_explore', { query });
     expect(res.isError).toBeFalsy();
     return res.content[0]!.text;
   }
@@ -124,7 +124,7 @@ describe('codegraph_explore — NL-stopword collision guard', () => {
   });
 });
 
-describe('codegraph_explore — interface members never corroborate a bare word', () => {
+describe('nervura_explore — interface members never corroborate a bare word', () => {
   let testDir: string;
   let cg: CodeGraph;
 
@@ -140,7 +140,7 @@ describe('codegraph_explore — interface members never corroborate a bare word'
     // token named in that file, so the English word "main" seeded `main()` into
     // the named-first tier and the file outranked the ones about the extension
     // host itself.
-    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-iface-corroboration-'));
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-iface-corroboration-'));
     const src = path.join(testDir, 'src');
     fs.mkdirSync(src, { recursive: true });
     fs.writeFileSync(path.join(src, 'serverMain.ts'),
@@ -167,7 +167,7 @@ describe('codegraph_explore — interface members never corroborate a bare word'
     cg = CodeGraph.initSync(testDir);
     await cg.indexAll();
 
-    const res = await new ToolHandler(cg).execute('codegraph_explore', {
+    const res = await new ToolHandler(cg).execute('nervura_explore', {
       query: 'how does the extension host talk to the main process',
     });
     const files = sourcedFiles(res.content[0].text as string);

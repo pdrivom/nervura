@@ -78,7 +78,7 @@ describe('#1711 explore — trimmed file names its elisions', () => {
   let response: string;
 
   beforeAll(async () => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-1711-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-1711-'));
     fs.writeFileSync(path.join(dir, 'package.json'), '{"name":"cg1711","version":"1.0.0"}\n');
     const srcDir = path.join(dir, 'src');
     fs.mkdirSync(srcDir);
@@ -109,7 +109,7 @@ describe('#1711 explore — trimmed file names its elisions', () => {
 
     cg = CodeGraph.initSync(dir);
     await cg.indexAll();
-    const result = await new ToolHandler(cg).execute('codegraph_explore', {
+    const result = await new ToolHandler(cg).execute('nervura_explore', {
       query:
         'In this repos ESPN draft observer (espn-draft-observer.ts), name in order the chain of methods from scrapeFullDraftState to the method that calls storage.saveDraftState. One line.',
     });

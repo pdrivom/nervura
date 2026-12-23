@@ -21,7 +21,7 @@ describe('C++ lookups', () => {
   let context: ResolutionContext;
 
   beforeEach(async () => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cpp-memos-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cpp-memos-'));
     fs.mkdirSync(path.join(root, 'include/acme'), { recursive: true });
     fs.mkdirSync(path.join(root, 'src/a'), { recursive: true });
     fs.mkdirSync(path.join(root, 'src/b'), { recursive: true });

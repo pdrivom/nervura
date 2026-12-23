@@ -63,7 +63,7 @@ describe('CG-28 — a declaration-only file does not outrank implementation on a
     process.env.CODEGRAPH_EXPLORE_DEBUG = sidecar;
     let text: string;
     try {
-      text = (await new ToolHandler(cg).execute('codegraph_explore', { query })).content?.[0]?.text ?? '';
+      text = (await new ToolHandler(cg).execute('nervura_explore', { query })).content?.[0]?.text ?? '';
     } finally {
       if (previous === undefined) delete process.env.CODEGRAPH_EXPLORE_DEBUG;
       else process.env.CODEGRAPH_EXPLORE_DEBUG = previous;
@@ -79,9 +79,9 @@ describe('CG-28 — a declaration-only file does not outrank implementation on a
   let typed: { report: ExploreDiagnosticReport; text: string };
 
   beforeAll(async () => {
-    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cg28-'));
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cg28-'));
     fs.cpSync(FIXTURE_SRC, testDir, { recursive: true });
-    fs.rmSync(path.join(testDir, '.codegraph'), { recursive: true, force: true });
+    fs.rmSync(path.join(testDir, '.nervura'), { recursive: true, force: true });
     sidecar = path.join(testDir, 'explore-diag.jsonl');
 
     cg = CodeGraph.initSync(testDir);

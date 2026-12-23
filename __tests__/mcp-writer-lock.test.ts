@@ -226,7 +226,7 @@ describe('reader-only MCP engine (#1963)', () => {
     const owner = JSON.stringify({ pid: process.pid, mode: 'daemon', startedAt: Date.now() });
     fs.writeFileSync(lockPath, owner);
     fs.writeFileSync(path.join(root, 'app.ts'), 'export function changedSymbol() { return 2; }\n');
-    const { db } = createDatabase(path.join(root, '.codegraph', 'codegraph.db'), { readOnly: true });
+    const { db } = createDatabase(path.join(root, '.nervura', 'codegraph.db'), { readOnly: true });
     const version = db.pragma('data_version', { simple: true });
     // readOnly overrides watching, pool workers, and writer acquisition.
     engine = new BuiltMCPEngine({ readOnly: true, watch: true, queryPool: true, writerLockRoot: root });
@@ -238,7 +238,7 @@ describe('reader-only MCP engine (#1963)', () => {
         engine.retryInitializeSync(empty);
       }
       const args = mode === 'explicit' ? { projectPath: root } : {};
-      const result = await engine.getToolHandler().execute('codegraph_search', { ...args, query: 'originalSymbol' });
+      const result = await engine.getToolHandler().execute('nervura_search', { ...args, query: 'originalSymbol' });
       expect(result.isError).not.toBe(true);
       expect(result.content[0].text).toContain('originalSymbol');
       fs.writeFileSync(path.join(root, 'added.ts'), 'export function addedSymbol() {}\n');
@@ -256,7 +256,7 @@ describe('reader-only MCP engine (#1963)', () => {
     fs.writeFileSync(path.join(root, 'app.ts'), 'export function changedSymbol() {}\n');
     engine = new BuiltMCPEngine({ watch: false });
     await engine.ensureInitialized(root);
-    const result = await engine.getToolHandler().execute('codegraph_search', { query: 'changedSymbol' });
+    const result = await engine.getToolHandler().execute('nervura_search', { query: 'changedSymbol' });
     expect(result.isError).not.toBe(true);
     expect(result.content[0].text).toContain('changedSymbol');
   });

@@ -28,7 +28,7 @@ function write(root: string, files: Record<string, string>): void {
 
 /** Index `files` (relative to the temp dir) as a project rooted at `projectDir`. */
 async function index(files: Record<string, string>, projectDir = ''): Promise<CodeGraph> {
-  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-undeclared-pkg-'));
+  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-undeclared-pkg-'));
   write(tempDir, files);
   cg = await CodeGraph.init(path.join(tempDir, projectDir), { index: true });
   return cg;
@@ -121,7 +121,7 @@ describe('a name imported from an installed package the manifest does not list',
   });
 
   it('links to no project export when the project is opened through a link out of the monorepo that hoists it', async () => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-undeclared-pkg-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-undeclared-pkg-'));
     write(tempDir, { ...installed('react-hook-form', 'mono'), 'mono/apps/app/main.ts': MAIN, 'mono/apps/app/decoy.ts': DECOY });
     fs.mkdirSync(path.join(tempDir, 'elsewhere'));
     fs.symlinkSync(path.join(tempDir, 'mono/apps/app'), path.join(tempDir, 'elsewhere/app'), 'junction');
@@ -131,7 +131,7 @@ describe('a name imported from an installed package the manifest does not list',
 
   it("links to no project export when pnpm's store holds it", async () => {
     // pnpm: node_modules/<name> links into node_modules/.pnpm/<name>@<v>/node_modules/<name>.
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-undeclared-pkg-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-undeclared-pkg-'));
     write(tempDir, { ...installed('react-hook-form', 'node_modules/.pnpm/react-hook-form@7.0.0'), 'main.ts': MAIN, 'decoy.ts': DECOY });
     fs.symlinkSync(path.join(tempDir, 'node_modules/.pnpm/react-hook-form@7.0.0/node_modules/react-hook-form'),
       path.join(tempDir, 'node_modules/react-hook-form'), 'junction');
@@ -140,7 +140,7 @@ describe('a name imported from an installed package the manifest does not list',
   });
 
   it('links to no project export when the nearest node_modules holds a broken link and a parent one holds the package', async () => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-undeclared-pkg-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-undeclared-pkg-'));
     write(tempDir, { ...installed('react-hook-form'), 'app/main.ts': MAIN, 'app/decoy.ts': DECOY });
     fs.mkdirSync(path.join(tempDir, 'app/node_modules'));
     fs.symlinkSync(path.join(tempDir, 'gone'), path.join(tempDir, 'app/node_modules/react-hook-form'), 'junction');
@@ -149,7 +149,7 @@ describe('a name imported from an installed package the manifest does not list',
   });
 
   it.runIf(process.platform !== 'win32')('finishes indexing when an installed package.json is a FIFO', async () => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-undeclared-pkg-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-undeclared-pkg-'));
     write(tempDir, { 'main.ts': MAIN, 'decoy.ts': DECOY });
     fs.mkdirSync(path.join(tempDir, 'node_modules/react-hook-form'), { recursive: true });
     execFileSync('mkfifo', [path.join(tempDir, 'node_modules/react-hook-form/package.json')]);
@@ -233,7 +233,7 @@ describe('an undeclared specifier with no install evidence keeps linking', () =>
 
   it('a sibling package that node_modules links back into the project', async () => {
     // As a workspace install leaves it: a link in node_modules.
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-undeclared-pkg-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-undeclared-pkg-'));
     write(tempDir, {
       'packages/kit/package.json': JSON.stringify({ name: 'acme-kit', main: 'src/index.ts' }),
       'packages/kit/src/index.ts': 'export function makeKit() { return 1; }\n',
@@ -247,7 +247,7 @@ describe('an undeclared specifier with no install evidence keeps linking', () =>
 
   it('a sibling package linked from node_modules when the project is opened through a link', async () => {
     // macOS's tmpdir is such a path: /var is a link to /private/var.
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-undeclared-pkg-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-undeclared-pkg-'));
     write(tempDir, {
       'real/packages/kit/package.json': JSON.stringify({ name: 'acme-kit', main: 'src/index.ts' }),
       'real/packages/kit/src/index.ts': 'export function makeKit() { return 1; }\n',
@@ -261,7 +261,7 @@ describe('an undeclared specifier with no install evidence keeps linking', () =>
   });
 
   it('a subpath of the indexed package itself, which a parent node_modules links to', async () => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-undeclared-pkg-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-undeclared-pkg-'));
     write(tempDir, {
       'app/util.ts': 'export function fmt() { return 1; }\n',
       'app/src/main.ts': "import { fmt } from 'acme-app/util';\nexport function run() {\n  return fmt();\n}\n",
@@ -273,7 +273,7 @@ describe('an undeclared specifier with no install evidence keeps linking', () =>
   });
 
   it("a worktree whose node_modules links to the main checkout's", async () => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-undeclared-pkg-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-undeclared-pkg-'));
     const tree = {
       'packages/sib/package.json': JSON.stringify({ name: '@acme/sib', main: 'src/index.ts' }),
       'packages/sib/src/index.ts': 'export function sibFn() { return 1; }\n',
@@ -289,7 +289,7 @@ describe('an undeclared specifier with no install evidence keeps linking', () =>
   });
 
   it('a sibling package under a packages folder that links out of the project', async () => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-undeclared-pkg-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-undeclared-pkg-'));
     write(tempDir, {
       'outside/kit/package.json': JSON.stringify({ name: 'acme-kit', main: 'src/index.ts' }),
       'outside/kit/src/index.ts': 'export function makeKit() { return 1; }\n',
@@ -303,7 +303,7 @@ describe('an undeclared specifier with no install evidence keeps linking', () =>
   });
 
   it('a sibling package in a folder whose name starts with two dots', async () => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-undeclared-pkg-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-undeclared-pkg-'));
     write(tempDir, {
       '..kit/package.json': JSON.stringify({ name: 'acme-kit', main: 'src/index.ts' }),
       '..kit/src/index.ts': 'export function makeKit() { return 1; }\n',
@@ -316,7 +316,7 @@ describe('an undeclared specifier with no install evidence keeps linking', () =>
   });
 
   it('an alias, when a node_modules above the link the project was opened through holds that name', async () => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-undeclared-pkg-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-undeclared-pkg-'));
     write(tempDir, {
       ...installed('ui', 'home'),
       'work/app/webpack.config.js': "module.exports = { resolve: { alias: { ui: require('path').resolve(__dirname, 'src/ds') } } };\n",
@@ -401,7 +401,7 @@ describe('an undeclared specifier with no install evidence keeps linking', () =>
   });
 
   it('a sibling package when the project itself lives inside a node_modules folder', async () => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-undeclared-pkg-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-undeclared-pkg-'));
     write(tempDir, {
       'node_modules/@acme/core/package.json': JSON.stringify({ name: '@acme/core', main: 'src/index.ts' }),
       'node_modules/@acme/core/src/index.ts': 'export function useCore() { return 1; }\n',

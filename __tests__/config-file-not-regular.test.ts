@@ -42,7 +42,7 @@ const FILES: Record<string, string> = {
   'sub/b.ts': "import { libFn } from '@pipes/lib';\nexport const b = libFn();\n",
   'sub/.gitignore': 'ignored/\n',
   '.gitignore': 'node_modules/\n',
-  'codegraph.json': JSON.stringify({ exclude: ['skipped/**'] }),
+  'nervura.json': JSON.stringify({ exclude: ['skipped/**'] }),
   'go.mod': 'module example.com/pipes\n\ngo 1.21\n',
   'main.go': 'package main\n\nimport "example.com/pipes/pkg/util"\n\nfunc main() { util.Util() }\n',
   'pkg/util/util.go': 'package util\n\nfunc Util() {}\n',
@@ -79,8 +79,8 @@ const REPORTED = [
   'oh-package.json5',
   'go.mod',
   '.gitignore',
-  'codegraph.json',
-  '.codegraph/.gitignore',
+  'nervura.json',
+  '.nervura/.gitignore',
   'sub/package.json',
   'sub/.gitignore',
   'src/P.vbproj',
@@ -166,12 +166,12 @@ function expectFinished(run: Run | undefined, what: string): void {
   expect(finished(run), `${what}: ${finished(run)}\n${run?.output ?? ''}`).toBe('exit 0');
 }
 
-describe.runIf(posix)('a FIFO under a name CodeGraph reads (#3308)', () => {
+describe.runIf(posix)('a FIFO under a name Nervura reads (#3308)', () => {
   let base: string;
   const runs = new Map<string, { init?: Run; explore?: Run; sync?: Run; fifoAfterInit?: boolean; fifoAfterSync?: boolean }>();
 
   beforeAll(async () => {
-    base = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-not-regular-'));
+    base = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-not-regular-'));
     const tasks = NAMES.map((name, i) => async () => {
       const result: NonNullable<ReturnType<typeof runs.get>> = {};
       runs.set(name, result);
@@ -232,13 +232,13 @@ describe.runIf(posix)('a FIFO under a name CodeGraph reads (#3308)', () => {
     const dir = path.join(base, 'lock');
     writeProject(dir, { 'a.ts': 'export const a = 1;\n' });
     expectFinished(await cli('init', '-i', '-y', dir), 'init');
-    const lock = makeFifo(dir, '.codegraph/codegraph.lock');
+    const lock = makeFifo(dir, '.nervura/codegraph.lock');
     fs.appendFileSync(path.join(dir, 'a.ts'), 'export const b = 2;\n');
     const sync = await cli('sync', dir);
     expect(sync.killed, sync.output).toBe(false);
     expect(sync.status).not.toBe(0);
     expect(sync.output).toMatch(/locked by another process/);
-    expect(sync.output).toMatch(/codegraph unlock/);
+    expect(sync.output).toMatch(/nervura unlock/);
     // `unlock` removes it without opening it.
     expectFinished(await cli('unlock', dir), 'unlock');
     expect(fs.existsSync(lock)).toBe(false);
@@ -254,7 +254,7 @@ describe.runIf(posix)('a FIFO under a name CodeGraph reads (#3308)', () => {
     let dir: string;
 
     beforeAll(() => {
-      dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-not-regular-helpers-'));
+      dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-not-regular-helpers-'));
     });
     afterAll(() => {
       fs.rmSync(dir, { recursive: true, force: true });
@@ -318,16 +318,16 @@ describe.runIf(posix)('a FIFO under a name CodeGraph reads (#3308)', () => {
     let dir: string;
 
     beforeAll(() => {
-      dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-not-regular-writeback-'));
+      dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-not-regular-writeback-'));
     });
     afterAll(() => {
       fs.rmSync(dir, { recursive: true, force: true });
     });
 
-    it('codegraph.json: adding patterns to a FIFO fails at once and writes nothing', async () => {
+    it('nervura.json: adding patterns to a FIFO fails at once and writes nothing', async () => {
       const project = path.join(dir, 'config');
       fs.mkdirSync(project);
-      const fifo = makeFifo(project, 'codegraph.json');
+      const fifo = makeFifo(project, 'nervura.json');
       const reader = fs.openSync(fifo, fs.constants.O_RDONLY | NONBLOCK);
       try {
         const run = await script(
@@ -344,10 +344,10 @@ describe.runIf(posix)('a FIFO under a name CodeGraph reads (#3308)', () => {
       }
     });
 
-    it('.codegraph/.gitignore: neither the repair on open nor `--local-only` writes into a FIFO', async () => {
+    it('.nervura/.gitignore: neither the repair on open nor `--local-only` writes into a FIFO', async () => {
       const project = path.join(dir, 'ignore');
-      fs.mkdirSync(path.join(project, '.codegraph'), { recursive: true });
-      const fifo = makeFifo(project, '.codegraph/.gitignore');
+      fs.mkdirSync(path.join(project, '.nervura'), { recursive: true });
+      const fifo = makeFifo(project, '.nervura/.gitignore');
       const reader = fs.openSync(fifo, fs.constants.O_RDONLY | NONBLOCK);
       try {
         const run = await script(
@@ -374,7 +374,7 @@ describe('a regular file under those names is read and written as before', () =>
   let cg: CodeGraph | undefined;
 
   beforeAll(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-regular-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-regular-'));
   });
   afterAll(() => {
     cg?.destroy();
@@ -415,7 +415,7 @@ describe('a regular file under those names is read and written as before', () =>
       'skipped/c.ts': 'export const c = 3;\n',
     });
     fs.symlinkSync(path.join(project, 'real/gitignore'), path.join(project, '.gitignore'));
-    fs.symlinkSync(path.join(project, 'real/codegraph.json'), path.join(project, 'codegraph.json'));
+    fs.symlinkSync(path.join(project, 'real/codegraph.json'), path.join(project, 'nervura.json'));
     fs.symlinkSync(path.join(project, 'real/go.mod'), path.join(project, 'go.mod'));
     cg = CodeGraph.initSync(project);
     await cg.indexAll();

@@ -27,7 +27,7 @@ describe('calls through an alias binding reach the aliased symbol', () => {
   });
 
   const index = async (files: Record<string, string>): Promise<void> => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-alias-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-alias-'));
     for (const [name, content] of Object.entries(files)) {
       fs.writeFileSync(path.join(dir, name), content);
     }

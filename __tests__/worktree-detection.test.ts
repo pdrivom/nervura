@@ -103,7 +103,7 @@ describe('detectWorktreeIndexMismatch (issue #155)', () => {
     const msg = worktreeMismatchWarning(detectWorktreeIndexMismatch(worktree, mainRepo)!);
     expect(msg).toContain(real(worktree));
     expect(msg).toContain(real(mainRepo));
-    expect(msg).toContain('Run "codegraph init" in this worktree');
+    expect(msg).toContain('Run "nervura init" in this worktree');
     expect(msg).not.toContain('init -i');
   });
 
@@ -121,8 +121,8 @@ describe('detectWorktreeIndexMismatch (issue #155)', () => {
  * tells the agent to, and doesn't name the `-i` flag, which does nothing now.
  */
 function expectAgentAdvice(text: string): void {
-  expect(text).toContain('The user can run "codegraph init" in this worktree');
-  expect(text).not.toContain('Run "codegraph init');
+  expect(text).toContain('The user can run "nervura init" in this worktree');
+  expect(text).not.toContain('Run "nervura init');
   expect(text).not.toContain('init -i');
 }
 
@@ -233,9 +233,9 @@ describe('worktree mismatch surfaces on hot read tools (issue #155)', () => {
     fs.rmSync(mainRepo, { recursive: true, force: true });
   });
 
-  it('prefixes a compact notice on codegraph_search run from a nested worktree', async () => {
+  it('prefixes a compact notice on nervura_search run from a nested worktree', async () => {
     handler.setDefaultProjectHint(worktree);
-    const res = await handler.execute('codegraph_search', { query: 'mainOnly' });
+    const res = await handler.execute('nervura_search', { query: 'mainOnly' });
     const text = res.content[0].text;
     expect(res.isError).toBeFalsy();
     expect(text).toContain('different git worktree');
@@ -245,13 +245,13 @@ describe('worktree mismatch surfaces on hot read tools (issue #155)', () => {
 
   it('does NOT prefix when the default project is the main checkout itself', async () => {
     handler.setDefaultProjectHint(mainRepo);
-    const res = await handler.execute('codegraph_search', { query: 'mainOnly' });
+    const res = await handler.execute('nervura_search', { query: 'mainOnly' });
     expect(res.content[0].text).not.toContain('different git worktree');
   });
 
-  it('still shows the verbose warning on codegraph_status', async () => {
+  it('still shows the verbose warning on nervura_status', async () => {
     handler.setDefaultProjectHint(worktree);
-    const res = await handler.execute('codegraph_status', {});
+    const res = await handler.execute('nervura_status', {});
     const text = res.content[0].text;
     expect(text).toContain('different git working tree');
     expect(text).toContain(real(worktree));
@@ -261,7 +261,7 @@ describe('worktree mismatch surfaces on hot read tools (issue #155)', () => {
   it('caches detection — a later tool call needs no further git spawn', async () => {
     handler.setDefaultProjectHint(worktree);
     // First call computes + caches the mismatch (this is the only git spawn).
-    const first = await handler.execute('codegraph_search', { query: 'mainOnly' });
+    const first = await handler.execute('nervura_search', { query: 'mainOnly' });
     expect(first.content[0].text).toContain('different git worktree');
 
     // Make git unreachable. A fresh detection would now return null (no notice);
@@ -269,7 +269,7 @@ describe('worktree mismatch surfaces on hot read tools (issue #155)', () => {
     const savedPath = process.env.PATH;
     process.env.PATH = '';
     try {
-      const second = await handler.execute('codegraph_explore', { query: 'mainOnly' });
+      const second = await handler.execute('nervura_explore', { query: 'mainOnly' });
       expect(second.content[0].text).toContain('different git worktree');
     } finally {
       process.env.PATH = savedPath;
@@ -337,7 +337,7 @@ describe('worktree mismatch verdict re-resolves when the index root changes (iss
 
     // Phase 1: the index genuinely belongs to a different working tree (the main
     // checkout) → warn, and cache that verdict.
-    const before = await handler.execute('codegraph_status', {});
+    const before = await handler.execute('nervura_status', {});
     expect(before.content[0].text).toContain('different git working tree');
     expect(before.content[0].text).toContain(real(mainRepo));
 
@@ -347,7 +347,7 @@ describe('worktree mismatch verdict re-resolves when the index root changes (iss
     // recomputed to "no mismatch" — not served stale from before.
     handler.setDefaultCodeGraph(worktreeCg);
 
-    const after = await handler.execute('codegraph_status', {});
+    const after = await handler.execute('nervura_status', {});
     expect(after.content[0].text).not.toContain('different git working tree');
   });
 });

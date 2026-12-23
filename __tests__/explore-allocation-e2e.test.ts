@@ -84,7 +84,7 @@ function destroyProject(project?: Project): void {
 async function explore(project: Project, query: string) {
   // Outside the project root on purpose: a sidecar written INTO the indexed tree
   // is a new file the watcher can pick up mid-suite.
-  const sidecar = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-alloc-diag-')), 'report.jsonl');
+  const sidecar = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-alloc-diag-')), 'report.jsonl');
   const previous = process.env[DEBUG_ENV];
   process.env[DEBUG_ENV] = sidecar;
   // This file is about how the tier's budget is split and spent. A query
@@ -94,7 +94,7 @@ async function explore(project: Project, query: string) {
   process.env.CODEGRAPH_EXPLORE_NAMED_SIZING = '0';
   let result;
   try {
-    result = await project.handler.execute('codegraph_explore', { query });
+    result = await project.handler.execute('nervura_explore', { query });
   } finally {
     if (previous === undefined) delete process.env[DEBUG_ENV];
     else process.env[DEBUG_ENV] = previous;
@@ -252,7 +252,7 @@ import {
   let run: Awaited<ReturnType<typeof explore>>;
 
   beforeAll(async () => {
-    project = await buildProject('codegraph-alloc-selfquery-', {
+    project = await buildProject('nervura-alloc-selfquery-', {
       [ALLOCATOR]: ALLOCATOR_SOURCE,
       [HELPER]: `
 /** Budget arithmetic the explore output allocator leans on. */
@@ -537,7 +537,7 @@ ${[
   let targetSize = 0;
 
   beforeAll(async () => {
-    project = await buildProject('codegraph-alloc-cg21-', {
+    project = await buildProject('nervura-alloc-cg21-', {
       [TARGET]: TARGET_SOURCE,
       [RESPONSE]: RESPONSE_SOURCE,
       [APPLICATION]: `
@@ -733,7 +733,7 @@ export function reconcileLedgerEntry${n}(rows: string[], fallback: string, separ
   let run: Awaited<ReturnType<typeof explore>>;
 
   beforeAll(async () => {
-    project = await buildProject('codegraph-alloc-cg21-carry-', {
+    project = await buildProject('nervura-alloc-cg21-carry-', {
       [SPRAWL]: `
 import { Absorber } from '../render/absorber';
 
@@ -859,7 +859,7 @@ export class InventoryLedger${n} {
   }
 }
 `;
-    project = await buildProject('codegraph-alloc-degenerate-', {
+    project = await buildProject('nervura-alloc-degenerate-', {
       'src/ledger/one.ts': twin(1),
       'src/ledger/two.ts': twin(2),
       'src/ledger/three.ts': twin(3),
@@ -940,7 +940,7 @@ export class ${name}Service {
   }
 }
 `;
-    project = await buildProject('codegraph-alloc-diffuse-', {
+    project = await buildProject('nervura-alloc-diffuse-', {
       'src/services/auth.ts': subsystem('Auth', 'authorize'),
       'src/services/billing.ts': subsystem('Billing', 'charge'),
       'src/services/search.ts': subsystem('Search', 'query'),

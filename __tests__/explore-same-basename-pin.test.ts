@@ -174,12 +174,12 @@ let cg: CodeGraph;
 
 /** One explore call plus the CG-4 diagnostic for it. */
 async function explore(query: string): Promise<{ text: string; report: ExploreDiagnosticReport }> {
-  const sidecar = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-same-basename-diag-')), 'r.jsonl');
+  const sidecar = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-same-basename-diag-')), 'r.jsonl');
   const previous = process.env.CODEGRAPH_EXPLORE_DEBUG;
   process.env.CODEGRAPH_EXPLORE_DEBUG = sidecar;
   let text = '';
   try {
-    const res = await new ToolHandler(cg).execute('codegraph_explore', { query });
+    const res = await new ToolHandler(cg).execute('nervura_explore', { query });
     text = res.content?.[0]?.text ?? '';
   } finally {
     if (previous === undefined) delete process.env.CODEGRAPH_EXPLORE_DEBUG;
@@ -224,7 +224,7 @@ function completeNamedBodies(response: string): number {
 }
 
 beforeAll(async () => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-same-basename-'));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-same-basename-'));
   for (const [file, source] of [[REGISTRY, registrySource()], [HELPER, helperSource()]] as const) {
     fs.mkdirSync(path.join(dir, path.dirname(file)), { recursive: true });
     fs.writeFileSync(path.join(dir, file), source);

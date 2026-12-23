@@ -331,12 +331,12 @@ export class Daemon {
       const info: WriterLockInfo = { pid: process.pid, mode: 'daemon', startedAt: Date.now(), ready: false };
       if (swapWriterLock(this.projectRoot, this.handoverFrom, info)) {
         writer = { kind: 'acquired', pidPath: writer.pidPath, info };
-        process.stderr.write(`[CodeGraph daemon] Took over the writer lock from launcher pid ${this.handoverFrom}, which stopped an older daemon.\n`);
+        process.stderr.write(`[Nervura daemon] Took over the writer lock from launcher pid ${this.handoverFrom}, which stopped an older daemon.\n`);
       }
     }
     if (writer.kind === 'taken') {
       const msg = writerLockHeldMessage(writer.existing, writer.pidPath);
-      process.stderr.write(`[CodeGraph daemon] ${msg}\n`);
+      process.stderr.write(`[Nervura daemon] ${msg}\n`);
       this.cleanupLockfile();
       throw new Error(msg);
     }
@@ -369,7 +369,7 @@ export class Daemon {
     if (candidates.length < every.length) {
       try { fs.unlinkSync(every[0]!); } catch { /* not-exists is fine */ }
       process.stderr.write(
-        `[CodeGraph daemon] Other users can write to ${path.dirname(every[0]!)}; binding ${candidates[0]!} instead.\n`
+        `[Nervura daemon] Other users can write to ${path.dirname(every[0]!)}; binding ${candidates[0]!} instead.\n`
       );
     }
     const listen = (socketPath: string): Promise<net.Server> =>
@@ -394,7 +394,7 @@ export class Daemon {
       bound = await bindFirstUsableSocket(candidates, listen, {
         onRelocate: (from, to, code) =>
           process.stderr.write(
-            `[CodeGraph daemon] Socket ${from} unusable (${code}); relocating to ${to}.\n`
+            `[Nervura daemon] Socket ${from} unusable (${code}); relocating to ${to}.\n`
           ),
       });
     } catch (err) {
@@ -447,7 +447,7 @@ export class Daemon {
     registerDaemon({ root: this.projectRoot, ...lock });
 
     process.stderr.write(
-      `[CodeGraph daemon] Listening on ${this.socketPath} (pid ${process.pid}, v${CodeGraphPackageVersion}). Idle timeout ${this.idleTimeoutMs}ms.\n`
+      `[Nervura daemon] Listening on ${this.socketPath} (pid ${process.pid}, v${CodeGraphPackageVersion}). Idle timeout ${this.idleTimeoutMs}ms.\n`
     );
 
     // No clients yet: arm the idle timer immediately so a daemon that nobody
@@ -496,7 +496,7 @@ export class Daemon {
       clearInterval(this.rootCheckTimer);
       this.rootCheckTimer = null;
     }
-    process.stderr.write(`[CodeGraph daemon] Shutting down (${reason}; clients=${this.clients.size}).\n`);
+    process.stderr.write(`[Nervura daemon] Shutting down (${reason}; clients=${this.clients.size}).\n`);
     for (const session of [...this.clients]) {
       try { session.stop(); } catch { /* best-effort */ }
     }
@@ -666,10 +666,10 @@ export class Daemon {
     }
     if (this.projectGoneSince === null) {
       this.projectGoneSince = now;
-      process.stderr.write(`[CodeGraph daemon] The project looks gone (${reason}); exiting if it is still gone in ${Math.round(this.rootGoneGraceMs / 1000)}s.\n`);
+      process.stderr.write(`[Nervura daemon] The project looks gone (${reason}); exiting if it is still gone in ${Math.round(this.rootGoneGraceMs / 1000)}s.\n`);
     }
     if (now - this.projectGoneSince < this.rootGoneGraceMs) return false;
-    process.stderr.write(`[CodeGraph daemon] The project is gone (${reason}); exiting.\n`);
+    process.stderr.write(`[Nervura daemon] The project is gone (${reason}); exiting.\n`);
     void this.stop('project removed');
     return true;
   }
@@ -687,7 +687,7 @@ export class Daemon {
     if (this.stopping) return false;
     const reason = changed();
     if (!reason) return false;
-    process.stderr.write(`[CodeGraph daemon] ${reason}; exiting so the next session starts a daemon from the current install.\n`);
+    process.stderr.write(`[Nervura daemon] ${reason}; exiting so the next session starts a daemon from the current install.\n`);
     void this.stop('install changed');
     return true;
   }
@@ -735,7 +735,7 @@ export class Daemon {
       const peers = this.clientPeers.get(session);
       if (!peers || !peerIsDead(peers, isAlive)) continue;
       process.stderr.write(
-        `[CodeGraph daemon] Reaping client with dead peer (pid ${peers.pid}); clients=${this.clients.size - 1}.\n`
+        `[Nervura daemon] Reaping client with dead peer (pid ${peers.pid}); clients=${this.clients.size - 1}.\n`
       );
       try { session.stop(); } catch { /* best-effort */ }
       this.dropClient(session);

@@ -102,7 +102,7 @@ async function driveStatusCall(
   });
   const initResult = await waitForMessage(messages, (m) => m.id === 0 && !!m.result, 5000);
   send(child, { jsonrpc: '2.0', method: 'notifications/initialized' });
-  send(child, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'codegraph_status', arguments: {} } });
+  send(child, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'nervura_status', arguments: {} } });
   const resp = await waitForMessage(messages, (m) => m.id === 1, 10000);
   return { initResult, statusText: resp.result.content[0].text as string };
 }
@@ -112,7 +112,7 @@ describe('MCP workspace sub-project adoption (#1606) + no-default diagnostics (#
   let child: ChildProcessWithoutNullStreams | null = null;
 
   beforeEach(() => {
-    ws = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-mcp-ws-'));
+    ws = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-mcp-ws-'));
   });
 
   afterEach(async () => {
@@ -138,8 +138,8 @@ describe('MCP workspace sub-project adoption (#1606) + no-default diagnostics (#
     const { initResult, statusText } = await driveStatusCall(child, messages);
 
     // The default project works without any projectPath.
-    expect(statusText).toContain('CodeGraph Status');
-    expect(statusText).not.toContain('No CodeGraph project is loaded');
+    expect(statusText).toContain('Nervura Status');
+    expect(statusText).not.toContain('No Nervura project is loaded');
     // The adoption is announced on stderr (#1607 discoverability).
     expect(stderr.text()).toContain('adopted the single indexed sub-project');
     expect(stderr.text()).toContain('service-a');
@@ -161,7 +161,7 @@ describe('MCP workspace sub-project adoption (#1606) + no-default diagnostics (#
     const { initResult, statusText } = await driveStatusCall(child, messages);
 
     // No default was adopted — ambiguous — but the state is said, not silent.
-    expect(statusText).toContain('No CodeGraph project is loaded');
+    expect(statusText).toContain('No Nervura project is loaded');
     // Protocol-reachable listing (#1607): the tool response names what IS there.
     expect(statusText).toContain('Indexed sub-projects were found below it');
     expect(statusText).toContain('service-a');
@@ -186,7 +186,7 @@ describe('MCP workspace sub-project adoption (#1606) + no-default diagnostics (#
 
     const { statusText } = await driveStatusCall(child, messages);
 
-    expect(statusText).toContain('No CodeGraph project is loaded');
+    expect(statusText).toContain('No Nervura project is loaded');
     expect(statusText).not.toContain('Indexed sub-projects were found below it');
     expect(stderr.text()).toContain('no default project, live sync disabled');
     expect(stderr.text()).not.toContain('Indexed sub-projects found:');

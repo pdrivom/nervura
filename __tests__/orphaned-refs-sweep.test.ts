@@ -26,7 +26,7 @@ describe('Orphaned refs sweep (#1187)', () => {
   let cg: CodeGraph;
 
   beforeEach(() => {
-    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-orphan-sweep-'));
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-orphan-sweep-'));
   });
 
   afterEach(() => {
@@ -67,7 +67,7 @@ describe('Orphaned refs sweep (#1187)', () => {
   // Compare call sites and resolution evidence, not just edge counts: a
   // recovery can also silently downgrade confidence without losing a row.
   function graphSnapshot() {
-    const { db } = createDatabase(path.join(testDir, '.codegraph', 'codegraph.db'), { readOnly: true });
+    const { db } = createDatabase(path.join(testDir, '.nervura', 'codegraph.db'), { readOnly: true });
     try {
       const sorted = (sql: string) => db.prepare(sql).all().map((row) => JSON.stringify(row)).sort();
       return {

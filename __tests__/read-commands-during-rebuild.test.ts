@@ -59,8 +59,8 @@ const READ_COMMANDS: ReadCommand[] = [
   { name: 'explore', args: ['explore', 'getUserProfile', 'loadOrderState'], answer: /src\/order\.ts/ },
   { name: 'affected', args: ['affected', 'src/order.ts'], answer: /src\/user\.test\.ts/ },
   { name: 'cycles', args: ['cycles'], answer: /No circular imports found/ },
-  { name: 'prompt-hook', args: ['prompt-hook'], prompt: 'how does getUserProfile reach loadOrderState?', answer: /<codegraph_context[\s\S]*loadOrderState/ },
-  { name: 'prompt-hook, segment tier', args: ['prompt-hook'], prompt: 'the order state machine keeps resetting', answer: /<codegraph_context[\s\S]*OrderStateMachine/ },
+  { name: 'prompt-hook', args: ['prompt-hook'], prompt: 'how does getUserProfile reach loadOrderState?', answer: /<nervura_context[\s\S]*loadOrderState/ },
+  { name: 'prompt-hook, segment tier', args: ['prompt-hook'], prompt: 'the order state machine keeps resetting', answer: /<nervura_context[\s\S]*OrderStateMachine/ },
 ];
 
 function run(dir: string, command: ReadCommand): { status: number | null; stdout: string; stderr: string } {
@@ -93,7 +93,7 @@ function writeProject(dir: string): void {
   ].join('\n'));
 }
 
-const dbOf = (dir: string): string => path.join(dir, '.codegraph', 'codegraph.db');
+const dbOf = (dir: string): string => path.join(dir, '.nervura', 'codegraph.db');
 
 /** The secondary indexes on `edges`, the ones a bulk load drops. */
 function edgeIndexes(conn: DatabaseConnection): string[] {
@@ -149,7 +149,7 @@ describe('read commands while another process writes the index (#2913)', () => {
   let dir: string;
 
   beforeAll(async () => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-read-rebuild-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-read-rebuild-'));
     writeProject(dir);
     const cg = CodeGraph.initSync(dir);
     await cg.indexAll();
@@ -162,7 +162,7 @@ describe('read commands while another process writes the index (#2913)', () => {
 
   /** The locks the writer holds: a rebuild's (`codegraph index`), or a sync's index lock. */
   function holdLocks(kind: 'rebuild' | 'sync'): () => void {
-    const dataDir = path.join(dir, '.codegraph');
+    const dataDir = path.join(dir, '.nervura');
     const files = kind === 'rebuild' ? ['rebuild.pid', 'writer.pid'] : ['codegraph.lock'];
     const content = kind === 'rebuild'
       ? JSON.stringify({ pid: process.pid, mode: 'rebuild', startedAt: Date.now(), ready: false })
@@ -229,14 +229,14 @@ describe('read commands while another process writes the index (#2913)', () => {
       expect(result?.status, result?.stderr).toBe(0);
       expect(result?.stdout).toMatch(command.answer);
       // Mid-rebuild, the answer comes from a graph still being built.
-      if (locks === 'rebuild') expect(result?.stderr).toContain('An index rebuild ("codegraph index") is running in another process');
+      if (locks === 'rebuild') expect(result?.stderr).toContain('An index rebuild ("nervura index") is running in another process');
       // The command repaired nothing: the bulk load's indexes are still down.
       expect(afterInsert).toEqual(dropped);
     },
     60_000,
   );
 
-  it('the prompt hook leaves an index alone while `codegraph index` rebuilds it', async () => {
+  it('the prompt hook leaves an index alone while `nervura index` rebuilds it', async () => {
     let result: ReturnType<typeof run> | undefined;
     const hook = READ_COMMANDS.find((c) => c.name === 'prompt-hook')!;
     await insideWritersEdgeTransaction('rebuild', 2000, () => {
@@ -255,7 +255,7 @@ describe('read commands on an index an older release built (#2913)', () => {
   const copies: string[] = [];
 
   beforeAll(async () => {
-    base = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-read-legacy-'));
+    base = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-read-legacy-'));
     writeProject(base);
     const cg = CodeGraph.initSync(base);
     await cg.indexAll();
@@ -267,7 +267,7 @@ describe('read commands on an index an older release built (#2913)', () => {
   });
 
   function legacyCopy(version: 4 | 7, prepare?: (db: DatabaseConnection) => void): string {
-    const copy = fs.mkdtempSync(path.join(os.tmpdir(), `codegraph-read-v${version}-`));
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), `nervura-read-v${version}-`));
     copies.push(copy);
     fs.cpSync(base, copy, { recursive: true });
     if (prepare) {
@@ -338,7 +338,7 @@ describe('the prompt hook fills an empty segment vocabulary under the index lock
   const segmentTier = READ_COMMANDS.find((c) => c.name === 'prompt-hook, segment tier')!;
 
   beforeAll(async () => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-read-vocab-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-read-vocab-'));
     writeProject(dir);
     const cg = CodeGraph.initSync(dir);
     await cg.indexAll();
@@ -365,7 +365,7 @@ describe('the prompt hook fills an empty segment vocabulary under the index lock
   }
 
   it('writes nothing while an index or sync holds the lock', () => {
-    const lock = path.join(dir, '.codegraph', 'codegraph.lock');
+    const lock = path.join(dir, '.nervura', 'codegraph.lock');
     fs.writeFileSync(lock, String(process.pid));
     try {
       const result = run(dir, segmentTier);
@@ -382,6 +382,6 @@ describe('the prompt hook fills an empty segment vocabulary under the index lock
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toMatch(segmentTier.answer);
     expect(vocabRows()).toBeGreaterThan(0);
-    expect(fs.existsSync(path.join(dir, '.codegraph', 'codegraph.lock'))).toBe(false);
+    expect(fs.existsSync(path.join(dir, '.nervura', 'codegraph.lock'))).toBe(false);
   }, 60_000);
 });

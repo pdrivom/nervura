@@ -39,7 +39,7 @@ const builtWatchPolicy = require('../dist/sync/watch-policy') as typeof import('
 /** Every path counts as a Windows drive seen from WSL. */
 const onWslDrive = (): boolean => true;
 
-const SHARED_DB = '/mnt/c/src/app/.codegraph/codegraph.db';
+const SHARED_DB = '/mnt/c/src/app/.nervura/codegraph.db';
 
 /** A node:sqlite-shaped I/O error (SQLITE_IOERR_LOCK). */
 function ioError(): Error {
@@ -82,10 +82,10 @@ describe('toWslSharedIndexError', () => {
     const err = toWslSharedIndexError(original, SHARED_DB, { isWsl: true });
     expect(err).toBeInstanceOf(WslSharedIndexError);
     expect(err!.name).toBe('WslSharedIndexError');
-    expect(err!.message).toContain('disk I/O error on the CodeGraph index at /mnt/c/src/app/.codegraph\n');
+    expect(err!.message).toContain('disk I/O error on the Nervura index at /mnt/c/src/app/.nervura\n');
     expect(err!.message).toContain("Windows and WSL can't share one index on a Windows drive");
-    expect(err!.message).toContain('CODEGRAPH_DIR=.codegraph-wsl');
-    expect(err!.message).toContain('codegraph init');
+    expect(err!.message).toContain('CODEGRAPH_DIR=.nervura-wsl');
+    expect(err!.message).toContain('nervura init');
     // The original stays reachable, and its SQLite codes still read the same.
     expect(err!.cause).toBe(original);
     expect(err!.errcode).toBe(3850);
@@ -102,16 +102,16 @@ describe('toWslSharedIndexError', () => {
   });
 
   it('leaves the error alone on a native WSL path', () => {
-    expect(toWslSharedIndexError(ioError(), '/home/me/app/.codegraph/codegraph.db', { isWsl: true })).toBeNull();
+    expect(toWslSharedIndexError(ioError(), '/home/me/app/.nervura/codegraph.db', { isWsl: true })).toBeNull();
   });
 
   it('does not treat /mnt/wsl (a Linux mount) as a Windows drive', () => {
-    expect(toWslSharedIndexError(ioError(), '/mnt/wsl/app/.codegraph/codegraph.db', { isWsl: true })).toBeNull();
+    expect(toWslSharedIndexError(ioError(), '/mnt/wsl/app/.nervura/codegraph.db', { isWsl: true })).toBeNull();
   });
 
   it('leaves the error alone when WSL already has its own index directory', () => {
     // The advice would be wrong: CODEGRAPH_DIR is already split.
-    expect(toWslSharedIndexError(ioError(), '/mnt/c/src/app/.codegraph-wsl/codegraph.db', { isWsl: true })).toBeNull();
+    expect(toWslSharedIndexError(ioError(), '/mnt/c/src/app/.nervura-wsl/codegraph.db', { isWsl: true })).toBeNull();
   });
 
   it('leaves other SQLite errors alone', () => {
@@ -138,7 +138,7 @@ describe('the data directory on a Windows drive under WSL', () => {
   const prevDir = process.env.CODEGRAPH_DIR;
 
   beforeEach(() => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-wsl-dir-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-wsl-dir-'));
     fs.mkdirSync(path.join(root, 'src'));
     fs.writeFileSync(path.join(root, 'src', 'sample.ts'), 'export function parseToken() { return 1; }\n');
     delete process.env.CODEGRAPH_DIR;
@@ -151,65 +151,65 @@ describe('the data directory on a Windows drive under WSL', () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  it('gives a fresh project its own .codegraph-wsl', async () => {
+  it('gives a fresh project its own .nervura-wsl', async () => {
     __setWslWindowsDriveForTests(onWslDrive);
-    expect(codeGraphDirNameFor(root)).toBe('.codegraph-wsl');
+    expect(codeGraphDirNameFor(root)).toBe('.nervura-wsl');
     const cg = await CodeGraph.init(root, { index: true });
     cg.close();
-    expect(fs.existsSync(path.join(root, '.codegraph-wsl', 'codegraph.db'))).toBe(true);
-    expect(fs.existsSync(path.join(root, '.codegraph'))).toBe(false);
+    expect(fs.existsSync(path.join(root, '.nervura-wsl', 'codegraph.db'))).toBe(true);
+    expect(fs.existsSync(path.join(root, '.nervura'))).toBe(false);
     // It keeps itself out of git like .codegraph does.
-    expect(fs.readFileSync(path.join(root, '.codegraph-wsl', '.gitignore'), 'utf8')).toMatch(/^\*$/m);
+    expect(fs.readFileSync(path.join(root, '.nervura-wsl', '.gitignore'), 'utf8')).toMatch(/^\*$/m);
     expect(findNearestCodeGraphRoot(path.join(root, 'src'))).toBe(root);
   });
 
-  it('keeps an index already built in .codegraph, without a re-index', async () => {
+  it('keeps an index already built in .nervura, without a re-index', async () => {
     const built = await CodeGraph.init(root, { index: true });
     const nodes = built.getStats().nodeCount;
     built.close();
     __setWslWindowsDriveForTests(onWslDrive);
-    expect(getCodeGraphDir(root)).toBe(path.join(root, '.codegraph'));
+    expect(getCodeGraphDir(root)).toBe(path.join(root, '.nervura'));
     expect(isInitialized(root)).toBe(true);
     const reopened = CodeGraph.openSync(root);
     expect(reopened.getStats().nodeCount).toBe(nodes);
     reopened.close();
-    expect(fs.existsSync(path.join(root, '.codegraph-wsl'))).toBe(false);
+    expect(fs.existsSync(path.join(root, '.nervura-wsl'))).toBe(false);
   });
 
-  it('stays on .codegraph-wsl after Windows builds a .codegraph beside it', async () => {
+  it('stays on .nervura-wsl after Windows builds a .nervura beside it', async () => {
     __setWslWindowsDriveForTests(onWslDrive);
     (await CodeGraph.init(root, { index: true })).close();
     // Windows-native CodeGraph indexes the same tree afterwards.
     __setWslWindowsDriveForTests(() => false);
     (await CodeGraph.init(root, { index: true })).close();
-    expect(fs.existsSync(path.join(root, '.codegraph', 'codegraph.db'))).toBe(true);
+    expect(fs.existsSync(path.join(root, '.nervura', 'codegraph.db'))).toBe(true);
     __setWslWindowsDriveForTests(onWslDrive);
-    expect(codeGraphDirNameFor(root)).toBe('.codegraph-wsl');
+    expect(codeGraphDirNameFor(root)).toBe('.nervura-wsl');
   });
 
-  it('does not count a .codegraph with no database as an index', () => {
+  it('does not count a .nervura with no database as an index', () => {
     __setWslWindowsDriveForTests(onWslDrive);
-    fs.mkdirSync(path.join(root, '.codegraph'));
-    expect(codeGraphDirNameFor(root)).toBe('.codegraph-wsl');
+    fs.mkdirSync(path.join(root, '.nervura'));
+    expect(codeGraphDirNameFor(root)).toBe('.nervura-wsl');
   });
 
   it('lets CODEGRAPH_DIR decide', () => {
     __setWslWindowsDriveForTests(onWslDrive);
-    process.env.CODEGRAPH_DIR = '.codegraph-custom';
-    expect(codeGraphDirNameFor(root)).toBe('.codegraph-custom');
-    process.env.CODEGRAPH_DIR = '.codegraph';
-    expect(codeGraphDirNameFor(root)).toBe('.codegraph');
+    process.env.CODEGRAPH_DIR = '.nervura-custom';
+    expect(codeGraphDirNameFor(root)).toBe('.nervura-custom');
+    process.env.CODEGRAPH_DIR = '.nervura';
+    expect(codeGraphDirNameFor(root)).toBe('.nervura');
   });
 
-  it('keeps .codegraph off a Windows drive', () => {
+  it('keeps .nervura off a Windows drive', () => {
     __setWslWindowsDriveForTests(() => false);
-    expect(codeGraphDirNameFor(root)).toBe('.codegraph');
+    expect(codeGraphDirNameFor(root)).toBe('.nervura');
   });
 
   // Real detection: only a Linux kernel can be WSL.
-  it.runIf(process.platform !== 'linux')('keeps .codegraph off Linux with real detection', () => {
+  it.runIf(process.platform !== 'linux')('keeps .nervura off Linux with real detection', () => {
     expect(isWslWindowsDrive('/mnt/c/src/app')).toBe(false);
-    expect(codeGraphDirNameFor(root)).toBe('.codegraph');
+    expect(codeGraphDirNameFor(root)).toBe('.nervura');
   });
 });
 
@@ -225,9 +225,9 @@ describe.runIf(process.platform !== 'win32')('a real SQLite I/O error on open', 
   let dbPath: string;
 
   beforeEach(async () => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-wsl-shared-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-wsl-shared-'));
     await makeProject(root);
-    dbPath = path.join(root, '.codegraph', 'codegraph.db');
+    dbPath = path.join(root, '.nervura', 'codegraph.db');
     breakSharedMemory(dbPath);
   });
 
@@ -249,7 +249,7 @@ describe.runIf(process.platform !== 'win32')('a real SQLite I/O error on open', 
     const cause = (thrown as WslSharedIndexError).cause as { errcode?: number; message?: string };
     expect(cause.errcode! & 0xff).toBe(10);
     expect(cause.message).toBe('disk I/O error');
-    expect((thrown as Error).message).toContain('CODEGRAPH_DIR=.codegraph-wsl');
+    expect((thrown as Error).message).toContain('CODEGRAPH_DIR=.nervura-wsl');
   });
 
   it('stays the SQLite error everywhere else, named and placed', () => {
@@ -282,26 +282,26 @@ describe.runIf(process.platform !== 'win32')('a real SQLite I/O error on open', 
 
     const expectGuidance = (result: { isError?: boolean; content: Array<{ text: string }> }) => {
       expect(result.isError).not.toBe(true);
-      expect(result.content[0]!.text).toContain('CODEGRAPH_DIR=.codegraph-wsl');
+      expect(result.content[0]!.text).toContain('CODEGRAPH_DIR=.nervura-wsl');
       expect(result.content[0]!.text).toContain('If you are an AI agent');
-      expect(result.content[0]!.text).not.toContain('No CodeGraph project is loaded');
+      expect(result.content[0]!.text).not.toContain('No Nervura project is loaded');
     };
 
     it('answers a default-project call with the fix, not "no project loaded"', async () => {
       engine = new BuiltMCPEngine({ watch: false });
       await engine.ensureInitialized(root);
-      expectGuidance(await engine.getToolHandler().execute('codegraph_explore', { query: 'parseToken' }));
+      expectGuidance(await engine.getToolHandler().execute('nervura_explore', { query: 'parseToken' }));
     });
 
     it('keeps the fix on the per-call retry path', async () => {
       engine = new BuiltMCPEngine({ watch: false });
       engine.retryInitializeSync(root);
-      expectGuidance(await engine.getToolHandler().execute('codegraph_search', { query: 'parseToken' }));
+      expectGuidance(await engine.getToolHandler().execute('nervura_search', { query: 'parseToken' }));
     });
 
     it('answers an explicit projectPath with the fix', async () => {
       engine = new BuiltMCPEngine({ watch: false });
-      expectGuidance(await engine.getToolHandler().execute('codegraph_search', { query: 'parseToken', projectPath: root }));
+      expectGuidance(await engine.getToolHandler().execute('nervura_search', { query: 'parseToken', projectPath: root }));
     });
 
     it('serves normally once the index opens again', async () => {
@@ -309,7 +309,7 @@ describe.runIf(process.platform !== 'win32')('a real SQLite I/O error on open', 
       engine.retryInitializeSync(root);
       fs.rmSync(`${dbPath}-shm`, { force: true });
       engine.retryInitializeSync(root);
-      const result = await engine.getToolHandler().execute('codegraph_search', { query: 'parseToken' });
+      const result = await engine.getToolHandler().execute('nervura_search', { query: 'parseToken' });
       expect(result.isError).not.toBe(true);
       expect(result.content[0]!.text).toContain('parseToken');
     });
@@ -321,7 +321,7 @@ describe('ToolHandler answers the shared-index error success-shaped', () => {
   let cg: CodeGraph;
 
   beforeEach(async () => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-wsl-tools-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-wsl-tools-'));
     await makeProject(root);
     cg = CodeGraph.openSync(root);
   });
@@ -333,31 +333,31 @@ describe('ToolHandler answers the shared-index error success-shaped', () => {
 
   it('when a query fails mid-session', async () => {
     cg.searchNodes = () => { throw sharedIndexError(); };
-    const result = await new ToolHandler(cg).execute('codegraph_search', { query: 'parseToken' });
+    const result = await new ToolHandler(cg).execute('nervura_search', { query: 'parseToken' });
     expect(result.isError).not.toBe(true);
-    expect(result.content[0]!.text).toContain('CODEGRAPH_DIR=.codegraph-wsl');
+    expect(result.content[0]!.text).toContain('CODEGRAPH_DIR=.nervura-wsl');
   });
 
   it('on the worker dispatch path', async () => {
     cg.searchNodes = () => { throw sharedIndexError(); };
-    const result = await new ToolHandler(cg).executeReadTool('codegraph_search', { query: 'parseToken' });
+    const result = await new ToolHandler(cg).executeReadTool('nervura_search', { query: 'parseToken' });
     expect(result.isError).not.toBe(true);
-    expect(result.content[0]!.text).toContain('CODEGRAPH_DIR=.codegraph-wsl');
+    expect(result.content[0]!.text).toContain('CODEGRAPH_DIR=.nervura-wsl');
   });
 
   it('keeps a genuine malfunction an error', async () => {
     cg.searchNodes = () => { throw new Error('disk I/O error'); };
-    const result = await new ToolHandler(cg).execute('codegraph_search', { query: 'parseToken' });
+    const result = await new ToolHandler(cg).execute('nervura_search', { query: 'parseToken' });
     expect(result.isError).toBe(true);
   });
 
   it('forgets a recorded open failure once a default project loads', async () => {
     const handler = new ToolHandler(null);
     handler.setDefaultOpenFailure(sharedIndexError());
-    expect((await handler.execute('codegraph_search', { query: 'parseToken' })).content[0]!.text)
-      .toContain('CODEGRAPH_DIR=.codegraph-wsl');
+    expect((await handler.execute('nervura_search', { query: 'parseToken' })).content[0]!.text)
+      .toContain('CODEGRAPH_DIR=.nervura-wsl');
     handler.setDefaultCodeGraph(cg);
-    const result = await handler.execute('codegraph_search', { query: 'parseToken' });
+    const result = await handler.execute('nervura_search', { query: 'parseToken' });
     expect(result.content[0]!.text).not.toContain('CODEGRAPH_DIR');
     expect(result.content[0]!.text).toContain('parseToken');
   });

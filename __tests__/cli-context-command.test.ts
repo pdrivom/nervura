@@ -32,11 +32,11 @@ function runContext(cwd: string, extraArgs: string[], taskParts: string[] = ['pa
   });
 }
 
-describe('codegraph context — registered CLI command (#1611)', () => {
+describe('nervura context — registered CLI command (#1611)', () => {
   let tempDir: string;
 
   beforeEach(async () => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-context-cmd-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-context-cmd-'));
     fs.mkdirSync(path.join(tempDir, 'src'));
     fs.writeFileSync(
       path.join(tempDir, 'src/auth.ts'),
@@ -82,7 +82,7 @@ describe('codegraph context — registered CLI command (#1611)', () => {
   });
 
   it('fails cleanly on an uninitialized project', () => {
-    const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-context-empty-'));
+    const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-context-empty-'));
     try {
       execFileSync(process.execPath, [BIN, 'context', '-p', empty, 'some', 'task'], {
         encoding: 'utf-8',

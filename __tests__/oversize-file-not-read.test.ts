@@ -21,7 +21,7 @@ describe('oversize files are stat-gated, never read (#1910)', () => {
   const big = (bytes: number, fill = 0x41) => Buffer.alloc(bytes, fill);
 
   it('indexes the neighbours, records the oversize file as skipped with a size-stamp hash, and does not decode it', async () => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-oversize-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-oversize-'));
     fs.writeFileSync(path.join(dir, 'app.ts'), 'export function alpha() { return beta(); }\nexport function beta() { return 1; }\n');
     // One byte over the limit; invalid UTF-8 (0xFF) so any decode would be visible as replacement chars.
     fs.writeFileSync(path.join(dir, 'blob.ts'), big(MAX_SOURCE_FILE_SIZE_BYTES + 1, 0xff));
@@ -55,7 +55,7 @@ describe('oversize files are stat-gated, never read (#1910)', () => {
   });
 
   it('a 400 MB sparse fixture indexes in well under a second and without growing the heap by its size', async () => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-oversize-big-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-oversize-big-'));
     fs.writeFileSync(path.join(dir, 'ok.ts'), 'export const one = 1;\n');
     // Sparse: occupies no disk, but stat() reports 400 MB — a read would decode all of it.
     const fd = fs.openSync(path.join(dir, 'huge.ts'), 'w');
@@ -63,7 +63,7 @@ describe('oversize files are stat-gated, never read (#1910)', () => {
     fs.closeSync(fd);
     // Warm the engine on a sibling project first, so the grammar and worker
     // start-up cost is not mistaken for the file being read.
-    const warm = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-oversize-warm-'));
+    const warm = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-oversize-warm-'));
     fs.writeFileSync(path.join(warm, 'w.ts'), 'export const w = 1;\n');
     (await CodeGraph.init(warm, { index: true })).close();
     fs.rmSync(warm, { recursive: true, force: true });
@@ -87,7 +87,7 @@ describe('an unchanged file over the size limit is not reported as drifted (#191
   afterEach(() => { if (dir) fs.rmSync(dir, { recursive: true, force: true }); });
 
   it('reads as current in the viewer and in MCP until its size changes', async () => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-oversize-drift-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-oversize-drift-'));
     fs.writeFileSync(path.join(dir, 'app.ts'), 'export function alpha() { return 1; }\n');
     // Ordinary text 1.4 times the index limit (5.6 MB): over it, under the viewer's 8 MB read cap.
     // Each line differs: Windows Defender's script scan of a freshly written `.js`

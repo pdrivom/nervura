@@ -7,11 +7,11 @@ import CodeGraph from '../src/index';
 
 const BIN = path.resolve(__dirname, '../dist/bin/codegraph.js');
 
-describe('codegraph sync reporting', () => {
+describe('nervura sync reporting', () => {
   let testDir: string;
 
   beforeEach(async () => {
-    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cli-sync-'));
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cli-sync-'));
     fs.writeFileSync(path.join(testDir, 'index.ts'), 'export function original() { return target(); }\nexport function target() { return 1; }');
     const cg = CodeGraph.initSync(testDir);
     try {
@@ -71,7 +71,7 @@ describe('codegraph sync reporting', () => {
 
   it.each([false, true])('reports contention and recovers after release (quiet=%s)', (quiet) => {
     fs.writeFileSync(path.join(testDir, 'index.ts'), 'export function changedUnderLock() { return 2; }');
-    const lockPath = path.join(testDir, '.codegraph', 'codegraph.lock');
+    const lockPath = path.join(testDir, '.nervura', 'codegraph.lock');
     fs.writeFileSync(lockPath, String(process.pid));
 
     const locked = sync(quiet);

@@ -65,7 +65,7 @@ function projectHash(projectRoot: string): string {
  * path without talking to each other.
  */
 function tmpdirSocketPath(projectRoot: string): string {
-  return path.join(os.tmpdir(), `codegraph-${projectHash(projectRoot)}.sock`);
+  return path.join(os.tmpdir(), `nervura-${projectHash(projectRoot)}.sock`);
 }
 
 /**
@@ -84,7 +84,7 @@ function tmpdirSocketPath(projectRoot: string): string {
  */
 export function getDaemonSocketCandidates(projectRoot: string): string[] {
   if (process.platform === 'win32') {
-    return [`\\\\.\\pipe\\codegraph-${projectHash(projectRoot)}`];
+    return [`\\\\.\\pipe\\nervura-${projectHash(projectRoot)}`];
   }
   const inProject = path.join(getCodeGraphDir(projectRoot), 'daemon.sock');
   const tmp = tmpdirSocketPath(projectRoot);

@@ -31,9 +31,9 @@ function run(args: string[]): string {
   }).trim();
 }
 
-describe('codegraph version affordances', () => {
+describe('nervura version affordances', () => {
   for (const spelling of ['version', '-v', '-version', '--version', '-V']) {
-    it(`\`codegraph ${spelling}\` prints exactly the package version`, () => {
+    it(`\`nervura ${spelling}\` prints exactly the package version`, () => {
       expect(run([spelling])).toBe(PKG_VERSION);
     });
   }
@@ -42,9 +42,9 @@ describe('codegraph version affordances', () => {
     expect(run(['--help'])).toContain('version');
   });
 
-  it('`codegraph help` prints usage and the command list', () => {
+  it('`nervura help` prints usage and the command list', () => {
     const out = run(['help']);
-    expect(out).toContain('Usage: codegraph');
+    expect(out).toContain('Usage: nervura');
     expect(out).toContain('Commands:');
   });
 
@@ -60,7 +60,7 @@ describe('codegraph version affordances', () => {
     // the index command's --verbose, then short-circuits at "not initialized"
     // and exits non-zero. The point is it must NOT print the bare version,
     // which would mean the top-level intercept swallowed a subcommand flag.
-    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-version-test-'));
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-version-test-'));
     let combined = '';
     try {
       combined = execFileSync(process.execPath, [BIN, 'index', '-v', tempDir], {

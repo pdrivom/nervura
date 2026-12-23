@@ -80,7 +80,7 @@ describe('opening an index with a pending migration from several processes (#298
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cg-migrate-'));
     CodeGraph.initSync(dir).close();
-    dbPath = path.join(dir, '.codegraph', 'codegraph.db');
+    dbPath = path.join(dir, '.nervura', 'codegraph.db');
   });
 
   afterEach(async () => {

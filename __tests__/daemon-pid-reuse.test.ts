@@ -148,19 +148,19 @@ function isAlive(pid: number): boolean {
 
 function readLockPid(root: string): number | null {
   try {
-    const raw = fs.readFileSync(path.join(root, '.codegraph', 'daemon.pid'), 'utf8');
+    const raw = fs.readFileSync(path.join(root, '.nervura', 'daemon.pid'), 'utf8');
     const info = JSON.parse(raw);
     return typeof info.pid === 'number' ? info.pid : null;
   } catch { return null; }
 }
 
 function readDaemonLog(root: string): string {
-  try { return fs.readFileSync(path.join(root, '.codegraph', 'daemon.log'), 'utf8'); }
+  try { return fs.readFileSync(path.join(root, '.nervura', 'daemon.log'), 'utf8'); }
   catch { return ''; }
 }
 
 function countListeningLines(root: string): number {
-  return readDaemonLog(root).split('\n').filter((l) => l.includes('[CodeGraph daemon] Listening on')).length;
+  return readDaemonLog(root).split('\n').filter((l) => l.includes('[Nervura daemon] Listening on')).length;
 }
 
 function killTree(...procs: ChildProcessWithoutNullStreams[]): void {
@@ -179,7 +179,7 @@ describe('Shared MCP daemon (issue #411)', () => {
   const servers: SpawnedServer[] = [];
 
   beforeEach(async () => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-mcp-daemon-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-mcp-daemon-'));
     const cg = await CodeGraph.init(tempDir);
     cg.close();
     realRoot = fs.realpathSync(tempDir);
@@ -217,7 +217,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     // Model OS PID reuse without risking another process: the stale lock now
     // names this live vitest worker, but no daemon answers the leftover socket.
     fs.writeFileSync(
-      path.join(realRoot, '.codegraph', 'daemon.pid'),
+      path.join(realRoot, '.nervura', 'daemon.pid'),
       JSON.stringify({
         pid: process.pid,
         version: CodeGraphPackageVersion,
@@ -230,7 +230,7 @@ describe('Shared MCP daemon (issue #411)', () => {
     servers.push(second);
     sendInitialize(second.child, `file://${tempDir}`, 2);
     const response = await waitFor(() => findResponse(second.stdout, 2), 12000);
-    expect(response.result.serverInfo.name).toBe('codegraph');
+    expect(response.result.serverInfo.name).toBe('nervura');
     await waitFor(() => countListeningLines(realRoot) >= 2, 10000);
 
     const replacementPid = readLockPid(realRoot)!;

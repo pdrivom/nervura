@@ -19,7 +19,7 @@ describe('CLI test-file classification (#1877)', () => {
   }
 
   beforeAll(async () => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-test-files-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-test-files-'));
     fs.mkdirSync(path.join(dir, 'src'));
     fs.writeFileSync(path.join(dir, 'src/app.ts'), 'export function app() { return 1; }\n');
     fs.writeFileSync(path.join(dir, 'src/app.test.ts'), 'import { app } from "./app";\napp();\n');

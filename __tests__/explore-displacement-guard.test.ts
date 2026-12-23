@@ -81,9 +81,9 @@ describe('CG-31 — the cluster path holds back what is still owed below it', ()
     probe.report.files.filter((f) => (f.allowance ?? 0) > 0);
 
   beforeAll(async () => {
-    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cg31-'));
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cg31-'));
     fs.cpSync(FIXTURE_SRC, testDir, { recursive: true });
-    fs.rmSync(path.join(testDir, '.codegraph'), { recursive: true, force: true });
+    fs.rmSync(path.join(testDir, '.nervura'), { recursive: true, force: true });
 
     const filler = path.join(testDir, 'src', 'generated');
     fs.mkdirSync(filler, { recursive: true });
@@ -105,7 +105,7 @@ describe('CG-31 — the cluster path holds back what is still owed below it', ()
     const previous = process.env.CODEGRAPH_EXPLORE_DEBUG;
     process.env.CODEGRAPH_EXPLORE_DEBUG = sidecar;
     const run = async (handler: ToolHandler, query: string): Promise<Probe> => {
-      const result = await handler.execute('codegraph_explore', { query });
+      const result = await handler.execute('nervura_explore', { query });
       const response = result.content?.[0]?.text ?? '';
       const written = fs.readFileSync(sidecar, 'utf-8').trim().split('\n').filter(Boolean);
       return {

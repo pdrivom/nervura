@@ -102,7 +102,7 @@ function thrownBy(fn: () => unknown): unknown {
 }
 
 describe('naming a failed open', () => {
-  const dbPath = path.join('/projects', 'app', '.codegraph', 'codegraph.db');
+  const dbPath = path.join('/projects', 'app', '.nervura', 'codegraph.db');
 
   it.each([
     [14, 'unable to open database file', 'SQLITE_CANTOPEN', 'Check that the folder exists'],
@@ -110,8 +110,8 @@ describe('naming a failed open', () => {
     [10, 'disk I/O error', 'SQLITE_IOERR', 'network share'],
     [3850, 'disk I/O error', 'SQLITE_IOERR', 'local disk'],
     [5, 'database is locked', 'SQLITE_BUSY', 'locked'],
-    [26, 'file is not a database', 'SQLITE_NOTADB', 'codegraph init'],
-    [11, 'database disk image is malformed', 'SQLITE_CORRUPT', 'codegraph index'],
+    [26, 'file is not a database', 'SQLITE_NOTADB', 'nervura init'],
+    [11, 'database disk image is malformed', 'SQLITE_CORRUPT', 'nervura index'],
     [8, 'attempt to write a readonly database', 'SQLITE_READONLY', 'read-only'],
   ])('reports SQLite code %i as %s, with the path and a hint', (errcode, message, name, hint) => {
     const original = sqliteError(errcode, message);
@@ -130,7 +130,7 @@ describe('naming a failed open', () => {
 
   it('names a code it has no hint for, without one', () => {
     const err = toDatabaseOpenError(sqliteError(1, 'no such table: nodes'), dbPath) as DatabaseOpenError;
-    expect(err.message).toBe(`Could not open the CodeGraph database at ${dbPath}: no such table: nodes (SQLITE_ERROR).`);
+    expect(err.message).toBe(`Could not open the Nervura database at ${dbPath}: no such table: nodes (SQLITE_ERROR).`);
   });
 
   it('leaves alone what SQLite did not report', () => {
@@ -142,14 +142,14 @@ describe('naming a failed open', () => {
 
   it('keeps the Windows/WSL guidance for an index the two share', () => {
     __setWslWindowsDriveForTests(() => true);
-    const err = toDatabaseOpenError(sqliteError(10, 'disk I/O error'), '/mnt/c/app/.codegraph/codegraph.db');
+    const err = toDatabaseOpenError(sqliteError(10, 'disk I/O error'), '/mnt/c/app/.nervura/codegraph.db');
     expect(err).toBeInstanceOf(WslSharedIndexError);
-    expect(toDatabaseOpenError(err, '/mnt/c/app/.codegraph/codegraph.db')).toBe(err);
+    expect(toDatabaseOpenError(err, '/mnt/c/app/.nervura/codegraph.db')).toBe(err);
   });
 
   it('keeps the node:sqlite explanation for a runtime that cannot load it', () => {
     const err = new NodeSqliteUnavailableError(new Error('No such built-in module: node:sqlite'));
-    expect(err.message).toContain('CodeGraph requires node:sqlite (Node.js 22.5+)');
+    expect(err.message).toContain('Nervura requires node:sqlite (Node.js 22.5+)');
     expect(err.message).toContain('No such built-in module: node:sqlite');
   });
 });
@@ -161,7 +161,7 @@ describe('a database SQLite cannot open', () => {
     fs.mkdirSync(dbPath);
     const err = thrownBy(() => DatabaseConnection.open(dbPath)) as Error;
     expect(err).toBeInstanceOf(DatabaseOpenError);
-    expect(err.message).toContain(`Could not open the CodeGraph database at ${dbPath}: unable to open database file (SQLITE_CANTOPEN).`);
+    expect(err.message).toContain(`Could not open the Nervura database at ${dbPath}: unable to open database file (SQLITE_CANTOPEN).`);
     expect(err.message).not.toContain('node:sqlite');
   });
 
@@ -172,7 +172,7 @@ describe('a database SQLite cannot open', () => {
     expect(err).toBeInstanceOf(DatabaseOpenError);
     expect(err.sqliteCode).toBe('SQLITE_NOTADB');
     expect(err.message).toContain(dbPath);
-    expect(err.message).toContain('codegraph init');
+    expect(err.message).toContain('nervura init');
   });
 
   it('reports a database another connection keeps locked, and opens it once released', async () => {
@@ -196,7 +196,7 @@ describe('a database SQLite cannot open', () => {
       err = e;
     }
     expect(err).toBeInstanceOf(DatabaseOpenError);
-    expect((err as Error).message).toContain(`Could not open the CodeGraph database at ${dbPath}: unable to open database file (SQLITE_CANTOPEN).`);
+    expect((err as Error).message).toContain(`Could not open the Nervura database at ${dbPath}: unable to open database file (SQLITE_CANTOPEN).`);
     expect((err as Error).message).toContain('holds the file open');
     expect((err as Error).message).not.toContain('node:sqlite');
   }, 30_000);
@@ -219,7 +219,7 @@ describe('the CLI', () => {
     for (const args of [['status', root], ['sync', root], ['query', 'alpha', '--path', root]]) {
       const { status, output } = cli(args);
       expect(status, output).not.toBe(0);
-      expect(output).toContain(`Could not open the CodeGraph database at ${dbPath}`);
+      expect(output).toContain(`Could not open the Nervura database at ${dbPath}`);
       expect(output).toContain('(SQLITE_CANTOPEN)');
       expect(output).not.toContain('requires node:sqlite');
     }
@@ -230,7 +230,7 @@ describe('the CLI', () => {
     for (const args of [['status', root], ['sync', root]]) {
       const { status, output } = cli(args, ['--no-experimental-sqlite']);
       expect(status, output).not.toBe(0);
-      expect(output).toContain('CodeGraph requires node:sqlite (Node.js 22.5+)');
+      expect(output).toContain('Nervura requires node:sqlite (Node.js 22.5+)');
       expect(output).not.toContain('Unhandled rejection');
     }
   }, 120_000);
@@ -251,14 +251,14 @@ describe('the MCP server', () => {
     engines.push(engine);
     await engine.ensureInitialized(root);
     expect(engine.hasDefaultCodeGraph()).toBe(false);
-    const result = await engine.getToolHandler().execute('codegraph_search', { query: 'alpha' });
+    const result = await engine.getToolHandler().execute('nervura_search', { query: 'alpha' });
     // A malfunction: isError, with the retry-once note, saying what failed.
     expect(result.isError).toBe(true);
-    expect(text(result)).toContain(`Could not open the CodeGraph database at ${dbPath}`);
+    expect(text(result)).toContain(`Could not open the Nervura database at ${dbPath}`);
     expect(text(result)).toContain('(SQLITE_BUSY)');
     expect(text(result)).toContain('Retry the call once');
-    expect(text(result)).not.toContain('No CodeGraph project is loaded');
-    expect(text(result)).not.toContain('internal codegraph error');
+    expect(text(result)).not.toContain('No Nervura project is loaded');
+    expect(text(result)).not.toContain('internal nervura error');
   }, 60_000);
 
   it('answers a projectPath call with why that index could not be opened', async () => {
@@ -266,9 +266,9 @@ describe('the MCP server', () => {
     lockDatabase(dbPath);
     const engine = new MCPEngine({ watch: false });
     engines.push(engine);
-    const result = await engine.getToolHandler().execute('codegraph_search', { query: 'alpha', projectPath: root });
+    const result = await engine.getToolHandler().execute('nervura_search', { query: 'alpha', projectPath: root });
     expect(result.isError).toBe(true);
-    expect(text(result)).toContain(`Could not open the CodeGraph database at ${dbPath}`);
+    expect(text(result)).toContain(`Could not open the Nervura database at ${dbPath}`);
     expect(text(result)).toContain('(SQLITE_BUSY)');
     expect(text(result)).toContain('Retry the call once');
     expect(text(result)).not.toContain('node:sqlite');
@@ -279,8 +279,8 @@ describe('the MCP server', () => {
     const engine = new MCPEngine({ watch: false });
     engines.push(engine);
     await engine.ensureInitialized(root);
-    const result = await engine.getToolHandler().execute('codegraph_search', { query: 'alpha' });
+    const result = await engine.getToolHandler().execute('nervura_search', { query: 'alpha' });
     expect(result.isError).toBeFalsy();
-    expect(text(result)).toContain('No CodeGraph project is loaded');
+    expect(text(result)).toContain('No Nervura project is loaded');
   }, 30_000);
 });

@@ -55,7 +55,7 @@ describe('Sync Module', () => {
     let cg: CodeGraph;
 
     beforeEach(async () => {
-      testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-sync-func-'));
+      testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-sync-func-'));
 
       // Create initial source files
       const srcDir = path.join(testDir, 'src');
@@ -127,7 +127,7 @@ describe('Sync Module', () => {
 
     describe('sync()', () => {
       it('rejects a live lock and applies the pending edit after release (#1361)', async () => {
-        const lockPath = path.join(testDir, '.codegraph', 'codegraph.lock');
+        const lockPath = path.join(testDir, '.nervura', 'codegraph.lock');
         fs.writeFileSync(path.join(testDir, 'src', 'index.ts'),
           'export function changedUnderLock() { return 2; }');
         fs.writeFileSync(lockPath, String(process.pid));
@@ -143,14 +143,14 @@ describe('Sync Module', () => {
       });
 
       it('open with sync rejects contention without removing the held lock (#1361)', async () => {
-        const lockPath = path.join(testDir, '.codegraph', 'codegraph.lock');
+        const lockPath = path.join(testDir, '.nervura', 'codegraph.lock');
         fs.writeFileSync(lockPath, String(process.pid));
         await expect(CodeGraph.open(testDir, { sync: true })).rejects.toBeInstanceOf(LockUnavailableError);
         expect(fs.readFileSync(lockPath, 'utf8')).toBe(String(process.pid));
       });
 
       it('watch retains pending edits under a live lock and retries after release (#1361)', async () => {
-        const lockPath = path.join(testDir, '.codegraph', 'codegraph.lock');
+        const lockPath = path.join(testDir, '.nervura', 'codegraph.lock');
         const sync = vi.spyOn(cg, 'sync');
         const onSyncComplete = vi.fn();
         const onSyncError = vi.fn();
@@ -271,7 +271,7 @@ describe('Sync Module', () => {
     }
 
     beforeEach(async () => {
-      testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-git-sync-'));
+      testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-git-sync-'));
 
       // Initialize a git repo with an initial commit
       git('init');
@@ -428,7 +428,7 @@ describe('Sync Module', () => {
     }
 
     beforeEach(async () => {
-      testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-766-'));
+      testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-766-'));
 
       git('init');
       git('config', 'user.email', 'test@test.com');
@@ -562,7 +562,7 @@ describe('Sync Module', () => {
     }
 
     beforeEach(async () => {
-      testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-1240-'));
+      testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-1240-'));
 
       // a.ts references `greet`, which does not exist anywhere yet — the ref
       // fails resolution during the initial index.
@@ -664,7 +664,7 @@ describe('Sync Module', () => {
     }
 
     beforeEach(async () => {
-      testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-1240-removal-'));
+      testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-1240-removal-'));
 
       // No import — cross-file name matching, so the caller can legitimately
       // rebind to a definition in ANY file, which is what a full re-index does.
@@ -735,7 +735,7 @@ describe('Sync Module', () => {
     let cg: CodeGraph;
 
     beforeEach(async () => {
-      testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-899-'));
+      testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-899-'));
 
       // pkg/mod.py — a module with two functions, both called from a separate
       // test file via `mod.<fn>(...)` (module-attribute access). This is the
@@ -875,7 +875,7 @@ describe('Same-named symbols keep their own cross-file callers across a re-index
   });
 
   async function indexProject(files: Record<string, string>, include: string[]) {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-2276-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-2276-'));
     dirs.push(dir);
     for (const [rel, content] of Object.entries(files)) {
       fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
@@ -1104,7 +1104,7 @@ describe('Scoped sync parity (#watcher-scoped)', () => {
   };
 
   beforeEach(async () => {
-    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-sync-scoped-'));
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-sync-scoped-'));
     const srcDir = path.join(testDir, 'src');
     fs.mkdirSync(srcDir);
     fs.writeFileSync(path.join(srcDir, 'a.ts'), `export function alpha() { return beta(); }`);
@@ -1159,11 +1159,11 @@ describe('Scoped sync parity (#watcher-scoped)', () => {
     expect(cg.searchNodes('beta').length).toBeGreaterThan(0);
   });
 
-  it('a scoped path that codegraph.json now excludes is removed, never re-parsed (#1590)', async () => {
+  it('a scoped path that nervura.json now excludes is removed, never re-parsed (#1590)', async () => {
     // The daemon's watcher hands sync the exact edited path. If the project's
     // scope changed underneath it, that path must be treated the way the full
     // scan treats it — out of scope, hence gone — never parsed on trust.
-    const cfg = path.join(testDir, 'codegraph.json');
+    const cfg = path.join(testDir, 'nervura.json');
     fs.writeFileSync(cfg, JSON.stringify({ exclude: ['src/b.ts'] }));
     fs.writeFileSync(path.join(testDir, 'src', 'b.ts'), `export function beta() { return 2; }\nexport function gamma() { return 3; }`);
     const scoped = await cg.sync({ paths: ['src/b.ts'] });
@@ -1203,7 +1203,7 @@ describe('committed-but-unindexed changes (#1829)', () => {
     execFileSync('git', args, { cwd: testDir, encoding: 'utf-8', stdio: ['pipe', 'pipe', 'pipe'] });
 
   beforeEach(async () => {
-    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-1829-'));
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-1829-'));
     git('init');
     git('config', 'user.email', 'test@test.com');
     git('config', 'user.name', 'Test');
@@ -1357,7 +1357,7 @@ describe('sync pending-reference recovery reporting (#1360)', () => {
   let cg: CodeGraph;
 
   beforeEach(async () => {
-    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-sync-recovery-'));
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-sync-recovery-'));
     fs.writeFileSync(path.join(testDir, 'index.ts'),
       'export function caller() { return target(); }\nexport function target() { return 1; }\n');
     cg = CodeGraph.initSync(testDir);

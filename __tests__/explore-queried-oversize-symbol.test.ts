@@ -98,7 +98,7 @@ function limitsSource(): string {
 type Project = { dir: string; cg: CodeGraph };
 
 async function project(files: Record<string, string>): Promise<Project> {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-2486-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-2486-'));
   for (const [rel, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, rel), text);
   const cg = CodeGraph.initSync(dir);
   await cg.indexAll();
@@ -113,7 +113,7 @@ function destroy(p: Project | undefined): void {
 
 /** A handler per call: a session that already holds a file's lines elides them. */
 async function explore(p: Project, query: string): Promise<string> {
-  const result = await new ToolHandler(p.cg).execute('codegraph_explore', { query });
+  const result = await new ToolHandler(p.cg).execute('nervura_explore', { query });
   return result.content?.[0]?.text ?? '';
 }
 
@@ -156,7 +156,7 @@ describe('#2486 — the queried symbol renders when it alone overruns its file\'
   });
 
   it('says inside the block where the body was cut, and that query returns the rest', async () => {
-    const note = byName.match(/… lines (\d+)-(\d+) of `build_report` elided — codegraph_explore `(report_gen\.py:\d+-\d+)` returns them/);
+    const note = byName.match(/… lines (\d+)-(\d+) of `build_report` elided — nervura_explore `(report_gen\.py:\d+-\d+)` returns them/);
     expect(note, 'no cut note in:\n' + byName.slice(-1500)).not.toBeNull();
     const [, from, to, followUp] = note!;
     expect(Number(to)).toBe(STATEMENTS + 10);
@@ -170,14 +170,14 @@ describe('#2486 — the queried symbol renders when it alone overruns its file\'
 
   it('names no follow-up tool the default surface does not list', () => {
     expect(byName).toContain('Some file sections were trimmed for size');
-    expect(byName).not.toContain('codegraph_node');
+    expect(byName).not.toContain('nervura_node');
   });
 
   it('a file asked for by path renders from its first definition, not its tail', async () => {
     const byPath = await explore(report!, 'report_gen.py');
     expect(byPath).toContain(rendered(5, DEF));
     expect(byPath).toContain("section 0 of the report'");
-    expect(byPath).toContain('of `build_report` elided — codegraph_explore `report_gen.py:');
+    expect(byPath).toContain('of `build_report` elided — nervura_explore `report_gen.py:');
     expect(byPath.length).toBeLessThanOrEqual(19_500);
   });
 
@@ -187,10 +187,10 @@ describe('#2486 — the queried symbol renders when it alone overruns its file\'
     expect(both).toContain("section 0 of the report'");
   });
 
-  it('still names codegraph_node when the tool is served', async () => {
+  it('still names nervura_node when the tool is served', async () => {
     process.env.CODEGRAPH_MCP_TOOLS = 'explore,node';
     try {
-      expect(await explore(report!, 'build_report')).toContain('(or `codegraph_node`)');
+      expect(await explore(report!, 'build_report')).toContain('(or `nervura_node`)');
     } finally {
       delete process.env.CODEGRAPH_MCP_TOOLS;
     }
@@ -206,7 +206,7 @@ describe('#2486 — a name the query spelled outranks a search hit of the same i
     const text = await explore(publish, 'build_report');
     expect(text).toContain(rendered(4, DEF));
     expect(text).toContain("section 0 of the report body'");
-    expect(text).toContain('of `build_report` elided — codegraph_explore `report_gen.py:');
+    expect(text).toContain('of `build_report` elided — nervura_explore `report_gen.py:');
   }, 120_000);
 });
 

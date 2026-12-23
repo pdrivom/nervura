@@ -156,7 +156,7 @@ describe('a C++ call reaches the specialization its template arguments name', ()
   let cg: CodeGraph;
 
   beforeAll(async () => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cpp-specialization-calls-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cpp-specialization-calls-'));
     const write = (file: string, text: string): void => fs.writeFileSync(path.join(root, 'src', file), text);
     fs.mkdirSync(path.join(root, 'src'));
     write('wire.h', WIRE_H);

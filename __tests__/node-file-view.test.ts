@@ -12,7 +12,7 @@ import * as os from 'os';
 import CodeGraph from '../src/index';
 import { ToolHandler } from '../src/mcp/tools';
 
-describe('codegraph_node file-view (Read replacement)', () => {
+describe('nervura_node file-view (Read replacement)', () => {
   let dir: string;
   let cg: CodeGraph;
   let h: ToolHandler;
@@ -53,7 +53,7 @@ describe('codegraph_node file-view (Read replacement)', () => {
   });
 
   const text = async (args: Record<string, unknown>): Promise<string> =>
-    (await h.execute('codegraph_node', args)).content.map((c) => c.text).join('\n');
+    (await h.execute('nervura_node', args)).content.map((c) => c.text).join('\n');
 
   it('reads a whole file like Read by default — `<n>\\t<line>` lines (no pad), imports + gaps included', async () => {
     const out = await text({ file: 'b.ts' }); // no includeCode needed — content is the default

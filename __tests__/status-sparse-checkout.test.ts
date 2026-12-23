@@ -67,7 +67,7 @@ describe('status when the sparse checkout changes', () => {
     git('config', 'user.email', 'test@example.invalid');
     git('config', 'user.name', 'Test');
     git('config', 'commit.gpgsign', 'false');
-    write('.gitignore', '.codegraph/\n');
+    write('.gitignore', '.nervura/\n');
     for (const rel of [...KEPT, ...AWAY]) write(rel);
     git('add', '-A');
     git('commit', '-qm', 'fixture');

@@ -62,7 +62,7 @@ describe.skipIf(!HAS_SQLITE)('no silent fuzzy substitution (#1473) — MCP', () 
   let handler: any;
 
   beforeEach(async () => {
-    projectRoot = tmpRoot('codegraph-1473-mcp-');
+    projectRoot = tmpRoot('nervura-1473-mcp-');
     const src = path.join(projectRoot, 'src', 'a', 'b', 'c');
     fs.mkdirSync(src, { recursive: true });
     fs.writeFileSync(
@@ -102,7 +102,7 @@ describe.skipIf(!HAS_SQLITE)('no silent fuzzy substitution (#1473) — MCP', () 
   }
 
   it('callers: missing name is not found (with did-you-mean), not a fuzzy hit labelled as the typed name', async () => {
-    const out = await text('codegraph_callers', { symbol: 'Calls' });
+    const out = await text('nervura_callers', { symbol: 'Calls' });
     expect(out).toMatch(/Symbol "Calls" not found/);
     expect(out).toMatch(/Did you mean:/);
     expect(out).not.toMatch(/Callees of Calls|Callers of Calls/);
@@ -110,13 +110,13 @@ describe.skipIf(!HAS_SQLITE)('no silent fuzzy substitution (#1473) — MCP', () 
   });
 
   it('callees: missing name does not return another method\'s callees', async () => {
-    const out = await text('codegraph_callees', { symbol: 'Calls' });
+    const out = await text('nervura_callees', { symbol: 'Calls' });
     expect(out).toMatch(/Symbol "Calls" not found/);
     expect(out).not.toContain('Callees of Calls');
   });
 
   it('impact: missing prefix does not substitute a longer name', async () => {
-    const out = await text('codegraph_impact', { symbol: 'callsEf' });
+    const out = await text('nervura_impact', { symbol: 'callsEf' });
     expect(out).toMatch(/Symbol "callsEf" not found/);
     expect(out).toMatch(/Did you mean:.*callsEfOnly/);
     // Suggestion only — must not claim impact results for the mistyped name.
@@ -124,13 +124,13 @@ describe.skipIf(!HAS_SQLITE)('no silent fuzzy substitution (#1473) — MCP', () 
   });
 
   it('callers: exact name with zero callers stays empty (no case-sibling substitution)', async () => {
-    const out = await text('codegraph_callers', { symbol: 'Fetch' });
+    const out = await text('nervura_callers', { symbol: 'Fetch' });
     expect(out).toMatch(/No callers found for "Fetch"/);
     expect(out).not.toContain('load');
   });
 
   it('callers: real exact name still resolves', async () => {
-    const out = await text('codegraph_callers', { symbol: 'ef' });
+    const out = await text('nervura_callers', { symbol: 'ef' });
     expect(out).toContain('Callers of ef');
     expect(out).toContain('callsEfOnly');
     expect(out).toContain('alsoCallsEf');
@@ -148,7 +148,7 @@ describe.skipIf(!HAS_SQLITE || !fs.existsSync(BIN))('no silent fuzzy substitutio
   let projectRoot: string;
 
   beforeEach(async () => {
-    projectRoot = tmpRoot('codegraph-1473-cli-');
+    projectRoot = tmpRoot('nervura-1473-cli-');
     const src = path.join(projectRoot, 'src', 'a', 'b', 'c');
     fs.mkdirSync(src, { recursive: true });
     fs.writeFileSync(

@@ -238,9 +238,9 @@ describe('wrapText', () => {
 
 describe('exportFilename', () => {
   it('slugs a flow label into something a filesystem accepts', () => {
-    expect(exportFilename('flow', 'execute → getFile')).toBe('codegraph-flow-execute-getfile');
-    expect(exportFilename('map', 'src/')).toBe('codegraph-map-src');
-    expect(exportFilename('map', '')).toBe('codegraph-map');
+    expect(exportFilename('flow', 'execute → getFile')).toBe('nervura-flow-execute-getfile');
+    expect(exportFilename('map', 'src/')).toBe('nervura-map-src');
+    expect(exportFilename('map', '')).toBe('nervura-map');
   });
 });
 

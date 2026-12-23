@@ -60,7 +60,7 @@ describe('a large file indexes in the time its size asks for, beyond the kernel\
   let cg: CodeGraph | null = null;
 
   beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-large-framework-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-large-framework-'));
   });
 
   afterEach(() => {

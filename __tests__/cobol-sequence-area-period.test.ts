@@ -87,7 +87,7 @@ const { extractFromSource } = require(path.join(process.argv[1], 'extraction/ind
     let root: string;
 
     beforeEach(() => {
-      root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cobol-seq-period-'));
+      root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cobol-seq-period-'));
     });
 
     afterEach(() => {

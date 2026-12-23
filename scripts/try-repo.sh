@@ -77,7 +77,7 @@ else
 fi
 
 cd "$REPO"
-if [ ! -d .codegraph ]; then
+if [ ! -d .nervura ]; then
   echo "indexing $REPO (first time)"
   node "$CLI" init . 2>&1 | tail -2
 elif [ "${CODEGRAPH_TRY_REINDEX:-1}" != "0" ]; then
@@ -88,7 +88,7 @@ fi
 # What the index holds for the pictures: routes, cross-tier edges, navigations.
 node --disable-warning=ExperimentalWarning - <<'JS'
 const { DatabaseSync } = require('node:sqlite');
-const db = new DatabaseSync('.codegraph/codegraph.db', { readOnly: true });
+const db = new DatabaseSync('.nervura/codegraph.db', { readOnly: true });
 const routes = db.prepare("select name from nodes where kind='route' order by name").all().map((r) => r.name);
 const verbs = routes.filter((n) => /^[A-Z]+ /.test(n));
 const pages = routes.filter((n) => !/^[A-Z]+ /.test(n));

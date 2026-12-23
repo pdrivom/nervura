@@ -91,7 +91,7 @@ describe('No-root-index session policy', () => {
   let child: ChildProcessWithoutNullStreams | null = null;
 
   beforeEach(() => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-unindexed-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-unindexed-'));
   });
 
   afterEach(async () => {
@@ -121,8 +121,8 @@ describe('No-root-index session policy', () => {
     expect(instructions).not.toMatch(/inactive/i);
     // It steers the agent to target a project explicitly via projectPath...
     expect(instructions).toMatch(/projectPath/);
-    expect(instructions).toMatch(/codegraph_explore/);
-    expect(instructions).toMatch(/codegraph init/);
+    expect(instructions).toMatch(/nervura_explore/);
+    expect(instructions).toMatch(/nervura init/);
     // ...but it is NOT the full single-project playbook (that's sent only when
     // the root itself is indexed — keeps the common case tight).
     expect(instructions).not.toMatch(/## How to query/);
@@ -135,7 +135,7 @@ describe('No-root-index session policy', () => {
     const res = await request(child, { id: 1, method: 'tools/list' });
     const tools = (res.result as { tools: Array<{ name: string }> }).tools;
     expect(tools.length).toBeGreaterThanOrEqual(1);
-    expect(tools.map((t) => t.name)).toContain('codegraph_explore');
+    expect(tools.map((t) => t.name)).toContain('nervura_explore');
   });
 
   it('a query by projectPath reaches an INDEXED sub-project of an unindexed root (monorepo) (#964)', async () => {
@@ -159,7 +159,7 @@ describe('No-root-index session policy', () => {
     const res = await request(child, {
       id: 1,
       method: 'tools/call',
-      params: { name: 'codegraph_search', arguments: { query: 'validateToken', projectPath: svc } },
+      params: { name: 'nervura_search', arguments: { query: 'validateToken', projectPath: svc } },
     });
     const result = res.result as { content: Array<{ text: string }>; isError?: boolean };
     expect(result.isError).toBeUndefined();
@@ -184,7 +184,7 @@ describe('No-root-index session policy', () => {
     // contract under test is "indexed → tools are PRESENT", in contrast to the
     // unindexed empty list above.
     expect(tools.length).toBeGreaterThanOrEqual(1);
-    expect(tools.map((t) => t.name)).toContain('codegraph_explore');
+    expect(tools.map((t) => t.name)).toContain('nervura_explore');
   });
 });
 
@@ -192,7 +192,7 @@ describe('No-error policy on expected conditions', () => {
   let tempDir: string;
 
   beforeEach(() => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-noerror-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-noerror-'));
   });
 
   afterEach(() => {
@@ -200,22 +200,22 @@ describe('No-error policy on expected conditions', () => {
   });
 
   it('cross-project query to an unindexed path is SUCCESS-shaped guidance, not isError', async () => {
-    const res = await new ToolHandler(null).execute('codegraph_search', {
+    const res = await new ToolHandler(null).execute('nervura_search', {
       query: 'anything',
       projectPath: tempDir,
     });
 
     expect(res.isError).toBeUndefined();
     expect(res.content[0]!.text).toMatch(/isn't indexed/);
-    expect(res.content[0]!.text).toMatch(/codegraph init/);
+    expect(res.content[0]!.text).toMatch(/nervura init/);
     expect(res.content[0]!.text).toMatch(/built-in tools/);
   });
 
   it('no-default-project (working-directory detection miss) is SUCCESS-shaped guidance', async () => {
-    const res = await new ToolHandler(null).execute('codegraph_search', { query: 'anything' });
+    const res = await new ToolHandler(null).execute('nervura_search', { query: 'anything' });
 
     expect(res.isError).toBeUndefined();
-    expect(res.content[0]!.text).toMatch(/No CodeGraph project is loaded/);
+    expect(res.content[0]!.text).toMatch(/No Nervura project is loaded/);
     expect(res.content[0]!.text).toMatch(/projectPath/);
   });
 
@@ -223,7 +223,7 @@ describe('No-error policy on expected conditions', () => {
   it.runIf(process.platform !== 'win32')(
     'sensitive-path refusal stays a hard error (no retry encouragement)',
     async () => {
-      const res = await new ToolHandler(null).execute('codegraph_search', {
+      const res = await new ToolHandler(null).execute('nervura_search', {
         query: 'anything',
         projectPath: '/etc',
       });
@@ -239,7 +239,7 @@ describe('search kind filter', () => {
   let cg: CodeGraph;
 
   beforeEach(async () => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-kind-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-kind-'));
     fs.writeFileSync(
       path.join(tempDir, 'types.ts'),
       'export type PaymentMethod = { id: string };\nexport function pay(): void {}\n'
@@ -253,7 +253,7 @@ describe('search kind filter', () => {
   });
 
   it("kind: 'type' (the advertised enum value) finds type aliases", async () => {
-    const res = await new ToolHandler(cg).execute('codegraph_search', {
+    const res = await new ToolHandler(cg).execute('nervura_search', {
       query: 'PaymentMethod',
       kind: 'type',
     });

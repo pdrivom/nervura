@@ -53,7 +53,7 @@ describe('explore — gap names never displace a shrunk class', () => {
   let response: string;
 
   beforeAll(async () => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-gap-budget-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-gap-budget-'));
     fs.writeFileSync(path.join(dir, 'package.json'), '{"name":"gap-budget","version":"1.0.0"}\n');
     fs.mkdirSync(path.join(dir, path.dirname(rel)), { recursive: true });
     // A class too big to ship whole but under half its file (so it is not
@@ -90,7 +90,7 @@ describe('explore — gap names never displace a shrunk class', () => {
 
     cg = CodeGraph.initSync(dir);
     await cg.indexAll();
-    const result = await new ToolHandler(cg).execute('codegraph_explore', {
+    const result = await new ToolHandler(cg).execute('nervura_explore', {
       query:
         'RPCProtocolHost receiveIncomingMessageNumber3 receiveIncomingMessageNumber40 receiveIncomingMessageNumber66 dispatchRequestNow',
     });

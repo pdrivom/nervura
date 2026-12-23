@@ -134,7 +134,7 @@ describe.each(COMMANDS)('%s definition grouping (#1512)', (command) => {
     expect(out.filteredOut).toBe(false);
     expect(out[resultKey(command)].every((n: any) => n.filePath.startsWith('a/'))).toBe(true);
     const human = runCli(command, 'handle', ['--file', file]).stdout;
-    const mcp = (await handler.execute(`codegraph_${command}`, { symbol: 'handle', file })).content[0]?.text ?? '';
+    const mcp = (await handler.execute(`nervura_${command}`, { symbol: 'handle', file })).content[0]?.text ?? '';
     for (const text of [human, mcp]) {
       expect(text).not.toContain('b/');
       expect(text).not.toContain('distinct definitions');
@@ -155,7 +155,7 @@ describe.each(COMMANDS)('%s definition grouping (#1512)', (command) => {
     expect(out.note).toBe(note);
     expect(out.definitions).toHaveLength(2);
     expect(runCli(command, 'handle', ['--file', 'missing.js']).stdout).toContain(note);
-    const mcp = await handler.execute(`codegraph_${command}`, { symbol: 'handle', file: 'missing.js' });
+    const mcp = await handler.execute(`nervura_${command}`, { symbol: 'handle', file: 'missing.js' });
     expect(mcp.content[0]?.text).toContain(note);
   });
 

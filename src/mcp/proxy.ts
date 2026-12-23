@@ -30,7 +30,7 @@ import { armStartupHandshakeTimeout } from './startup-handshake';
 import { treatStdinFailureAsShutdown } from './stdin-teardown';
 import { treatStdoutFailureAsShutdown } from './stdout-teardown';
 import { CodeGraphPackageVersion, isOlderRelease } from './version';
-import { SERVER_INFO, PROTOCOL_VERSION, instructionsForClient, toolsForClient, toolCallArguments, TOOL_ARGUMENTS_NOT_OBJECT } from './session';
+import { SERVER_INFO, PROTOCOL_VERSION, toolCallArguments, TOOL_ARGUMENTS_NOT_OBJECT } from './session';
 import { SERVER_INSTRUCTIONS } from './server-instructions';
 import { getStaticTools } from './tools';
 import { ErrorCodes } from './transport';
@@ -39,7 +39,6 @@ import {
   INDEX_VERSION_WARNING_PREFIX,
   IndexVersionWarningState,
 } from './index-version-warning';
-import type { ClientInfo } from './client-info';
 import { installMainThreadWatchdog, WatchdogHandle } from './liveness-watchdog';
 import type { MCPEngine } from './engine';
 import { WORKER_START_SETTLE_MS } from '../worker-teardown';
@@ -88,7 +87,7 @@ const LOG_ATTACH_ENV = 'CODEGRAPH_MCP_LOG_ATTACH';
 export function logAttachedDaemon(socketPath: string, hello: DaemonHello): void {
   if (process.env[LOG_ATTACH_ENV] !== '1') return;
   process.stderr.write(
-    `[CodeGraph MCP] Attached to shared daemon on ${socketPath} (pid ${hello.pid}, v${hello.codegraph}).\n`
+    `[Nervura MCP] Attached to shared daemon on ${socketPath} (pid ${hello.pid}, v${hello.codegraph}).\n`
   );
 }
 
@@ -184,7 +183,7 @@ export async function connectWithHello(
     if (isOlderRelease(hello.codegraph, expectedVersion)) return 'older-version';
     // Any other: don't poll; the caller serves in-process so we never run stale-vs-new.
     process.stderr.write(
-      `[CodeGraph MCP] Found a daemon on ${socketPath} but version (${hello.codegraph}) ` +
+      `[Nervura MCP] Found a daemon on ${socketPath} but version (${hello.codegraph}) ` +
       `differs from ours (${expectedVersion}); serving this session in-process.\n`
     );
     return 'version-mismatch';
@@ -198,7 +197,7 @@ export async function connectWithHello(
   if (!key || !daemonProofMatches(key, challenge, socketPath, proof)) {
     socket.destroy();
     process.stderr.write(
-      `[CodeGraph MCP] The daemon on ${socketPath} could not prove it runs as this user ` +
+      `[Nervura MCP] The daemon on ${socketPath} could not prove it runs as this user ` +
       `(with the key in ${daemonKeyPath()}); serving this session in-process.\n`
     );
     return 'unproven';
@@ -271,12 +270,6 @@ export async function runLocalHandshakeProxy(deps: LocalHandshakeDeps): Promise<
   let daemonSocket: net.Socket | null = null;
   let clientInitId: unknown = undefined;   // suppress the daemon's reply to the forwarded initialize
   let clientInitLine: string | undefined;  // replayed to a daemon that comes up mid-session (#2277)
-  // The host's clientInfo from initialize, kept as MCPSession keeps it. It picks
-  // the tool names the local handshake says (#1267), and attributes telemetry
-  // for the in-process fallback only — calls routed to the daemon are counted
-  // by the daemon's own session (which receives the forwarded initialize,
-  // clientInfo included), never double-counted here.
-  let clientInfo: ClientInfo | undefined;
   const pending: string[] = [];            // client lines buffered until the daemon resolves
   let engine: MCPEngine | null = null;
   let engineReady: Promise<void> | null = null;
@@ -346,7 +339,7 @@ export async function runLocalHandshakeProxy(deps: LocalHandshakeDeps): Promise<
     // bounds a stop that never settles; it stays ref'd so the process lives
     // until one of the two exits it.
     setTimeout(() => {
-      process.stderr.write(`[CodeGraph MCP] In-process engine did not stop within ${SHUTDOWN_BACKSTOP_MS}ms; exiting anyway.\n`);
+      process.stderr.write(`[Nervura MCP] In-process engine did not stop within ${SHUTDOWN_BACKSTOP_MS}ms; exiting anyway.\n`);
       process.exit(0);
     }, SHUTDOWN_BACKSTOP_MS);
     const stopping = [engine, ...retiring].map((e) => Promise.resolve().then(() => e?.stop()));
@@ -356,7 +349,7 @@ export async function runLocalHandshakeProxy(deps: LocalHandshakeDeps): Promise<
   // engine is being retired still finishes on it.
   const ensureEngine = async (): Promise<MCPEngine> => {
     // shutdown() stops only the engines it can see; never start one after it.
-    if (!engine && shuttingDown) throw new Error('codegraph is shutting down');
+    if (!engine && shuttingDown) throw new Error('nervura is shutting down');
     if (!engine) {
       engine = deps.makeEngine();
       engineReady = engine.ensureInitialized(deps.root).catch(() => { /* degraded */ });
@@ -409,7 +402,7 @@ export async function runLocalHandshakeProxy(deps: LocalHandshakeDeps): Promise<
     } else if (id !== undefined && msg.method !== 'initialize') {
       // A request we can't serve in-process (and the daemon is gone) — answer
       // with an error rather than let the host hang on a reply that won't come.
-      writeClient({ jsonrpc: '2.0', id, error: { code: -32603, message: 'CodeGraph daemon unavailable' } });
+      writeClient({ jsonrpc: '2.0', id, error: { code: -32603, message: 'Nervura daemon unavailable' } });
     }
     // initialize already answered locally; notifications (initialized) need no reply.
   };
@@ -443,17 +436,10 @@ export async function runLocalHandshakeProxy(deps: LocalHandshakeDeps): Promise<
       if (msg.method === 'initialize') {
         clientInitId = msg.id;
         clientInitLine = line;
-        const initParams = (msg.params ?? {}) as { clientInfo?: { name?: unknown; version?: unknown } };
-        if (initParams.clientInfo) {
-          clientInfo = {
-            name: typeof initParams.clientInfo.name === 'string' ? initParams.clientInfo.name : undefined,
-            version: typeof initParams.clientInfo.version === 'string' ? initParams.clientInfo.version : undefined,
-          };
-        }
-        writeClient({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: PROTOCOL_VERSION, capabilities: { tools: {} }, serverInfo: SERVER_INFO, instructions: instructionsForClient(SERVER_INSTRUCTIONS, clientInfo?.name) } });
+        writeClient({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: PROTOCOL_VERSION, capabilities: { tools: {} }, serverInfo: SERVER_INFO, instructions: SERVER_INSTRUCTIONS } });
         routeToDaemon(line); // prime the daemon so it resolves the project (its reply is suppressed below)
       } else if (msg.method === 'tools/list') {
-        writeClient({ jsonrpc: '2.0', id: msg.id, result: { tools: toolsForClient(getStaticTools(), clientInfo?.name) } });
+        writeClient({ jsonrpc: '2.0', id: msg.id, result: { tools: getStaticTools() } });
       } else if (msg.method === 'resources/list') {
         // No resources exposed — answer the probe locally so it never reaches
         // the daemon as an unhandled method and logs `-32601`. (#621)
@@ -490,7 +476,7 @@ export async function runLocalHandshakeProxy(deps: LocalHandshakeDeps): Promise<
   // only the backstop's listener exists.
   armStartupHandshakeTimeout(() => {
     process.stderr.write(
-      '[CodeGraph MCP] No MCP traffic since startup; assuming an abandoned launch and shutting down (#1185). ' +
+      '[Nervura MCP] No MCP traffic since startup; assuming an abandoned launch and shutting down (#1185). ' +
       'Tune with CODEGRAPH_STARTUP_HANDSHAKE_TIMEOUT_MS (0 disables).\n'
     );
     shutdown();
@@ -534,7 +520,7 @@ export async function runLocalHandshakeProxy(deps: LocalHandshakeDeps): Promise<
     const socket = await connectDaemon();
     if (shuttingDown) return;
     if (socket) {
-      process.stderr.write('[CodeGraph MCP] Shared daemon reachable; proxying this session to it instead of serving in-process.\n');
+      process.stderr.write('[Nervura MCP] Shared daemon reachable; proxying this session to it instead of serving in-process.\n');
       attachDaemon(socket, true);
       // A read-only engine holds no lock: let its calls finish, then close it.
       if (!handover) void retireEngine();
@@ -582,7 +568,7 @@ export async function runLocalHandshakeProxy(deps: LocalHandshakeDeps): Promise<
       daemonSocket = null;
       try { socket.destroy(); } catch { /* ignore */ }
       process.stderr.write(
-        `[CodeGraph MCP] Shared daemon connection lost; serving this session in-process (degraded), re-serving ${inflight.size} in-flight request(s).\n`
+        `[Nervura MCP] Shared daemon connection lost; serving this session in-process (degraded), re-serving ${inflight.size} in-flight request(s).\n`
       );
       const orphaned = [...inflight.values()];
       inflight.clear();
@@ -613,7 +599,7 @@ export async function runLocalHandshakeProxy(deps: LocalHandshakeDeps): Promise<
     attachDaemon(socket, false);
   } else if (!shuttingDown) {
     daemonStatus = 'failed';
-    process.stderr.write('[CodeGraph MCP] Shared daemon unavailable; serving this session in-process (degraded).\n');
+    process.stderr.write('[Nervura MCP] Shared daemon unavailable; serving this session in-process (degraded).\n');
     serveBufferedLocally();
     scheduleDaemonRetry();
   }
@@ -640,7 +626,7 @@ function startPpidWatchdogNoSocket(onDeath: () => void): void {
       isAlive: isProcessAliveLocal,
     });
     if (reason) {
-      process.stderr.write(`[CodeGraph MCP] Parent process exited (${reason}); shutting down.\n`);
+      process.stderr.write(`[Nervura MCP] Parent process exited (${reason}); shutting down.\n`);
       onDeath();
     }
   }, pollMs);
@@ -795,7 +781,7 @@ function pipeUntilClose(socket: net.Socket): Promise<void> {
     socket.on('end', () => done());
     socket.on('close', () => done());
     socket.on('error', (err) => {
-      process.stderr.write(`[CodeGraph MCP] daemon socket error: ${err.message}\n`);
+      process.stderr.write(`[Nervura MCP] daemon socket error: ${err.message}\n`);
       done();
     });
   });
@@ -826,7 +812,7 @@ function startPpidWatchdog(socket: net.Socket): void {
       isAlive: isProcessAliveLocal,
     });
     if (reason) {
-      process.stderr.write(`[CodeGraph MCP] Parent process exited (${reason}); shutting down.\n`);
+      process.stderr.write(`[Nervura MCP] Parent process exited (${reason}); shutting down.\n`);
       try { socket.destroy(); } catch { /* ignore */ }
       process.exit(0);
     }

@@ -23,7 +23,7 @@ beforeAll(async () => {
 
 // Create a temporary directory for each test
 function createTempDir(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-test-'));
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-test-'));
 }
 
 // Clean up temporary directory
@@ -6255,8 +6255,8 @@ end`;
       const { ToolHandler } = await import('../src/mcp/tools');
       const handler = new ToolHandler(cg);
       for (const [tool, args] of [
-        ['codegraph_node', { symbol: 'Button1', includeCode: true }],
-        ['codegraph_explore', { query: 'Button1' }],
+        ['nervura_node', { symbol: 'Button1', includeCode: true }],
+        ['nervura_explore', { query: 'Button1' }],
       ] as const) {
         const result = await handler.execute(tool, args);
         expect(result.isError).toBeUndefined();
@@ -6270,7 +6270,7 @@ end`;
     const code = `object frmMain: TfrmMain
   Left = 0
   Top = 0
-  Caption = 'CodeGraph DFM Fixture'
+  Caption = 'Nervura DFM Fixture'
   ClientHeight = 480
   ClientWidth = 640
   OnCreate = FormCreate
@@ -9092,7 +9092,7 @@ describe('Nested gitlink repos (#1031, #1033)', () => {
     expect(buildScopeIgnore(root).ignores('benchmark/repos/ref/ref.ts')).toBe(true);
   });
 
-  it('re-includes a gitignored gitlink when codegraph.json includeIgnored opts in (#1065)', async () => {
+  it('re-includes a gitignored gitlink when nervura.json includeIgnored opts in (#1065)', async () => {
     const { execFileSync } = await import('child_process');
     const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, stdio: 'pipe' });
 
@@ -9101,8 +9101,8 @@ describe('Nested gitlink repos (#1031, #1033)', () => {
     await makeRepo(path.join(root, 'benchmark', 'repos', 'ref'), 'ref');
     git(root, 'add', 'benchmark/repos/ref');
     fs.writeFileSync(path.join(root, '.gitignore'), 'benchmark/repos/\n');
-    fs.writeFileSync(path.join(root, 'codegraph.json'), JSON.stringify({ includeIgnored: ['benchmark/repos/'] }));
-    git(root, 'add', '.gitignore', 'codegraph.json');
+    fs.writeFileSync(path.join(root, 'nervura.json'), JSON.stringify({ includeIgnored: ['benchmark/repos/'] }));
+    git(root, 'add', '.gitignore', 'nervura.json');
     git(root, 'commit', '-q', '-m', 'opt the gitignored gitlink back in');
 
     const files = scanDirectory(root);
@@ -9390,7 +9390,7 @@ describe('Nested non-submodule git repos', () => {
     },
   );
 
-  it.each(['.gitignore', 'codegraph.json', 'src/main/java/.gitignore'])(
+  it.each(['.gitignore', 'nervura.json', 'src/main/java/.gitignore'])(
     'lets explicit %s rules exclude a Java package named build (#1642)',
     (ignoreFile) => {
       const sourceFile = 'src/main/java/com/acme/build/Hidden.java';
@@ -9398,7 +9398,7 @@ describe('Nested non-submodule git repos', () => {
       fs.mkdirSync(path.dirname(abs), { recursive: true });
       fs.writeFileSync(abs, 'class Hidden {}\n');
       execFileSync('git', ['init', '-q'], { cwd: tempDir });
-      fs.writeFileSync(path.join(tempDir, ignoreFile), ignoreFile === 'codegraph.json'
+      fs.writeFileSync(path.join(tempDir, ignoreFile), ignoreFile === 'nervura.json'
         ? JSON.stringify({ exclude: ['src/main/java/**/build/'] })
         : 'build/\n');
 
@@ -9421,7 +9421,7 @@ describe('Nested non-submodule git repos', () => {
     try {
       expect((await cg.indexAll()).filesIndexed).toBe(1);
       expect(cg.getNodesInFile(sourceFile).some((node) => node.name === 'RealtimePlusService')).toBe(true);
-      const result = await new ToolHandler(cg).execute('codegraph_explore', { query: 'RealtimePlusService' });
+      const result = await new ToolHandler(cg).execute('nervura_explore', { query: 'RealtimePlusService' });
       expect(result.isError).toBeUndefined();
       expect(result.content[0]!.text).toContain('public class RealtimePlusService');
 
@@ -13867,7 +13867,7 @@ describe('C/C++ kernel-port preParse blanks (R7a)', () => {
   });
 
   it('a designated-initializer macro call no longer swallows the functions after it (#1729)', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-1729-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-1729-'));
     try {
       // Issue fixture: designated-initializer args + trailing comma. Without
       // blankCDesignatedMacroArgs, tree-sitter-c error recovery extends
@@ -13911,7 +13911,7 @@ describe('C/C++ kernel-port preParse blanks (R7a)', () => {
   });
 
   it('a large designated-initializer macro call keeps later functions top-level (#1729)', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-1729-large-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-1729-large-'));
     try {
       // Scale guard for betaflight-sized RESET_CONFIG argument lists.
       const fields = Array.from({ length: 120 }, (_, i) => `        .field${i} = ${i},`).join('\n');
@@ -13936,7 +13936,7 @@ describe('C/C++ kernel-port preParse blanks (R7a)', () => {
   });
 
   it('Go: a method carries the exportedness of its name, like a function', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-go-method-exported-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-go-method-exported-'));
     try {
       fs.writeFileSync(
         path.join(dir, 'log.go'),
@@ -13959,7 +13959,7 @@ describe('C/C++ kernel-port preParse blanks (R7a)', () => {
   });
 
   it('Go: a call through a package stays on its function, not an exported method of that name', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-go-package-member-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-go-package-member-'));
     try {
       fs.writeFileSync(path.join(dir, 'go.mod'), 'module example.com/app\n\ngo 1.22\n');
       fs.mkdirSync(path.join(dir, 'applog'));
@@ -14176,7 +14176,7 @@ describe('C/C++ kernel-port preParse blanks (R7a)', () => {
   });
 
   it('a #if branch beginning with `else` no longer files the rest of the file under the enclosing function', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-c-ifelse-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-c-ifelse-'));
     try {
       fs.writeFileSync(
         path.join(dir, 'current.c'),

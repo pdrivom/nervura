@@ -167,16 +167,16 @@ export class MCPEngine {
       size = Math.min(size, this.opts.queryPoolDefaultMax);
     }
     if (size <= 0) {
-      process.stderr.write('[CodeGraph MCP] Query pool disabled (CODEGRAPH_QUERY_POOL_SIZE=0); serving reads in-process.\n');
+      process.stderr.write('[Nervura MCP] Query pool disabled (CODEGRAPH_QUERY_POOL_SIZE=0); serving reads in-process.\n');
       return;
     }
     try {
       this.queryPool = new QueryPool({ root, size });
       this.toolHandler.setQueryPool(this.queryPool);
-      process.stderr.write(`[CodeGraph MCP] Query pool: up to ${size} worker thread(s) for concurrent reads.\n`);
+      process.stderr.write(`[Nervura MCP] Query pool: up to ${size} worker thread(s) for concurrent reads.\n`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      process.stderr.write(`[CodeGraph MCP] Query pool unavailable (${msg}); serving reads in-process.\n`);
+      process.stderr.write(`[Nervura MCP] Query pool unavailable (${msg}); serving reads in-process.\n`);
       this.queryPool = null;
     }
   }
@@ -370,19 +370,19 @@ export class MCPEngine {
     // FileWatcher default. We log the active value so it's discoverable.
     const debounceMs = parseDebounceEnv(process.env.CODEGRAPH_WATCH_DEBOUNCE_MS);
     if (debounceMs !== undefined) {
-      process.stderr.write(`[CodeGraph MCP] File watcher debounce: ${debounceMs}ms (CODEGRAPH_WATCH_DEBOUNCE_MS)\n`);
+      process.stderr.write(`[Nervura MCP] File watcher debounce: ${debounceMs}ms (CODEGRAPH_WATCH_DEBOUNCE_MS)\n`);
     }
     return {
       debounceMs,
       onSyncComplete: (result) => {
         if (result.filesChanged > 0) {
           process.stderr.write(
-            `[CodeGraph MCP] Auto-synced ${result.filesChanged} file(s) in ${result.durationMs}ms\n`
+            `[Nervura MCP] Auto-synced ${result.filesChanged} file(s) in ${result.durationMs}ms\n`
           );
         }
       },
       onSyncError: (err) => {
-        process.stderr.write(`[CodeGraph MCP] Auto-sync error: ${err.message}\n`);
+        process.stderr.write(`[Nervura MCP] Auto-sync error: ${err.message}\n`);
       },
       onDegraded: (reason) => {
         // Live watching gave up permanently (watch-resource exhaustion or a
@@ -390,7 +390,7 @@ export class MCPEngine {
         // graph will no longer auto-update, so a long-running MCP session must
         // not keep assuming it's fresh. The reason already names the remedy
         // (`codegraph sync` / git sync hooks).
-        process.stderr.write(`[CodeGraph MCP] File watcher degraded — ${reason}\n`);
+        process.stderr.write(`[Nervura MCP] File watcher degraded — ${reason}\n`);
       },
     };
   }
@@ -415,13 +415,13 @@ export class MCPEngine {
       this.toolHandler.setKnownSubprojects(res.candidates, searchFrom);
       if (!res.refusal) {
         process.stderr.write(
-          `[CodeGraph MCP] No .codegraph/ at or above ${searchFrom}: no default project, live sync disabled until an indexed project is accessed via projectPath.\n`
+          `[Nervura MCP] No .nervura/ at or above ${searchFrom}: no default project, live sync disabled until an indexed project is accessed via projectPath.\n`
         );
       }
       if (res.candidates.length > 0) {
         const rels = res.candidates.map((c) => path.relative(searchFrom, c) || '.');
         process.stderr.write(
-          `[CodeGraph MCP] Indexed sub-projects found: ${rels.join(', ')}. Pass \`projectPath\` per call, or launch with --path.\n`
+          `[Nervura MCP] Indexed sub-projects found: ${rels.join(', ')}. Pass \`projectPath\` per call, or launch with --path.\n`
         );
       }
       this.maybeStartPool(null);
@@ -443,7 +443,7 @@ export class MCPEngine {
       this.maybeStartPool(resolvedRoot);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      process.stderr.write(`[CodeGraph MCP] Failed to open project at ${resolvedRoot}: ${msg}\n`);
+      process.stderr.write(`[Nervura MCP] Failed to open project at ${resolvedRoot}: ${msg}\n`);
       // The agent otherwise hears only "no project loaded" (#995).
       this.toolHandler.setDefaultOpenFailure(reportableOpenFailure(err));
     }
@@ -460,7 +460,7 @@ export class MCPEngine {
     if (!refusal || refusal === this.loggedRootRefusal) return;
     this.loggedRootRefusal = refusal;
     process.stderr.write(
-      `[CodeGraph MCP] ${refusal} — no default project, live sync disabled. Tool calls can still pass projectPath for a project elsewhere.\n`
+      `[Nervura MCP] ${refusal} — no default project, live sync disabled. Tool calls can still pass projectPath for a project elsewhere.\n`
     );
   }
 
@@ -468,7 +468,7 @@ export class MCPEngine {
   private logSubprojectAdoption(searchFrom: string, root: string): void {
     const rel = path.relative(searchFrom, root) || root;
     process.stderr.write(
-      `[CodeGraph MCP] No .codegraph/ at ${searchFrom}; adopted the single indexed sub-project ${rel} as the default project.\n`
+      `[Nervura MCP] No .nervura/ at ${searchFrom}; adopted the single indexed sub-project ${rel} as the default project.\n`
     );
   }
 
@@ -514,12 +514,12 @@ export class MCPEngine {
       .then((result) => {
         const changed = result.filesAdded + result.filesModified + result.filesRemoved;
         if (changed > 0) {
-          process.stderr.write(`[CodeGraph MCP] Caught up ${changed} file(s) changed since last run\n`);
+          process.stderr.write(`[Nervura MCP] Caught up ${changed} file(s) changed since last run\n`);
         }
       })
       .catch((err) => {
         const msg = err instanceof Error ? err.message : String(err);
-        process.stderr.write(`[CodeGraph MCP] Catch-up sync failed: ${msg}\n`);
+        process.stderr.write(`[Nervura MCP] Catch-up sync failed: ${msg}\n`);
       });
     this.toolHandler.setCatchUpGate(p);
   }

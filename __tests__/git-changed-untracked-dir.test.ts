@@ -22,7 +22,7 @@ describe('getGitChangedFiles — untracked directories (#1213)', () => {
   const dirs: string[] = [];
 
   function makeRepo(): string {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-1213-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-1213-'));
     dirs.push(dir);
     git(dir, ['init']);
     git(dir, ['config', 'user.email', 'test@example.com']);

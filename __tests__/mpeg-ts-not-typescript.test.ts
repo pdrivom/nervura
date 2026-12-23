@@ -70,7 +70,7 @@ function makePsiLedMpegTs(packets: number): Buffer {
 
 const tempDirs: string[] = [];
 function createProject(): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-mpegts-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-mpegts-'));
   tempDirs.push(dir);
   return dir;
 }
@@ -239,7 +239,7 @@ describe('a video .ts never stays pending (#1910)', { timeout: 30_000 }, () => {
   const dirs: string[] = [];
   afterEach(() => { for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true }); });
   const gitProject = (): string => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-mpegts-git-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-mpegts-git-'));
     dirs.push(dir);
     const git = (...a: string[]) => execFileSync('git', a, { cwd: dir, stdio: 'pipe' });
     git('init', '-q'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't');

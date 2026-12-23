@@ -19,7 +19,7 @@ let tempDir: string | undefined;
 let cg: CodeGraph | null = null;
 
 async function index(files: Record<string, string>): Promise<void> {
-  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-pyscope-'));
+  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-pyscope-'));
   for (const [rel, source] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(tempDir, rel)), { recursive: true });
     fs.writeFileSync(path.join(tempDir, rel), source);

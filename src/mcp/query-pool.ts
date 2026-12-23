@@ -184,9 +184,9 @@ function resolveBusyTimeoutMs(): number {
 function busyGuidance(waitedMs: number, ranMs?: number): ToolResult {
   const secs = (ms: number): number => Math.max(1, Math.round(ms / 1000));
   const lead = ranMs === undefined
-    ? `CodeGraph is busy serving other concurrent requests right now (this call waited ${secs(waitedMs)}s in the queue). ` +
+    ? `Nervura is busy serving other concurrent requests right now (this call waited ${secs(waitedMs)}s in the queue). ` +
       `This is NOT an error and the index is fine — wait a few seconds and retry this exact call; it will return normally. `
-    : `CodeGraph is still working on this call: it has run for ${secs(ranMs)}s without finishing` +
+    : `Nervura is still working on this call: it has run for ${secs(ranMs)}s without finishing` +
       (waitedMs >= 1000 ? `, after ${secs(waitedMs)}s waiting for a free worker` : '') + `. ` +
       `This is NOT an error and the index is fine — a query can be this slow while the index is first read from disk ` +
       `or a large sync is under way, and the same call is usually quick once that is over. ` +
@@ -255,7 +255,7 @@ export class QueryPool {
     this.createWorker = opts.createWorker ?? (() => new Worker(WORKER_FILE, { workerData: { root: this.root } }));
     this.startSettleMs = opts.startSettleMs ?? WORKER_START_SETTLE_MS;
     this.slowCallLogMs = opts.slowCallLogMs ?? DEFAULT_SLOW_CALL_LOG_MS;
-    this.log = opts.log ?? ((line) => { process.stderr.write(`[CodeGraph MCP] ${line}\n`); });
+    this.log = opts.log ?? ((line) => { process.stderr.write(`[Nervura MCP] ${line}\n`); });
     this.spawnOne(); // one eager warm worker, ready for the first call
   }
 
@@ -452,7 +452,7 @@ export class QueryPool {
         job.startedAt = undefined; // waiting again, for the worker that replaces this one
         this.queue.unshift(job); // head of line — retry promptly
       } else {
-        this.settle(job, { isError: true, content: [{ type: 'text', text: 'codegraph worker crashed; please retry the call.' }] });
+        this.settle(job, { isError: true, content: [{ type: 'text', text: 'nervura worker crashed; please retry the call.' }] });
       }
     }
     this.drain();
@@ -602,7 +602,7 @@ export class QueryPool {
     this.pendingWorkers.clear();
     this.idle = [];
     for (const job of [...this.inflight.values(), ...this.queue]) {
-      this.settle(job, { isError: true, content: [{ type: 'text', text: 'codegraph is shutting down; retry shortly.' }] });
+      this.settle(job, { isError: true, content: [{ type: 'text', text: 'nervura is shutting down; retry shortly.' }] });
     }
     this.inflight.clear();
     this.queue = [];

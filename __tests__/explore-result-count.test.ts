@@ -38,13 +38,13 @@ function headerFileCount(text: string): number | null {
   return m ? parseInt(m[1], 10) : null;
 }
 
-describe('codegraph_explore — curated result count (#1046)', () => {
+describe('nervura_explore — curated result count (#1046)', () => {
   let testDir: string;
   let cg: CodeGraph;
   let handler: ToolHandler;
 
   beforeEach(async () => {
-    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-count-'));
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-count-'));
 
     // The real, connected flow — its symbols call each other, so it clears the
     // relevance gate and renders. snake_case so FTS tokenizes "status" out of
@@ -74,7 +74,7 @@ describe('codegraph_explore — curated result count (#1046)', () => {
   });
 
   it('header file count equals the number of rendered source sections', async () => {
-    const res = await handler.execute('codegraph_explore', { query: 'publish status' });
+    const res = await handler.execute('nervura_explore', { query: 'publish status' });
     const text = res.content[0].text;
 
     const headerFiles = headerFileCount(text);
@@ -89,6 +89,6 @@ describe('codegraph_explore — curated result count (#1046)', () => {
     // 8 noise) are reported. Pre-fix this was the inflated gather count.
     expect(headerFiles!).toBeLessThan(5);
     // And the sentinel placeholder never leaks into the rendered header.
-    expect(text).not.toContain('codegraph-explore-summary');
+    expect(text).not.toContain('nervura-explore-summary');
   });
 });

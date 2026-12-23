@@ -21,7 +21,7 @@ vi.mock('child_process', async (importOriginal) => {
 });
 
 function createTempDir(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-test-'));
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-test-'));
 }
 
 // git < 2.36 rejects `ls-files -s --recurse-submodules` outright: the guard in
@@ -67,7 +67,7 @@ describe('Old git without `ls-files -s --recurse-submodules` support (#1549)', (
     makeRepo(path.join(root, 'dir_b'), 'b');
     fs.writeFileSync(path.join(root, '.gitignore'), 'dir_b/\n');
     fs.writeFileSync(
-      path.join(root, 'codegraph.json'),
+      path.join(root, 'nervura.json'),
       JSON.stringify({ includeIgnored: ['dir_b/'] }),
     );
     runGit(root, 'add', '-A');

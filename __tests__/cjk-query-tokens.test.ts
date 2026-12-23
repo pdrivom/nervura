@@ -126,7 +126,7 @@ describe('explore and context on Korean, Chinese and Japanese names (#516, #1262
     fs.writeFileSync(path.join(root, rel), body);
   };
   const explore = async (query: string): Promise<string> => {
-    const res = await handler.execute('codegraph_explore', { query });
+    const res = await handler.execute('nervura_explore', { query });
     expect(res.isError).toBeFalsy();
     return res.content?.[0]?.text ?? '';
   };
@@ -134,7 +134,7 @@ describe('explore and context on Korean, Chinese and Japanese names (#516, #1262
     String(await cg.buildContext(query, { format: 'markdown' }));
 
   beforeAll(async () => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cjk-query-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cjk-query-'));
     // #516's Korean fixture.
     write('src/auth.ts', [
       'export function 로그인(사용자명: string): boolean {',

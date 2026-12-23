@@ -41,9 +41,9 @@ interface Run {
 
 /** Copy a fixture tree to a temp dir, index it, and run one explore call. */
 async function runFixture(fixture: string, query: string): Promise<Run> {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cg36-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cg36-'));
   fs.cpSync(path.join(__dirname, 'fixtures', fixture), dir, { recursive: true });
-  fs.rmSync(path.join(dir, '.codegraph'), { recursive: true, force: true });
+  fs.rmSync(path.join(dir, '.nervura'), { recursive: true, force: true });
 
   const cg = CodeGraph.initSync(dir);
   await cg.indexAll();
@@ -53,7 +53,7 @@ async function runFixture(fixture: string, query: string): Promise<Run> {
   process.env.CODEGRAPH_EXPLORE_DEBUG = sidecar;
   let response: string;
   try {
-    response = (await new ToolHandler(cg).execute('codegraph_explore', { query }))
+    response = (await new ToolHandler(cg).execute('nervura_explore', { query }))
       .content?.[0]?.text ?? '';
   } finally {
     if (previous === undefined) delete process.env.CODEGRAPH_EXPLORE_DEBUG;

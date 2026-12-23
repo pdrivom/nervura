@@ -23,7 +23,7 @@ import { CodeGraph } from '../src';
 const ENV = 'CODEGRAPH_MCP_TOOLS';
 
 const exploreOf = (defs: { name: string; inputSchema: { required?: string[] } }[]) =>
-  defs.find((t) => t.name === 'codegraph_explore')!;
+  defs.find((t) => t.name === 'nervura_explore')!;
 
 describe('No-default-project requires projectPath in the schema (#993)', () => {
   const originalAllowlist = process.env[ENV];
@@ -32,7 +32,7 @@ describe('No-default-project requires projectPath in the schema (#993)', () => {
     else process.env[ENV] = originalAllowlist;
   });
 
-  it('marks projectPath required on codegraph_explore when no default project is loaded', () => {
+  it('marks projectPath required on nervura_explore when no default project is loaded', () => {
     const explore = exploreOf(new ToolHandler(null).getTools());
     expect(explore.inputSchema.required).toContain('projectPath');
     // The tool's own required arg is preserved, not replaced.
@@ -44,9 +44,9 @@ describe('No-default-project requires projectPath in the schema (#993)', () => {
     process.env[ENV] = 'explore,node,status';
     const got = new ToolHandler(null).getTools();
     expect(got.map((t) => t.name).sort()).toEqual([
-      'codegraph_explore',
-      'codegraph_node',
-      'codegraph_status',
+      'nervura_explore',
+      'nervura_node',
+      'nervura_status',
     ]);
     for (const t of got) {
       expect(t.inputSchema.required ?? []).toContain('projectPath');
@@ -63,9 +63,9 @@ describe('No-default-project requires projectPath in the schema (#993)', () => {
   it('a missing projectPath with no default is still SUCCESS-shaped guidance, not isError', async () => {
     // Schema-only change: the runtime backstop is unchanged. A client that
     // ignores `required` still gets the nudge, never a session-souring isError.
-    const res = await new ToolHandler(null).execute('codegraph_explore', { query: 'anything' });
+    const res = await new ToolHandler(null).execute('nervura_explore', { query: 'anything' });
     expect(res.isError).toBeUndefined();
-    expect(res.content[0]!.text).toMatch(/No CodeGraph project is loaded/);
+    expect(res.content[0]!.text).toMatch(/No Nervura project is loaded/);
     expect(res.content[0]!.text).toMatch(/projectPath/);
   });
 });
@@ -75,7 +75,7 @@ describe('A default project keeps projectPath OPTIONAL (#993)', () => {
   let cg: CodeGraph;
 
   beforeEach(async () => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-reqpath-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-reqpath-'));
     fs.writeFileSync(
       path.join(tempDir, 'pay.ts'),
       'export function processPayment(amount: number): boolean { return amount > 0; }\n'
@@ -95,10 +95,10 @@ describe('A default project keeps projectPath OPTIONAL (#993)', () => {
   });
 
   it('a bare call (no projectPath) still falls back to the default project', async () => {
-    const res = await new ToolHandler(cg).execute('codegraph_explore', { query: 'processPayment' });
+    const res = await new ToolHandler(cg).execute('nervura_explore', { query: 'processPayment' });
     expect(res.isError).toBeUndefined();
     // Resolved against the default project — not the no-default guidance.
-    expect(res.content[0]!.text).not.toMatch(/No CodeGraph project is loaded/);
+    expect(res.content[0]!.text).not.toMatch(/No Nervura project is loaded/);
     expect(res.content[0]!.text).toMatch(/processPayment/);
   });
 });

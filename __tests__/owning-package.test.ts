@@ -41,7 +41,7 @@ describe('owning package of a file', () => {
   let root: string;
 
   beforeEach(() => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-owning-package-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-owning-package-'));
   });
 
   afterEach(() => {
@@ -131,7 +131,7 @@ describe('owning package of a file', () => {
   });
 
   it('does not read a manifest reached through a link out of the project', () => {
-    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-owning-outside-'));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-owning-outside-'));
     try {
       manifest(outside, 'package.json', { name: 'from-outside' });
       manifest(root, 'package.json', { name: 'workspace-root' });
@@ -204,7 +204,7 @@ describe('listing an indexed project by package', () => {
   let dir: string;
 
   beforeEach(async () => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-files-package-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-files-package-'));
     manifest(dir, 'package.json', { private: true });
     manifest(dir, 'apps/api/package.json', { name: '@acme/api' });
     manifest(dir, 'apps/web/package.json', { name: '@acme/web' });
@@ -228,11 +228,11 @@ describe('listing an indexed project by package', () => {
     });
   }
 
-  describe('codegraph_files', () => {
+  describe('nervura_files', () => {
     async function listed(args: Record<string, unknown>): Promise<string> {
       const cg = await CodeGraph.open(dir);
       try {
-        const result = await new ToolHandler(cg).execute('codegraph_files', { format: 'package', ...args });
+        const result = await new ToolHandler(cg).execute('nervura_files', { format: 'package', ...args });
         expect(result.isError).toBeFalsy();
         return result.content[0]!.text as string;
       } finally {
@@ -241,7 +241,7 @@ describe('listing an indexed project by package', () => {
     }
 
     it('offers the format in its schema', () => {
-      const files = tools.find((tool) => tool.name === 'codegraph_files')!;
+      const files = tools.find((tool) => tool.name === 'nervura_files')!;
       expect(files.inputSchema.properties.format.enum).toContain('package');
     });
 
@@ -289,7 +289,7 @@ describe('listing an indexed project by package', () => {
     });
   });
 
-  describe('codegraph files', () => {
+  describe('nervura files', () => {
     it('prints sections when asked for --format package', () => {
       const out = codegraph('files', '--format', 'package', '--no-metadata');
 

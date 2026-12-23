@@ -87,7 +87,7 @@ function names(flow: any): string[] {
 }
 
 beforeAll(async () => {
-  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-ui-flow-'));
+  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-ui-flow-'));
   projectRoot = path.join(tempDir, 'project');
 
   // A five-hop chain: bootstrap -> handleRequest -> loadRow -> readRow -> toRow.
@@ -468,14 +468,14 @@ describe('GET /api/flow — where the graph stops', () => {
   });
 });
 
-describe('the end cap and codegraph_explore agree', () => {
+describe('the end cap and nervura_explore agree', () => {
   it('names the same site, the same key and the same candidate', async () => {
     const payload = await getFlow('?from=routeSave&to=onSave');
     const site = payload.flows[0].boundary.sites[0];
 
     const cg = CodeGraph.openSync(projectRoot);
     try {
-      const res = await new ToolHandler(cg).execute('codegraph_explore', {
+      const res = await new ToolHandler(cg).execute('nervura_explore', {
         query: 'routeSave onSave',
       });
       const text = res.content[0].text as string;

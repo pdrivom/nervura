@@ -16,7 +16,7 @@ describe('ReferenceResolver.initialize with detected frameworks', () => {
   const queries = (): ConstructorParameters<typeof ReferenceResolver>[1] => (cg as unknown as { queries: ConstructorParameters<typeof ReferenceResolver>[1] }).queries;
 
   beforeEach(async () => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-shared-frameworks-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-shared-frameworks-'));
     fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ dependencies: { express: '^4.0.0', react: '^18.0.0' } }));
     fs.mkdirSync(path.join(root, 'src'));
     fs.writeFileSync(path.join(root, 'src/app.ts'), "import express from 'express';\nexport const app = express();\n");

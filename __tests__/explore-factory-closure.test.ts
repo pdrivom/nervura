@@ -55,9 +55,9 @@ describe('CG-27 — a factory-closure file delivers the closures inside it', () 
   let sourceLines: string[];
 
   beforeAll(async () => {
-    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cg27-'));
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cg27-'));
     fs.cpSync(FIXTURE_SRC, testDir, { recursive: true });
-    fs.rmSync(path.join(testDir, '.codegraph'), { recursive: true, force: true });
+    fs.rmSync(path.join(testDir, '.nervura'), { recursive: true, force: true });
 
     cg = CodeGraph.initSync(testDir);
     await cg.indexAll();
@@ -66,7 +66,7 @@ describe('CG-27 — a factory-closure file delivers the closures inside it', () 
     const previous = process.env.CODEGRAPH_EXPLORE_DEBUG;
     process.env.CODEGRAPH_EXPLORE_DEBUG = sidecar;
     try {
-      response = (await new ToolHandler(cg).execute('codegraph_explore', { query: QUERY }))
+      response = (await new ToolHandler(cg).execute('nervura_explore', { query: QUERY }))
         .content?.[0]?.text ?? '';
     } finally {
       if (previous === undefined) delete process.env.CODEGRAPH_EXPLORE_DEBUG;

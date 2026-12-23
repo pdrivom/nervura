@@ -19,7 +19,7 @@ describe('resolution file reads', () => {
   let context: ResolutionContext;
 
   beforeEach(() => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-resolution-read-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-resolution-read-'));
     cg = CodeGraph.initSync(root);
     resolver = new ReferenceResolver(root, cg.queries);
     context = resolver.getResolutionContext();

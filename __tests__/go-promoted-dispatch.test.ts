@@ -330,8 +330,8 @@ describe('a call through a Go interface reaches the method embedding promotes', 
     for (const t of promoted) expect(t).toMatch(new RegExp(`^bigBase::M\\d\\d <- bigOne @${embedding}$`));
   });
 
-  it('shows the hop in codegraph_explore as a promoted method with its embedding', async () => {
-    const result = await new ToolHandler(cg).execute('codegraph_explore', {
+  it('shows the hop in nervura_explore as a promoted method with its embedding', async () => {
+    const result = await new ToolHandler(cg).execute('nervura_explore', {
       query: 'expandSeriesSet SeriesSet.Next blockBaseSeriesSet.Next',
     });
     const text = result.content?.[0]?.text ?? '';

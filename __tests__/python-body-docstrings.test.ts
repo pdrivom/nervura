@@ -95,7 +95,7 @@ describe.each(['native', 'wasm'].filter((backend) => backend === 'wasm' || kerne
       .toEqual(expect.arrayContaining(['reconcile_ledger', 'audit_ledger']));
     expect(cg.searchNodes('reconcile_ledger')[0].node.name).toBe('reconcile_ledger');
     expect(cg.searchNodes('documentation').some(({ node }) => node.kind === 'file' && node.name === 'ledger.py')).toBe(true);
-    const result = await new ToolHandler(cg).execute('codegraph_node', { symbol: 'reconcile_ledger', includeCode: true });
+    const result = await new ToolHandler(cg).execute('nervura_node', { symbol: 'reconcile_ledger', includeCode: true });
     expect(result.isError).not.toBe(true);
     const text = result.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n');
     // Prose must occur before the verbatim source, not only inside it.

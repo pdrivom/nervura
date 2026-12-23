@@ -16,7 +16,7 @@ import { CURRENT_SCHEMA_VERSION } from '../src/db/migrations';
 
 // Create a temporary directory for each test
 function createTempDir(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-test-'));
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-test-'));
 }
 
 // Clean up temporary directory
@@ -33,7 +33,7 @@ function pragmaValue(raw: unknown, key: string): unknown {
   return row;
 }
 
-describe('CodeGraph Foundation', () => {
+describe('Nervura Foundation', () => {
   let tempDir: string;
 
   beforeEach(() => {
@@ -293,7 +293,7 @@ describe('CodeGraph Foundation', () => {
       // allowlist that never ignored daemon.pid, so the daemon's runtime
       // pidfile got committed.
       const staleV099 =
-        '# CodeGraph data files\n' +
+        '# Nervura data files\n' +
         '# These are local to each machine and should not be committed\n\n' +
         '# Database\n*.db\n*.db-wal\n*.db-shm\n\n' +
         '# Cache\ncache/\n\n# Logs\n*.log\n\n# Hook markers\n.dirty\n';
@@ -309,7 +309,7 @@ describe('CodeGraph Foundation', () => {
       expect(upgraded).not.toContain('.dirty'); // old explicit list is gone
     });
 
-    it('leaves a user-customized .codegraph/.gitignore untouched', () => {
+    it('leaves a user-customized .nervura/.gitignore untouched', () => {
       const cg = CodeGraph.initSync(tempDir);
       cg.close();
 
@@ -481,7 +481,7 @@ describe('CODEGRAPH_DIR override (#636)', () => {
   let tempDir: string;
 
   beforeEach(() => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-dirname-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-dirname-'));
   });
   afterEach(() => {
     if (saved === undefined) delete process.env.CODEGRAPH_DIR;
@@ -490,50 +490,50 @@ describe('CODEGRAPH_DIR override (#636)', () => {
   });
 
   describe('codeGraphDirName()', () => {
-    it('defaults to .codegraph when unset', () => {
+    it('defaults to .nervura when unset', () => {
       delete process.env.CODEGRAPH_DIR;
-      expect(codeGraphDirName()).toBe('.codegraph');
+      expect(codeGraphDirName()).toBe('.nervura');
     });
 
     it('honors a valid override', () => {
-      process.env.CODEGRAPH_DIR = '.codegraph-win';
-      expect(codeGraphDirName()).toBe('.codegraph-win');
+      process.env.CODEGRAPH_DIR = '.nervura-win';
+      expect(codeGraphDirName()).toBe('.nervura-win');
     });
 
     // Anything that isn't a plain segment could escape the project root or
     // clobber it, so it's ignored in favor of the default.
     it.each(['foo/bar', 'a\\b', '..', '../x', '.', '/abs/path', '   ', ''])(
-      'falls back to .codegraph for invalid value %j',
+      'falls back to .nervura for invalid value %j',
       (bad) => {
         process.env.CODEGRAPH_DIR = bad;
-        expect(codeGraphDirName()).toBe('.codegraph');
+        expect(codeGraphDirName()).toBe('.nervura');
       }
     );
   });
 
   describe('isCodeGraphDataDir()', () => {
-    it('matches the default, the active override, and .codegraph-* siblings', () => {
-      process.env.CODEGRAPH_DIR = '.codegraph-win';
-      expect(isCodeGraphDataDir('.codegraph')).toBe(true);       // the other env's dir
-      expect(isCodeGraphDataDir('.codegraph-win')).toBe(true);   // active override
-      expect(isCodeGraphDataDir('.codegraph-wsl')).toBe(true);   // any sibling
+    it('matches the default, the active override, and .nervura-* siblings', () => {
+      process.env.CODEGRAPH_DIR = '.nervura-win';
+      expect(isCodeGraphDataDir('.nervura')).toBe(true);       // the other env's dir
+      expect(isCodeGraphDataDir('.nervura-win')).toBe(true);   // active override
+      expect(isCodeGraphDataDir('.nervura-wsl')).toBe(true);   // any sibling
     });
 
     it('does not match unrelated directories', () => {
       delete process.env.CODEGRAPH_DIR;
-      for (const name of ['src', 'node_modules', '.git', 'codegraph', '.codegraphextra']) {
+      for (const name of ['src', 'node_modules', '.git', 'nervura', '.codegraphextra']) {
         expect(isCodeGraphDataDir(name)).toBe(false);
       }
     });
   });
 
-  it('init writes the index under the overridden directory, not .codegraph', () => {
-    process.env.CODEGRAPH_DIR = '.codegraph-win';
+  it('init writes the index under the overridden directory, not .nervura', () => {
+    process.env.CODEGRAPH_DIR = '.nervura-win';
     const cg = CodeGraph.initSync(tempDir);
     try {
-      expect(fs.existsSync(path.join(tempDir, '.codegraph-win', 'codegraph.db'))).toBe(true);
-      expect(fs.existsSync(path.join(tempDir, '.codegraph'))).toBe(false);
-      expect(getCodeGraphDir(tempDir)).toBe(path.join(tempDir, '.codegraph-win'));
+      expect(fs.existsSync(path.join(tempDir, '.nervura-win', 'codegraph.db'))).toBe(true);
+      expect(fs.existsSync(path.join(tempDir, '.nervura'))).toBe(false);
+      expect(getCodeGraphDir(tempDir)).toBe(path.join(tempDir, '.nervura-win'));
       expect(CodeGraph.isInitialized(tempDir)).toBe(true);
     } finally {
       cg.close();
@@ -549,12 +549,12 @@ describe('CODEGRAPH_DIR override (#636)', () => {
 
     // Windows side: override dir, same tree. Plant a decoy source file INSIDE
     // the WSL data dir — the override-side index must not pick it up.
-    process.env.CODEGRAPH_DIR = '.codegraph-win';
-    fs.writeFileSync(path.join(tempDir, '.codegraph', 'decoy.ts'), 'export function decoyLeak() {}\n');
+    process.env.CODEGRAPH_DIR = '.nervura-win';
+    fs.writeFileSync(path.join(tempDir, '.nervura', 'decoy.ts'), 'export function decoyLeak() {}\n');
     const win = await CodeGraph.init(tempDir, { index: true });
     try {
-      expect(fs.existsSync(path.join(tempDir, '.codegraph', 'codegraph.db'))).toBe(true);
-      expect(fs.existsSync(path.join(tempDir, '.codegraph-win', 'codegraph.db'))).toBe(true);
+      expect(fs.existsSync(path.join(tempDir, '.nervura', 'codegraph.db'))).toBe(true);
+      expect(fs.existsSync(path.join(tempDir, '.nervura-win', 'codegraph.db'))).toBe(true);
       expect(win.searchNodes('onlyReal').length).toBeGreaterThan(0);
       expect(win.searchNodes('decoyLeak')).toEqual([]); // sibling data dir not indexed
     } finally {

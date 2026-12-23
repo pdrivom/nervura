@@ -27,13 +27,13 @@ afterAll(() => {
   else process.env.CODEGRAPH_EXPLORE_ONE_SYMBOL = oneSymbolSetting;
 });
 
-describe('codegraph_explore — blast radius', () => {
+describe('nervura_explore — blast radius', () => {
   let testDir: string;
   let cg: CodeGraph;
   let handler: ToolHandler;
 
   beforeEach(async () => {
-    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-blast-'));
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-blast-'));
     const src = path.join(testDir, 'src');
     fs.mkdirSync(src, { recursive: true });
 
@@ -87,7 +87,7 @@ describe('codegraph_explore — blast radius', () => {
   });
 
   it('lists dependents (locations only) and covering tests for an entry symbol', async () => {
-    const res = await handler.execute('codegraph_explore', { query: 'target' });
+    const res = await handler.execute('nervura_explore', { query: 'target' });
     const text = res.content[0].text;
 
     expect(text).toContain('**Blast radius');
@@ -100,7 +100,7 @@ describe('codegraph_explore — blast radius', () => {
   });
 
   it('surfaces tests that cover a symbol transitively through its callers (#1475)', async () => {
-    const res = await handler.execute('codegraph_explore', { query: 'deepHelper' });
+    const res = await handler.execute('nervura_explore', { query: 'deepHelper' });
     const text = res.content[0].text;
 
     // deepHelper's only direct caller is production code, but mid.test.ts sits
@@ -111,7 +111,7 @@ describe('codegraph_explore — blast radius', () => {
   });
 
   it('states only what was measured when no test exists up the caller chain', async () => {
-    const res = await handler.execute('codegraph_explore', { query: 'untestedHelper' });
+    const res = await handler.execute('nervura_explore', { query: 'untestedHelper' });
     const text = res.content[0].text;
 
     // Bounded claim, no warning glyph — the tool verified nothing beyond 3 hops.
@@ -120,19 +120,19 @@ describe('codegraph_explore — blast radius', () => {
   });
 
   it('omits symbols that have no dependents from the blast radius', async () => {
-    const res = await handler.execute('codegraph_explore', { query: 'lonelyLeaf' });
+    const res = await handler.execute('nervura_explore', { query: 'lonelyLeaf' });
     const text = res.content[0].text;
     // lonelyLeaf has zero callers — it must never appear under a blast-radius bullet.
     expect(text).not.toMatch(/Blast radius[\s\S]*`lonelyLeaf`/);
   });
 });
 
-describe('codegraph_explore — views in the blast radius', () => {
+describe('nervura_explore — views in the blast radius', () => {
   let testDir: string;
   let cg: CodeGraph;
 
   beforeEach(async () => {
-    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-blast-views-'));
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-blast-views-'));
     const src = path.join(testDir, 'src');
     const views = path.join(testDir, 'Views');
     fs.mkdirSync(src, { recursive: true });
@@ -155,7 +155,7 @@ describe('codegraph_explore — views in the blast radius', () => {
   });
 
   it('lists views in their own slot, past the cap on code callers', async () => {
-    const res = await new ToolHandler(cg).execute('codegraph_explore', { query: 'fmt' });
+    const res = await new ToolHandler(cg).execute('nervura_explore', { query: 'fmt' });
     const text = res.content[0]!.text;
     expect(text).toMatch(/\+1 more; 2 views: `Views\/(?:Edit|Index)\.cshtml`, `Views\/(?:Edit|Index)\.cshtml`/);
   });
@@ -164,17 +164,17 @@ describe('codegraph_explore — views in the blast radius', () => {
     fs.writeFileSync(path.join(testDir, 'src', 'only.js'), 'export function onlyViews() { return 1; }\n');
     fs.writeFileSync(path.join(testDir, 'Views', 'Solo.cshtml'), "<script>\nimport { onlyViews } from '../src/only';\nonlyViews();\n</script>\n");
     await cg.sync();
-    const res = await new ToolHandler(cg).execute('codegraph_explore', { query: 'onlyViews' });
+    const res = await new ToolHandler(cg).execute('nervura_explore', { query: 'onlyViews' });
     expect(res.content[0]!.text).toMatch(/1 caller in 1 view: `Views\/Solo\.cshtml`/);
   });
 });
 
-describe('codegraph_explore — Rust unit tests in the blast radius (#3265)', () => {
+describe('nervura_explore — Rust unit tests in the blast radius (#3265)', () => {
   let testDir: string;
   let cg: CodeGraph;
 
   beforeEach(async () => {
-    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-blast-rust-'));
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-blast-rust-'));
     const src = path.join(testDir, 'src');
     fs.mkdirSync(path.join(src, 'store'), { recursive: true });
     fs.writeFileSync(path.join(testDir, 'Cargo.toml'), '[package]\nname = "demo"\nversion = "0.1.0"\nedition = "2021"\n');
@@ -224,7 +224,7 @@ describe('codegraph_explore — Rust unit tests in the blast radius (#3265)', ()
   });
 
   const lineFor = async (name: string): Promise<string> => {
-    const res = await new ToolHandler(cg).execute('codegraph_explore', { query: name });
+    const res = await new ToolHandler(cg).execute('nervura_explore', { query: name });
     const text = res.content[0]!.text as string;
     return text.split('\n').find((l) => l.startsWith(`- \`${name}\``)) ?? '';
   };

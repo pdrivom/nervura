@@ -24,7 +24,7 @@ describe('Resolution Module', () => {
 
   beforeEach(() => {
     // Create temp directory
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-resolution-test-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-resolution-test-'));
   });
 
   afterEach(() => {
@@ -59,7 +59,7 @@ describe('Resolution Module', () => {
     expect(cg.getCallees(caller.id).map((c) => c.node.id)).toContain(recovered!.id);
     expect(functions.map((n) => n.name)).toContain('plain_func');
     const { ToolHandler } = await import('../src/mcp/tools');
-    const result = await new ToolHandler(cg).execute('codegraph_explore', { query: 'use_it get_version helper' });
+    const result = await new ToolHandler(cg).execute('nervura_explore', { query: 'use_it get_version helper' });
     expect(result.isError).toBeUndefined();
     const text = result.content[0]!.text!;
     expect(text).toContain('Flow');
@@ -974,7 +974,7 @@ from store.rows import (Row, Col)
   });
 
   describe('Integration Tests', () => {
-    it('should create resolver from CodeGraph instance', async () => {
+    it('should create resolver from Nervura instance', async () => {
       // Create a simple TypeScript project
       fs.writeFileSync(
         path.join(tempDir, 'package.json'),
@@ -1820,7 +1820,7 @@ def plain_import_caller():
       // so the camelCase receiver↔type word overlap pulls the call to
       // `RecorderHandle::stop` instead of the look-alike class.
       fs.mkdirSync(path.join(tempDir, 'voice'));
-      fs.mkdirSync(path.join(tempDir, 'codegraph'));
+      fs.mkdirSync(path.join(tempDir, 'nervura'));
 
       fs.writeFileSync(
         path.join(tempDir, 'voice', 'recorder.ts'),
@@ -1839,7 +1839,7 @@ export async function finaliseRecording(recorder: RecorderHandle) {
 `
       );
       fs.writeFileSync(
-        path.join(tempDir, 'codegraph', 'stdio-client.ts'),
+        path.join(tempDir, 'nervura', 'stdio-client.ts'),
         `export class StdioMcpClient {
   private stopped = false;
   async stop(): Promise<void> { this.stopped = true; }
@@ -3326,7 +3326,7 @@ export function annotated(values: ${type}<string>) {
     // unreachable. Literal receivers now emit no call ref at all, and
     // exact-match refuses candidates nested in a function the ref isn't in.
     it("str-literal builtin calls don't bind to project symbols; nested locals only resolve from inside their container", async () => {
-      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-1230-'));
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-1230-'));
       try {
         fs.writeFileSync(
           path.join(tmpDir, 'repro.py'),
@@ -3378,7 +3378,7 @@ def report_missing(unresolved):
     // external field types produce NO edge; in-project ones produce the
     // correct edge (new recall).
     it('external receiver types produce no edge; in-project field chains resolve correctly', async () => {
-      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-1276-'));
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-1276-'));
       try {
         fs.writeFileSync(path.join(tmpDir, 'go.mod'), 'module example.com/app\n\ngo 1.22\n');
         fs.mkdirSync(path.join(tmpDir, 'flow'));
@@ -3451,7 +3451,7 @@ func (r *Repo) Save() {
     }, 30000);
 
     it('unexported field types resolve; stdlib-qualified types never bind a same-named local decoy', async () => {
-      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-1276b-'));
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-1276b-'));
       try {
         fs.writeFileSync(path.join(tmpDir, 'go.mod'), 'module example.com/b\n\ngo 1.22\n');
         fs.writeFileSync(
@@ -3522,7 +3522,7 @@ func (mx *Mux) dispatch() {
     // of the method missed every cross-file use. The import path now infers
     // the value's type from its own declaration and resolves the member on it.
     it('cross-file call through an imported singleton resolves to the class method', async () => {
-      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-1292-'));
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-1292-'));
       try {
         fs.mkdirSync(path.join(tmpDir, 'src'));
         fs.writeFileSync(
@@ -3576,7 +3576,7 @@ export function callFromImportedFile(): void {
     // constant's extent, so `api.call()` resolved to nothing in the defining
     // file and to the CONSTANT through an import — zero callers everywhere.
     const setup = (files: Record<string, string>) => {
-      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-1573-'));
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-1573-'));
       for (const [name, content] of Object.entries(files)) {
         fs.mkdirSync(path.dirname(path.join(tmpDir, name)), { recursive: true });
         fs.writeFileSync(path.join(tmpDir, name), content);
@@ -3713,7 +3713,7 @@ export function remoteUse() { return obj.m(); }
     };
 
     it('resolves same-file and imported calls through shorthand and identifier-valued members', async () => {
-      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-1932-'));
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-1932-'));
       fs.writeFileSync(
         path.join(tmpDir, 'a.ts'),
         `import { imported } from './d';
@@ -3775,7 +3775,7 @@ export function frozenCaller() { return frozen.frozenFn(); }
     }, 30000);
 
     it('never follows a property key, a nested object, or a shadowed binding', async () => {
-      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-1932-'));
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-1932-'));
       fs.writeFileSync(
         path.join(tmpDir, 'c.ts'),
         `function keyOnly() { return 1; }
@@ -3815,7 +3815,7 @@ export function makeApi(shadowed: () => number) {
     // qualifiedName previously dropped the namespace (`ManifestStartup::Apply`
     // vs the class's `simulator::ManifestStartup`), so `callers` came up empty.
     it('resolves simulator::ManifestStartup::Apply(...) from another file', async () => {
-      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-1291-'));
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-1291-'));
       try {
         fs.writeFileSync(
           path.join(tmpDir, 'manifest_startup.h'),
@@ -4088,7 +4088,7 @@ int run() {
 
     it('should discover include directories from compile_commands.json', () => {
       // Create a temp project with compile_commands.json
-      const tempProject = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cpp-test-'));
+      const tempProject = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cpp-test-'));
       try {
         const compileDb = [
           {
@@ -4118,7 +4118,7 @@ int run() {
     });
 
     it('should fall back to heuristic include dirs when no compile_commands.json', () => {
-      const tempProject = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cpp-test-'));
+      const tempProject = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cpp-test-'));
       try {
         // Create include/ and src/ directories with headers
         fs.mkdirSync(path.join(tempProject, 'include'), { recursive: true });
@@ -4147,7 +4147,7 @@ int run() {
     // "exclude objc dirs" refactor breaks loudly and reviewers see the
     // trade-off explicitly.
     it('heuristic claims any top-level dir containing .h files, including Obj-C', () => {
-      const tempProject = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cpp-test-'));
+      const tempProject = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cpp-test-'));
       try {
         // C++ side: an `cppmod` dir with a .hpp (C++-only extension)
         fs.mkdirSync(path.join(tempProject, 'cppmod'), { recursive: true });
@@ -4172,7 +4172,7 @@ int run() {
     // edge). This pins the include-dir resolution path so the headline PR
     // feature can't silently regress to a no-op in the indexing flow.
     it('connects #include to the real header file via include-dir scan (end-to-end)', async () => {
-      const tempProject = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cpp-e2e-'));
+      const tempProject = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cpp-e2e-'));
       try {
         fs.mkdirSync(path.join(tempProject, 'include'), { recursive: true });
         fs.mkdirSync(path.join(tempProject, 'src'), { recursive: true });
@@ -4194,7 +4194,7 @@ int run() {
         // The `#include "utils.h"` edge should target the real
         // `include/utils.h` file node — not a floating `import` node
         // living inside main.cpp.
-        const db = DatabaseConnection.open(path.join(tempProject, '.codegraph', 'codegraph.db'));
+        const db = DatabaseConnection.open(path.join(tempProject, '.nervura', 'codegraph.db'));
         const rows = db.getDb().prepare(`
           select dst.kind as dstKind, dst.file_path as dstPath
           from edges e
@@ -4248,7 +4248,7 @@ class Both : public Base<char>, public Plain {}; // templated + plain in one cla
 `
       );
       cg = await CodeGraph.init(tempDir, { index: true });
-      const db = DatabaseConnection.open(path.join(tempDir, '.codegraph', 'codegraph.db'));
+      const db = DatabaseConnection.open(path.join(tempDir, '.nervura', 'codegraph.db'));
       const edges = db
         .getDb()
         .prepare(
@@ -4295,7 +4295,7 @@ class Both : public Base<char>, public Plain {}; // templated + plain in one cla
     });
 
     it('resolves require_once to a file→file imports edge (#660)', async () => {
-      const tempProject = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-php-e2e-'));
+      const tempProject = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-php-e2e-'));
       try {
         fs.mkdirSync(path.join(tempProject, 'src'), { recursive: true });
         fs.writeFileSync(
@@ -4312,7 +4312,7 @@ class Both : public Base<char>, public Plain {}; // templated + plain in one cla
         // reporter's repro: page.php's `require_once("lib.php")` must resolve
         // to the real src/lib.php file node — a file→file `imports` edge, so
         // callers(lib.php) now includes page.php.
-        const db = DatabaseConnection.open(path.join(tempProject, '.codegraph', 'codegraph.db'));
+        const db = DatabaseConnection.open(path.join(tempProject, '.nervura', 'codegraph.db'));
         const rows = db.getDb().prepare(`
           select dst.kind as dstKind, dst.file_path as dstPath
           from edges e
@@ -4340,7 +4340,7 @@ class Both : public Base<char>, public Plain {}; // templated + plain in one cla
     });
 
     it('resolves a subdirectory include path to the correct file (#660)', async () => {
-      const tempProject = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-php-subdir-'));
+      const tempProject = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-php-subdir-'));
       try {
         fs.mkdirSync(path.join(tempProject, 'inc'), { recursive: true });
         fs.writeFileSync(
@@ -4354,7 +4354,7 @@ class Both : public Base<char>, public Plain {}; // templated + plain in one cla
 
         cg = await CodeGraph.init(tempProject, { index: true });
 
-        const db = DatabaseConnection.open(path.join(tempProject, '.codegraph', 'codegraph.db'));
+        const db = DatabaseConnection.open(path.join(tempProject, '.nervura', 'codegraph.db'));
         const rows = db.getDb().prepare(`
           select dst.kind as dstKind, dst.file_path as dstPath
           from edges e
@@ -4382,7 +4382,7 @@ class Both : public Base<char>, public Plain {}; // templated + plain in one cla
     });
 
     it('does not mis-connect an unresolvable include to a same-named file elsewhere (#660)', async () => {
-      const tempProject = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-php-misresolve-'));
+      const tempProject = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-php-misresolve-'));
       try {
         // app/page.php's `require "inc/db.php"` resolves relative to app/, where
         // inc/db.php does NOT exist. A same-named lib/inc/db.php exists elsewhere
@@ -4401,7 +4401,7 @@ class Both : public Base<char>, public Plain {}; // templated + plain in one cla
 
         cg = await CodeGraph.init(tempProject, { index: true });
 
-        const db = DatabaseConnection.open(path.join(tempProject, '.codegraph', 'codegraph.db'));
+        const db = DatabaseConnection.open(path.join(tempProject, '.nervura', 'codegraph.db'));
         const rows = db.getDb().prepare(`
           select dst.kind as dstKind, dst.file_path as dstPath
           from edges e
@@ -6383,7 +6383,7 @@ in
     });
 
     it('drops them as cross-file candidates, and keeps scripts, CJS and later exports', async () => {
-      tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-1719-'));
+      tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-1719-'));
       fs.writeFileSync(
         path.join(tmpDir, 'sealed.js'),
         `import fsp from 'node:fs/promises'

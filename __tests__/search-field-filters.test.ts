@@ -118,13 +118,13 @@ describe('search path: and name: filters apply before the limit (#2254)', () => 
     expect(names('authenticate', 3)).toEqual(['authenticate', 'authenticate0', 'authenticate1']);
   });
 
-  it('codegraph_search shows the match at limit 1 instead of "No results found"', async () => {
+  it('nervura_search shows the match at limit 1 instead of "No results found"', async () => {
     const handler = new ToolHandler(cg);
     try {
-      const found = await handler.execute('codegraph_search', { query: 'authenticate path:product/', limit: 1 });
+      const found = await handler.execute('nervura_search', { query: 'authenticate path:product/', limit: 1 });
       expect(found.isError).not.toBe(true);
       expect(JSON.stringify(found.content)).toContain('authenticateUserHandler');
-      const absent = await handler.execute('codegraph_search', { query: 'authenticate path:absent/', limit: 1 });
+      const absent = await handler.execute('nervura_search', { query: 'authenticate path:absent/', limit: 1 });
       expect(absent.isError).not.toBe(true);
       expect(JSON.stringify(absent.content)).toContain('No results found');
     } finally {

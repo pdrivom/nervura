@@ -777,7 +777,7 @@ describe('the types of C and C++ members in an indexed project', () => {
       ].join('\n'),
     });
     expect(referenced(named('Reader'))).toHaveLength(600);
-    const result = await new ToolHandler(cg!).execute('codegraph_explore', { query: 'Reader::Get Size Lookup' });
+    const result = await new ToolHandler(cg!).execute('nervura_explore', { query: 'Reader::Get Size Lookup' });
     const text = result.content[0]!.text;
     expect(text).toContain('return Lookup(key) + Size();');
     expect(text).toContain('int Size() const');

@@ -76,7 +76,7 @@ describe('end to end: a wrapper method calling the same-named import it wraps', 
   let cg: CodeGraph | null = null;
 
   beforeEach(() => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-emitted-spec-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-emitted-spec-'));
   });
 
   afterEach(() => {

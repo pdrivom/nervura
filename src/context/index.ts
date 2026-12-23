@@ -404,15 +404,15 @@ export class ContextBuilder {
       if (dirs.length >= 4) break;
     }
     const dirLine = dirs.length
-      ? `\n- \`codegraph_files\` a likely area: ${dirs.map(d => `\`${d}\``).join(', ')}`
+      ? `\n- \`nervura_files\` a likely area: ${dirs.map(d => `\`${d}\``).join(', ')}`
       : '';
     return `\n\n${LOW_CONFIDENCE_MARKER}\n\n`
       + 'This query matched mostly on common words, so the entry points above may '
       + 'be off-target — treat them as a starting point, not a complete answer. '
       + 'For a reliable result:\n'
-      + '- `codegraph_explore` with the **exact symbol names** you are after '
+      + '- `nervura_explore` with the **exact symbol names** you are after '
       + '(class / function / method names), or\n'
-      + '- `codegraph_search <name>` for one specific symbol'
+      + '- `nervura_search <name>` for one specific symbol'
       + dirLine
       + '\n\nDo not assume the list above is comprehensive.';
   }
@@ -513,8 +513,8 @@ export class ContextBuilder {
       ...kept.map((c) => `- ${renderChain(c)}`),
       '',
       hasSynth
-        ? '_Hops marked `[…]` are dynamic dispatch bridged by codegraph (with the registration site); the rest are direct calls. codegraph_node any symbol for its body._'
-        : '_codegraph_node any symbol above for its source + its own callers/callees._',
+        ? '_Hops marked `[…]` are dynamic dispatch bridged by nervura (with the registration site); the rest are direct calls. nervura_node any symbol for its body._'
+        : '_nervura_node any symbol above for its source + its own callers/callees._',
     ];
     return '\n' + lines.join('\n') + '\n';
   }

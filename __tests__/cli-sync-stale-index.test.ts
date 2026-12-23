@@ -8,7 +8,7 @@ import { EXTRACTION_VERSION } from '../src/extraction/extraction-version';
 
 const BIN = path.resolve(__dirname, '../dist/bin/codegraph.js');
 const { DatabaseSync } = require('node:sqlite');
-const WARNING = 'Run "codegraph index" for a full rebuild';
+const WARNING = 'Run "nervura index" for a full rebuild';
 let root: string;
 
 function run(...args: string[]) {
@@ -21,7 +21,7 @@ function run(...args: string[]) {
 }
 
 function setStamp(stamp: number | null) {
-  const db = new DatabaseSync(path.join(root, '.codegraph', 'codegraph.db'));
+  const db = new DatabaseSync(path.join(root, '.nervura', 'codegraph.db'));
   try {
     if (stamp === null) {
       db.prepare('DELETE FROM project_metadata WHERE key = ?').run('indexed_with_extraction_version');
@@ -42,7 +42,7 @@ function indexState() {
 }
 
 beforeEach(async () => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-sync-stale-'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-sync-stale-'));
   fs.writeFileSync(path.join(root, 'original.ts'), 'export function original() { return 1; }\n');
   const cg = CodeGraph.initSync(root);
   try { await cg.indexAll(); } finally { cg.close(); }
@@ -60,7 +60,7 @@ describe('explicit CLI sync with stale extraction', () => {
       expect(unchanged.stdout).toContain(WARNING);
       expect(unchanged.stdout).toContain('No files changed');
       expect(unchanged.stdout).not.toContain('Already up to date');
-      expect(unchanged.stdout).not.toContain('codegraph sync');
+      expect(unchanged.stdout).not.toContain('nervura sync');
 
       // The git hooks depend on this half: the changed file goes in.
       fs.writeFileSync(path.join(root, 'added.ts'), 'export const added = 2;\n');

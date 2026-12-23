@@ -147,7 +147,7 @@ function engineProject() {
 
 /** Each real file's project, fetched once and kept in a cache. Null when it cannot be had. */
 async function realFileProjects() {
-  const cache = process.env.CODEGRAPH_REGRESSION_CACHE ?? join(homedir(), '.cache', 'codegraph-regression');
+  const cache = process.env.CODEGRAPH_REGRESSION_CACHE ?? join(homedir(), '.cache', 'nervura-regression');
   mkdirSync(cache, { recursive: true });
   const projects = [];
   for (const real of REAL_FILES) {
@@ -187,7 +187,7 @@ const { CodeGraph } = require(require('node:path').join(process.argv[1], 'index.
 (async () => { const cg = await CodeGraph.init(process.argv[2], { index: true }); cg.close(); })()
   .catch((error) => { console.error(error); process.exit(1); });
 `;
-const SKIPPED = /[\\/](?:\.codegraph|node_modules|\.git)(?:[\\/]|$)/;
+const SKIPPED = /[\\/](?:\.nervura|node_modules|\.git)(?:[\\/]|$)/;
 
 /** A project that did not finish indexing in the time it is given. */
 class Stopped extends Error {}
@@ -236,7 +236,7 @@ const WRITTEN_AS_CODE = /[\p{Lu}\p{N}_$]|\.|::/u;
 
 /** Questions about a project, from the names its own index holds: two names, three in a sentence, eight. */
 function chooseQuestions(dir, sets) {
-  const db = new DatabaseSync(join(dir, '.codegraph', 'codegraph.db'), { readOnly: true });
+  const db = new DatabaseSync(join(dir, '.nervura', 'codegraph.db'), { readOnly: true });
   const rows = db
     .prepare("SELECT name, file_path AS file, start_line AS line, end_line AS last FROM nodes WHERE kind NOT IN ('file','import','export','parameter') ORDER BY file_path, start_line, name")
     .all();
@@ -280,7 +280,7 @@ async function answersTo(dir, questions) {
   try {
     for (const [kind, question] of Object.entries(questions)) {
       // A handler of its own for each: the engine leaves out what a session was already sent.
-      const result = await new ToolHandler(cg).execute('codegraph_explore', { query: question.query });
+      const result = await new ToolHandler(cg).execute('nervura_explore', { query: question.query });
       const text = result?.content?.[0]?.text ?? '';
       answers[kind] = {
         ...question,

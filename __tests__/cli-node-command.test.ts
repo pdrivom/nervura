@@ -32,11 +32,11 @@ function runNode(cwd: string, extraArgs: string[]): { stdout: string; stderr: st
   }
 }
 
-describe('codegraph node — argument handling (#1044)', () => {
+describe('nervura node — argument handling (#1044)', () => {
   let tempDir: string;
 
   beforeEach(async () => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-node-cmd-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-node-cmd-'));
     fs.mkdirSync(path.join(tempDir, 'src'));
     fs.writeFileSync(path.join(tempDir, 'src/util.ts'), 'export function util(x: number){ return x + 1; }\n');
     const cg = CodeGraph.initSync(tempDir);
@@ -101,11 +101,11 @@ describe('codegraph node — argument handling (#1044)', () => {
   });
 });
 
-describe('codegraph node — symbol pinned to a file includes the body (#1284)', () => {
+describe('nervura node — symbol pinned to a file includes the body (#1284)', () => {
   let tempDir: string;
 
   beforeEach(async () => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-node-pin-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-node-pin-'));
     fs.mkdirSync(path.join(tempDir, 'a'));
     fs.mkdirSync(path.join(tempDir, 'b'));
     // Two same-named definitions, so `-f` is genuinely disambiguating.

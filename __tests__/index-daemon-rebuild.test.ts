@@ -49,7 +49,7 @@ async function client() {
   send(server, 1, 'initialize', { protocolVersion: '2024-11-05', capabilities: {},
     clientInfo: { name: 'rebuild-test', version: '1' } });
   await response(server, 1);
-  send(server, 2, 'tools/call', { name: 'codegraph_explore', arguments: { query: 'originalSymbol' } });
+  send(server, 2, 'tools/call', { name: 'nervura_explore', arguments: { query: 'originalSymbol' } });
   expect((await response(server, 2)).result.isError).not.toBe(true);
   return server;
 }
@@ -92,7 +92,7 @@ afterEach(async () => {
 
 it.runIf(process.platform === 'win32')('rebuilds after the real MCP client closes with SQLite held by its daemon (#1325)', async () => {
   const server = await client();
-  const pid = JSON.parse(fs.readFileSync(path.join(root, '.codegraph/daemon.pid'), 'utf8')).pid;
+  const pid = JSON.parse(fs.readFileSync(path.join(root, '.nervura/daemon.pid'), 'utf8')).pid;
   server.child.stdin.end();
   await until(() => server.child.exitCode !== null);
   expect(isProcessAlive(pid)).toBe(true);
@@ -110,13 +110,13 @@ it('keeps an active client from reopening SQLite during rebuild and serves the n
   expect(tryAcquireWriterLock(root, 'rebuild', 'rebuild.pid').kind).toBe('acquired');
   expect((await stopDaemonAt(root)).outcome).toMatch(/term|kill/);
   await until(() => server.errors().includes('connection lost'));
-  send(server, 3, 'tools/call', { name: 'codegraph_explore', arguments: { query: 'originalSymbol' } });
+  send(server, 3, 'tools/call', { name: 'nervura_explore', arguments: { query: 'originalSymbol' } });
   expect((await response(server, 3)).error.message).toContain('rebuild is in progress');
   expect(readWriterLock(root)?.mode).not.toBe('fallback');
   releaseWriterLock(root, 'rebuild.pid');
   fs.writeFileSync(path.join(root, 'app.ts'), 'export function replacementSymbol() {}\n');
   await rebuild();
-  send(server, 4, 'tools/call', { name: 'codegraph_explore', arguments: { query: 'replacementSymbol' } });
+  send(server, 4, 'tools/call', { name: 'nervura_explore', arguments: { query: 'replacementSymbol' } });
   const reply = await response(server, 4);
   expect(reply.error).toBeUndefined();
   expect(reply.result.isError).not.toBe(true);
@@ -125,13 +125,13 @@ it('keeps an active client from reopening SQLite during rebuild and serves the n
 
 it('preserves a foreign writer and the existing database', async () => {
   expect(tryAcquireWriterLock(root, 'direct').kind).toBe('acquired');
-  const before = fs.readFileSync(path.join(root, '.codegraph/codegraph.db'));
+  const before = fs.readFileSync(path.join(root, '.nervura/codegraph.db'));
   try {
     const cmd = start(['index', '--quiet']);
     await until(() => cmd.child.exitCode !== null);
     expect(cmd.child.exitCode).toBe(1);
     expect(cmd.errors()).toContain('writer lock held');
     expect(readWriterLock(root)?.pid).toBe(process.pid);
-    expect(fs.readFileSync(path.join(root, '.codegraph/codegraph.db'))).toEqual(before);
+    expect(fs.readFileSync(path.join(root, '.nervura/codegraph.db'))).toEqual(before);
   } finally { releaseWriterLock(root); }
 });

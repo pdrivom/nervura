@@ -14,8 +14,8 @@ if (!codebasePath) {
 }
 
 const resolvedPath = path.resolve(codebasePath);
-if (!fs.existsSync(path.join(resolvedPath, '.codegraph', 'codegraph.db'))) {
-  console.error(`No .codegraph/codegraph.db found at ${resolvedPath}`);
+if (!fs.existsSync(path.join(resolvedPath, '.nervura', 'codegraph.db'))) {
+  console.error(`No .nervura/codegraph.db found at ${resolvedPath}`);
   process.exit(1);
 }
 
@@ -24,7 +24,7 @@ try {
   codegraphSha = execSync('git rev-parse --short HEAD', { encoding: 'utf-8' }).trim();
 } catch {}
 
-console.log(`\nCodeGraph Eval — ${path.basename(resolvedPath)}`);
+console.log(`\nNervura Eval — ${path.basename(resolvedPath)}`);
 console.log(`Codebase: ${resolvedPath}`);
 console.log(`Commit:   ${codegraphSha}`);
 console.log(`Cases:    ${testCases.length}`);

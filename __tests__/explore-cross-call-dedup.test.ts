@@ -241,9 +241,9 @@ describe('a second call against a real index', () => {
   beforeAll(async () => {
     previousDedup = process.env.CODEGRAPH_EXPLORE_DEDUP;
     process.env.CODEGRAPH_EXPLORE_DEDUP = '1';
-    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cg18-'));
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cg18-'));
     fs.cpSync(FIXTURE_SRC, testDir, { recursive: true });
-    fs.rmSync(path.join(testDir, '.codegraph'), { recursive: true, force: true });
+    fs.rmSync(path.join(testDir, '.nervura'), { recursive: true, force: true });
     normalizeLineEndings(testDir);
     cg = CodeGraph.initSync(testDir);
     await cg.indexAll();
@@ -258,7 +258,7 @@ describe('a second call against a real index', () => {
   });
 
   const explore = (query: string, session?: ExploreSessionState, args: Record<string, unknown> = {}) =>
-    handler.execute('codegraph_explore', { query, ...args }, session).then((r) => r.content[0]!.text);
+    handler.execute('nervura_explore', { query, ...args }, session).then((r) => r.content[0]!.text);
 
   /**
    * The line numbers actually inside each file's fenced source. Read off the

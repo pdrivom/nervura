@@ -24,7 +24,7 @@ const BIN = path.resolve(__dirname, '../dist/bin/codegraph.js');
 
 /** The fields of `serverInfo` a host can draw. */
 function expectServerBranding(info: { title?: string; icons?: Array<Record<string, unknown>> }): void {
-  expect(info.title).toBe('CodeGraph');
+  expect(info.title).toBe('Nervura');
   expect(info.icons).toHaveLength(1);
   const icon = info.icons![0]!;
   expect(icon.mimeType).toBe('image/svg+xml');
@@ -141,7 +141,7 @@ describe('MCP server title and icon', () => {
   });
 
   it('keeps the machine name hosts key on, and nothing but shapes in the icon', () => {
-    expect(SERVER_INFO.name).toBe('codegraph');
+    expect(SERVER_INFO.name).toBe('nervura');
     const svg = Buffer.from(SERVER_INFO.icons[0]!.src.split(',')[1]!, 'base64').toString('utf8');
     expect(svg.match(/<\w+/g)?.sort()).toEqual(
       ['<circle', '<circle', '<circle', '<line', '<line', '<line', '<rect', '<svg'],
@@ -155,7 +155,7 @@ describe('MCP initialize handshake (issue #172)', () => {
   let child: ChildProcessWithoutNullStreams | null = null;
 
   beforeEach(() => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-mcp-init-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-mcp-init-'));
   });
 
   afterEach(async () => {
@@ -170,7 +170,7 @@ describe('MCP initialize handshake (issue #172)', () => {
     await removeWhenReleased(tempDir);
   });
 
-  it('responds to initialize quickly when no .codegraph exists in cwd', async () => {
+  it('responds to initialize quickly when no .nervura exists in cwd', async () => {
     child = spawnServer(tempDir);
     const events = tagStreams(child);
     sendInitialize(child, tempDir);
@@ -207,7 +207,7 @@ describe('MCP initialize handshake (issue #172)', () => {
     expect(response.seq).toBeLessThan(watcherLog.seq);
     const json = JSON.parse(response.text);
     expect(json.id).toBe(0);
-    expect(json.result.serverInfo.name).toBe('codegraph');
+    expect(json.result.serverInfo.name).toBe('nervura');
     expectServerBranding(json.result.serverInfo);
   }, 20000);
 
@@ -242,7 +242,7 @@ describe('MCP initialize teardown', () => {
   // On Windows a dir another process holds (here as its cwd) refuses removal
   // with EBUSY; the teardown waits until it is let go.
   it.runIf(process.platform === 'win32')('removes a dir once the process holding it has exited', async () => {
-    const held = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-mcp-init-held-'));
+    const held = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-mcp-init-held-'));
     const holder = spawn(process.execPath, ['-e', "process.stdout.write('ready'); setTimeout(() => {}, 500)"], {
       cwd: held,
       stdio: ['ignore', 'pipe', 'ignore'],

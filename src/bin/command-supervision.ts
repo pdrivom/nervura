@@ -61,7 +61,7 @@ export function installCommandSupervision(label: string, watchdog: WatchdogOptio
   // relaunch shim) died and we've been orphaned, then exit instead of leaking.
   const stopParentWatch = watchParent((reason) => {
     try {
-      process.stderr.write(`[CodeGraph ${label}] Parent process exited (${reason}); aborting.\n`);
+      process.stderr.write(`[Nervura ${label}] Parent process exited (${reason}); aborting.\n`);
     } catch { /* stderr gone with the parent — exit anyway */ }
     process.exit(1);
   });

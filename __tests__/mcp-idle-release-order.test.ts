@@ -25,7 +25,7 @@ describe('idle release order (#2087)', () => {
   const prevGate = process.env.CODEGRAPH_CATCHUP_GATE_TIMEOUT_MS;
 
   beforeEach(() => {
-    workspace = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-idle-order-')));
+    workspace = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-idle-order-')));
     // Real (empty) indexes, so the roots resolve; the lifecycle below hands
     // out stand-ins and never opens them.
     for (const name of ['a', 'b']) CodeGraph.initSync(path.join(workspace, name)).close();
@@ -59,7 +59,7 @@ describe('idle release order (#2087)', () => {
     const handler = new ToolHandler(null);
     handler.setProjectLifecycle(lifecycle);
     const call = async (name: string): Promise<void> => {
-      const done = handler.execute('codegraph_files', { projectPath: path.join(workspace, name), path: OVERSIZED_PATH });
+      const done = handler.execute('nervura_files', { projectPath: path.join(workspace, name), path: OVERSIZED_PATH });
       await vi.advanceTimersByTimeAsync(10); // the catch-up gate's serve-anyway deadline
       expect((await done).content[0]!.text).toContain('path exceeds maximum length');
     };

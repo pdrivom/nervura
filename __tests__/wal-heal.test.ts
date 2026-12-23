@@ -177,7 +177,7 @@ describe('daemon observability for watchdog kills (#1431)', () => {
     try {
       const { progressPaths } = watchdogProgressPaths(dir);
       expect(progressPaths).toHaveLength(2);
-      expect(progressPaths![0].endsWith(path.join('.codegraph', 'codegraph.db'))).toBe(true);
+      expect(progressPaths![0].endsWith(path.join('.nervura', 'codegraph.db'))).toBe(true);
       expect(progressPaths![1]).toBe(`${progressPaths![0]}-wal`);
       expect(watchdogProgressPaths(null)).toEqual({});
     } finally {
@@ -187,7 +187,7 @@ describe('daemon observability for watchdog kills (#1431)', () => {
 
   it('stamps log chunks with an ISO-8601 timestamp', () => {
     const iso = /^\[\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\] /;
-    expect(String(stampLogChunk('[CodeGraph daemon] Listening.\n'))).toMatch(iso);
+    expect(String(stampLogChunk('[Nervura daemon] Listening.\n'))).toMatch(iso);
     const stamped = stampLogChunk(Buffer.from('bytes\n'));
     expect(Buffer.isBuffer(stamped)).toBe(true);
     expect(String(stamped)).toMatch(iso);

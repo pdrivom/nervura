@@ -67,7 +67,7 @@ describe('findCircularDependencies', () => {
   }
 
   beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-file-cycles-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-file-cycles-'));
   });
   afterEach(() => {
     cg?.close();

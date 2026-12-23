@@ -24,7 +24,7 @@ function sandboxHome(): string {
 describe('test home sandbox', () => {
   it('os.homedir() is a throwaway dir under the temp root, not the real home', () => {
     const home = sandboxHome();
-    expect(path.basename(home)).toMatch(/^codegraph-test-home-/);
+    expect(path.basename(home)).toMatch(/^nervura-test-home-/);
     // The account's profile dir, which ignores HOME / USERPROFILE.
     expect(home).not.toBe(os.userInfo().homedir);
   });
@@ -50,7 +50,7 @@ describe('test home sandbox', () => {
       encoding: 'utf-8',
       windowsHide: true,
     }).trim();
-    expect(name).toBe('CodeGraph Test');
+    expect(name).toBe('Nervura Test');
   });
 
   // os.homedir() reads USERPROFILE there, and git falls back to
@@ -77,7 +77,7 @@ describe('test home sandbox', () => {
       provide(_key: string, value: string) { registry = value; },
     } as unknown as TestProject);
     const homes = ['skipped', 'held'].map((label) => {
-      const home = fs.mkdtempSync(path.join(os.tmpdir(), `codegraph-test-home-${label}-`));
+      const home = fs.mkdtempSync(path.join(os.tmpdir(), `nervura-test-home-${label}-`));
       fs.writeFileSync(path.join(home, '.gitconfig'), '');
       fs.writeFileSync(path.join(registry, path.basename(home)), home);
       return home;

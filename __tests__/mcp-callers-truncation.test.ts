@@ -72,9 +72,9 @@ afterAll(() => {
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
-describe('codegraph_callers truncation', () => {
+describe('nervura_callers truncation', () => {
   it('says how many callers the default limit hid', async () => {
-    const out = await text('codegraph_callers', { symbol: 'warm' });
+    const out = await text('nervura_callers', { symbol: 'warm' });
     // The importing file counts as a caller too, so the total is at least CALLERS.
     const m = out.match(/Showing 20 of (\d+) callers; pass `limit`/);
     expect(m).not.toBeNull();
@@ -83,16 +83,16 @@ describe('codegraph_callers truncation', () => {
   });
 
   it('is silent when the list is complete', async () => {
-    const out = await text('codegraph_callers', { symbol: 'warm', limit: 100 });
+    const out = await text('nervura_callers', { symbol: 'warm', limit: 100 });
     expect(out).not.toContain('Showing');
     expect(out.match(/^- caller\d+ /gm)?.length).toBe(CALLERS);
   });
 
   it('marks the cut inside each per-definition section too', async () => {
-    const out = await text('codegraph_callers', { symbol: 'hot' });
+    const out = await text('nervura_callers', { symbol: 'hot' });
     expect(out).toContain('2 distinct definitions');
     expect(out.match(/- … \+\d+ more \(pass `limit` to widen, or `offset: 20` for the next page\)/g)).toHaveLength(2);
-    expect(await text('codegraph_callers', { symbol: 'hot', limit: 100 })).not.toContain('more (pass');
+    expect(await text('nervura_callers', { symbol: 'hot', limit: 100 })).not.toContain('more (pass');
   });
 });
 
@@ -109,15 +109,15 @@ const sections = (out: string, row: RegExp): Map<string, string[]> => {
   return map;
 };
 
-describe('codegraph_callers paging', () => {
+describe('nervura_callers paging', () => {
   it('says which offset shows the next page', async () => {
-    const out = await text('codegraph_callers', { symbol: 'warm' });
+    const out = await text('nervura_callers', { symbol: 'warm' });
     expect(out).toMatch(/pass `limit` \(up to 100\) to widen, or `offset: 20` for the next page/);
   });
 
   it('lists the rest from the offset, without repeating the first page', async () => {
-    const first = names(await text('codegraph_callers', { symbol: 'warm' }));
-    const out = await text('codegraph_callers', { symbol: 'warm', offset: 20 });
+    const first = names(await text('nervura_callers', { symbol: 'warm' }));
+    const out = await text('nervura_callers', { symbol: 'warm', offset: 20 });
     const second = names(out);
     expect(second.length).toBeGreaterThan(0);
     expect(second.filter((n) => first.includes(n))).toEqual([]);
@@ -128,22 +128,22 @@ describe('codegraph_callers paging', () => {
   });
 
   it('pages a long list in steps of limit', async () => {
-    const all = names(await text('codegraph_callers', { symbol: 'warm', limit: 100 }));
-    const out = await text('codegraph_callers', { symbol: 'warm', offset: 5, limit: 5 });
+    const all = names(await text('nervura_callers', { symbol: 'warm', limit: 100 }));
+    const out = await text('nervura_callers', { symbol: 'warm', offset: 5, limit: 5 });
     expect(names(out)).toEqual(all.slice(5, 10));
     expect(out).toMatch(/Showing callers 6-10 of \d+; pass `offset: 10` for the next page\./);
   });
 
   it('says so when the offset is past the end', async () => {
-    const out = await text('codegraph_callers', { symbol: 'warm', offset: 1000 });
+    const out = await text('nervura_callers', { symbol: 'warm', offset: 1000 });
     expect(names(out)).toEqual([]);
     expect(out).toMatch(/No callers at offset 1000; there are \d+\./);
   });
 
   it('pages each per-definition section', async () => {
     const row = /^- (other)?[hH]otCaller\d+ /;
-    const all = sections(await text('codegraph_callers', { symbol: 'hot', limit: 100 }), row);
-    const out = await text('codegraph_callers', { symbol: 'hot', offset: 20 });
+    const all = sections(await text('nervura_callers', { symbol: 'hot', limit: 100 }), row);
+    const out = await text('nervura_callers', { symbol: 'hot', offset: 20 });
     expect(out.match(/^- \(21-\d+ of \d+\)$/gm)).toHaveLength(2);
     const paged = sections(out, row);
     expect([...paged.keys()]).toEqual([...all.keys()]);
@@ -151,38 +151,38 @@ describe('codegraph_callers paging', () => {
   });
 
   it('floors a fractional limit', async () => {
-    const out = await text('codegraph_callers', { symbol: 'warm', offset: 10, limit: 2.5 });
+    const out = await text('nervura_callers', { symbol: 'warm', offset: 10, limit: 2.5 });
     expect(names(out)).toHaveLength(2);
     expect(out).toMatch(/Showing callers 11-12 of \d+; pass `offset: 12` for the next page\./);
   });
 });
 
-describe('codegraph_callees truncation', () => {
+describe('nervura_callees truncation', () => {
   it('says how many callees the default limit hid', async () => {
-    const out = await text('codegraph_callees', { symbol: 'fanout' });
+    const out = await text('nervura_callees', { symbol: 'fanout' });
     const m = out.match(/Showing 20 of (\d+) callees; pass `limit`/);
     expect(m).not.toBeNull();
     expect(Number(m![1])).toBe(CALLERS);
   });
 
   it('is silent when the list is complete', async () => {
-    const out = await text('codegraph_callees', { symbol: 'fanout', limit: 100 });
+    const out = await text('nervura_callees', { symbol: 'fanout', limit: 100 });
     expect(out).not.toContain('Showing');
   });
 
   it('lists the rest from the offset', async () => {
-    const all = (await text('codegraph_callees', { symbol: 'fanout', limit: 100 })).match(/^- helper\d+ /gm) ?? [];
+    const all = (await text('nervura_callees', { symbol: 'fanout', limit: 100 })).match(/^- helper\d+ /gm) ?? [];
     expect(new Set(all).size).toBe(CALLERS);
-    const out = await text('codegraph_callees', { symbol: 'fanout', offset: 20 });
+    const out = await text('nervura_callees', { symbol: 'fanout', offset: 20 });
     expect(out.match(/^- helper\d+ /gm)).toEqual(all.slice(20));
     expect(out).toContain(`Showing callees 21-${CALLERS} of ${CALLERS}.`);
   });
 
   it('pages each per-definition section', async () => {
     const row = /^- (other)?[sS]preadHelper\d+ /;
-    const all = sections(await text('codegraph_callees', { symbol: 'spread', limit: 100 }), row);
+    const all = sections(await text('nervura_callees', { symbol: 'spread', limit: 100 }), row);
     expect(all.size).toBe(2);
-    const out = await text('codegraph_callees', { symbol: 'spread', offset: 20 });
+    const out = await text('nervura_callees', { symbol: 'spread', offset: 20 });
     expect(out.match(/^- \(21-25 of 25\)$/gm)).toHaveLength(2);
     const paged = sections(out, row);
     for (const [heading, rows] of all) {

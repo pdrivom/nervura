@@ -42,11 +42,11 @@ function ring(count: number): Record<string, string> {
   return files;
 }
 
-describe('codegraph cycles', () => {
+describe('nervura cycles', () => {
   let dir: string;
 
   beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cycles-cli-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cycles-cli-'));
   });
   afterEach(() => {
     fs.rmSync(dir, { recursive: true, force: true });

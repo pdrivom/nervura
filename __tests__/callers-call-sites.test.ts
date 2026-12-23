@@ -153,7 +153,7 @@ describe('call sites of a symbol (#2909)', () => {
   });
 });
 
-describe('codegraph callers / callees', () => {
+describe('nervura callers / callees', () => {
   it('prints a caller at the lines it calls from, and a recursive one as calling itself', () => {
     const text = cli('callers', 'Logger.log');
     expect(text).toMatch(/method\s+build\n\s+src\/report\.ts:9, 10\n/);
@@ -181,21 +181,21 @@ describe('codegraph callers / callees', () => {
   });
 });
 
-describe('codegraph_callers / codegraph_callees and the codegraph_node trail', () => {
+describe('nervura_callers / nervura_callees and the nervura_node trail', () => {
   it('lists every site of a caller, capped, and a recursive call', async () => {
-    const callers = await tool('codegraph_callers', { symbol: 'Logger.log' });
+    const callers = await tool('nervura_callers', { symbol: 'Logger.log' });
     expect(callers).toContain('- build (method) - src/report.ts:9, 10');
     expect(callers).toContain('- once (function) - src/once.ts:4');
     expect(callers).toContain('- busy (function) - src/busy.ts:4, 5, 6, 7, 8, 9, 10, 11, 12, 13, +20 more');
-    expect(await tool('codegraph_callers', { symbol: 'factorial' })).toContain('- factorial (function) - src/math.ts:2 — calls itself');
-    expect(await tool('codegraph_callees', { symbol: 'factorial' })).toContain('- factorial (function) - src/math.ts:1 — calls itself');
+    expect(await tool('nervura_callers', { symbol: 'factorial' })).toContain('- factorial (function) - src/math.ts:2 — calls itself');
+    expect(await tool('nervura_callees', { symbol: 'factorial' })).toContain('- factorial (function) - src/math.ts:1 — calls itself');
   });
 
   it('shows callers in the trail at their sites, three at most, and the recursion once', async () => {
-    const log = await tool('codegraph_node', { symbol: 'Logger.log' });
+    const log = await tool('nervura_node', { symbol: 'Logger.log' });
     expect(log).toMatch(/\*\*Called by ←\*\* .*build \(src\/report\.ts:9, 10\)/);
     expect(log).toContain('busy (src/busy.ts:4, 5, 6, +27 more)');
-    const factorial = await tool('codegraph_node', { symbol: 'factorial' });
+    const factorial = await tool('nervura_node', { symbol: 'factorial' });
     expect(factorial).toMatch(/\*\*Called by ←\*\* .*factorial \(src\/math\.ts:2, calls itself\)/);
     expect(factorial).toContain('tally (src/math.ts:6)');
     expect(factorial).not.toMatch(/\*\*Calls →\*\*.*factorial/);

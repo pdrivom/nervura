@@ -60,7 +60,7 @@ describe('multi-repo workspaces (#514) + .gitignore-respect default (#970, #976)
 
   /** Drop a `codegraph.json` at the workspace root. */
   const writeConfig = (obj: unknown) =>
-    fs.writeFileSync(path.join(ws, 'codegraph.json'),
+    fs.writeFileSync(path.join(ws, 'nervura.json'),
       typeof obj === 'string' ? obj : JSON.stringify(obj));
 
   describe('default: .gitignore is respected (#970, #976)', () => {
@@ -103,7 +103,7 @@ describe('multi-repo workspaces (#514) + .gitignore-respect default (#970, #976)
     });
   });
 
-  describe('opt-in: codegraph.json includeIgnored re-includes a gitignored dir (#622, #699)', () => {
+  describe('opt-in: nervura.json includeIgnored re-includes a gitignored dir (#622, #699)', () => {
     it('indexes embedded repos hidden by the super-repo .gitignore', () => {
       write(path.join(ws, 'packages/proj-a/src/auth.ts'), 'export function login() { return 1; }\n');
       write(path.join(ws, 'packages/proj-b/src/billing.ts'), 'export function charge() { return 2; }\n');

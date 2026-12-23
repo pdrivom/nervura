@@ -404,7 +404,7 @@ describe('python attribute types from factories and base classes', () => {
       await cg!.sync();
       const synced = edgesOf(cg!);
       cg!.close();
-      fs.rmSync(path.join(tempDir, '.codegraph'), { recursive: true, force: true });
+      fs.rmSync(path.join(tempDir, '.nervura'), { recursive: true, force: true });
       cg = await CodeGraph.init(tempDir, { index: true });
       expect(synced).toEqual(edgesOf(cg));
       void edit;

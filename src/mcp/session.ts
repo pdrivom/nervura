@@ -15,13 +15,11 @@
 import * as path from 'path';
 import { JsonRpcRequest, JsonRpcNotification, JsonRpcTransport, ErrorCodes } from './transport';
 import { MCPEngine } from './engine';
-import { NOT_STARTED, tools, type ToolDefinition } from './tools';
+import { NOT_STARTED, tools } from './tools';
 import { PROMPT_EXPLORE_BUSY, PROMPT_EXPLORE_METHOD } from './prompt-explore';
-import { SERVER_INSTRUCTIONS, SERVER_INSTRUCTIONS_NO_ROOT_INDEX, openCodeInstructions } from './server-instructions';
-import { isOpenCodeClient, withOpenCodeToolNames } from './opencode-tool-names';
+import { SERVER_INSTRUCTIONS, SERVER_INSTRUCTIONS_NO_ROOT_INDEX } from './server-instructions';
 import { CodeGraphPackageVersion } from './version';
 import { resolveServerRoot } from '../directory';
-import type { ClientInfo } from './client-info';
 import { ExploreSessionState } from './explore-session-state';
 import { IndexVersionWarningState } from './index-version-warning';
 
@@ -50,8 +48,8 @@ const SERVER_ICON_SVG =
 // Exported so the proxy can answer `initialize` locally with the IDENTICAL
 // payload the daemon would send — no drift between the two handshake paths.
 export const SERVER_INFO = {
-  name: 'codegraph',
-  title: 'CodeGraph',
+  name: 'nervura',
+  title: 'Nervura',
   version: CodeGraphPackageVersion,
   icons: [
     {
@@ -60,41 +58,6 @@ export const SERVER_INFO = {
     },
   ],
 };
-
-/** Every tool this server defines, by name: the names a client's rewrite may touch. */
-const TOOL_NAMES: readonly string[] = tools.map((t) => t.name);
-
-/**
- * The instructions `initialize` answers a client with: `base`, which an OpenCode client gets with our tool names the way OpenCode
- * lists them (#1267). Exported so the proxy's local handshake gives the same
- * client the IDENTICAL text; every other client gets today's bytes.
- */
-export function instructionsForClient(base: string, clientName: string | undefined): string {
-  return isOpenCodeClient(clientName) ? openCodeInstructions(base, TOOL_NAMES) : base;
-}
-
-/**
- * The `tools/list` answer for a client: `defs` as they are, except that an
- * OpenCode client gets every description naming our tools the way OpenCode
- * lists them (#1267). Each tool keeps its `name`, since OpenCode adds the
- * prefix itself. Copies, never edits: the daemon serves every client from one
- * tool handler, and `defs` may be the module's own definitions. Exported for
- * the proxy, like {@link instructionsForClient}.
- */
-export function toolsForClient(defs: ToolDefinition[], clientName: string | undefined): ToolDefinition[] {
-  if (!isOpenCodeClient(clientName)) return defs;
-  const rename = (text: string): string => withOpenCodeToolNames(text, TOOL_NAMES);
-  return defs.map((tool) => ({
-    ...tool,
-    description: rename(tool.description),
-    inputSchema: {
-      ...tool.inputSchema,
-      properties: Object.fromEntries(
-        Object.entries(tool.inputSchema.properties).map(([key, prop]) => [key, { ...prop, description: rename(prop.description) }]),
-      ),
-    },
-  }));
-}
 
 /** MCP Protocol Version (latest the server claims). */
 export const PROTOCOL_VERSION = '2024-11-05';
@@ -168,7 +131,6 @@ export interface MCPSessionOptions {
 export class MCPSession {
   private clientSupportsRoots = false;
   /** From the initialize handshake — attributes usage rollups to the agent host. */
-  private clientInfo: ClientInfo | undefined;
   private rootsAttempted = false;
   private resolvePromise: Promise<void> | null = null;
   private explicitProjectPath: string | null;
@@ -244,7 +206,7 @@ export class MCPSession {
         if (isRequest) this.transport.sendResult((message as JsonRpcRequest).id, {});
         break;
       case 'resources/list':
-        // We expose no MCP resources, but some clients (opencode, Codex) probe
+        // We expose no MCP resources, but some clients (Codex) probe
         // for them on connect; reply with an empty list instead of a
         // MethodNotFound error that surfaces as a scary `-32601` log line. (#621)
         if (isRequest) this.transport.sendResult((message as JsonRpcRequest).id, { resources: [] });
@@ -272,16 +234,9 @@ export class MCPSession {
       rootUri?: string;
       workspaceFolders?: Array<{ uri: string; name: string }>;
       capabilities?: { roots?: unknown };
-      clientInfo?: { name?: unknown; version?: unknown };
     } | undefined;
 
     this.clientSupportsRoots = !!params?.capabilities?.roots;
-    if (params?.clientInfo) {
-      this.clientInfo = {
-        name: typeof params.clientInfo.name === 'string' ? params.clientInfo.name : undefined,
-        version: typeof params.clientInfo.version === 'string' ? params.clientInfo.version : undefined,
-      };
-    }
 
     // Explicit project signal, strongest first: client-provided rootUri /
     // workspaceFolders (LSP-style), else the --path the server was launched
@@ -321,7 +276,7 @@ export class MCPSession {
       protocolVersion: PROTOCOL_VERSION,
       capabilities: { tools: {} },
       serverInfo: SERVER_INFO,
-      instructions: instructionsForClient(indexed ? SERVER_INSTRUCTIONS : SERVER_INSTRUCTIONS_NO_ROOT_INDEX, this.clientInfo?.name),
+      instructions: indexed ? SERVER_INSTRUCTIONS : SERVER_INSTRUCTIONS_NO_ROOT_INDEX,
     });
 
     if (explicitPath) {
@@ -345,9 +300,8 @@ export class MCPSession {
     // ("pass projectPath / run codegraph init"), never `isError`, so it can't
     // teach the agent to abandon codegraph. `getTools()` returns the default
     // surface even before a project is open. The handler is shared by every
-    // client of a daemon; `toolsForClient` copies what it changes (#1267).
     this.transport.sendResult(request.id, {
-      tools: toolsForClient(this.engine.getToolHandler().getTools(), this.clientInfo?.name),
+      tools: this.engine.getToolHandler().getTools(),
     });
   }
 
@@ -407,7 +361,7 @@ export class MCPSession {
     // Start now or say busy: the hook has its own explore to fall back on, so
     // it should never wait behind the catch-up, a queue of agent calls or a
     // daemon on its way out, nor inject what such a wait answers with.
-    const result = await this.engine.getToolHandler().execute('codegraph_explore', { query }, undefined, undefined, { startNow: true });
+    const result = await this.engine.getToolHandler().execute('nervura_explore', { query }, undefined, undefined, { startNow: true });
     this.transport.sendResult(request.id, result === NOT_STARTED ? PROMPT_EXPLORE_BUSY : result);
   }
 
@@ -456,11 +410,11 @@ export class MCPSession {
       if (rootPath) {
         target = rootPath;
       } else {
-        process.stderr.write('[CodeGraph MCP] Client returned no workspace roots; falling back to process cwd.\n');
+        process.stderr.write('[Nervura MCP] Client returned no workspace roots; falling back to process cwd.\n');
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      process.stderr.write(`[CodeGraph MCP] roots/list request failed (${msg}); falling back to process cwd.\n`);
+      process.stderr.write(`[Nervura MCP] roots/list request failed (${msg}); falling back to process cwd.\n`);
     }
     await this.engine.ensureInitialized(target);
   }

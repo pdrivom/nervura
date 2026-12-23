@@ -86,7 +86,7 @@ function writeRepro(root: string): void {
 const isHelper = (r: { node: { name: string; filePath: string } }): boolean =>
   r.node.name.toLowerCase() === 'usage' && r.node.filePath.includes('optional-skills');
 
-describe('codegraph.json deprioritize — parsing', () => {
+describe('nervura.json deprioritize — parsing', () => {
   let dir: string;
 
   beforeAll(() => {
@@ -99,7 +99,7 @@ describe('codegraph.json deprioritize — parsing', () => {
 
   const write = (config: unknown): string => {
     const sub = fs.mkdtempSync(path.join(dir, 'p-'));
-    fs.writeFileSync(path.join(sub, 'codegraph.json'), JSON.stringify(config));
+    fs.writeFileSync(path.join(sub, 'nervura.json'), JSON.stringify(config));
     return sub;
   };
 
@@ -147,7 +147,7 @@ describe('#982 minimal repro — ranking with and without deprioritize', () => {
     cfgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cg-deprio-on-'));
     writeRepro(cfgDir);
     fs.writeFileSync(
-      path.join(cfgDir, 'codegraph.json'),
+      path.join(cfgDir, 'nervura.json'),
       JSON.stringify({ deprioritize: ['optional-skills/'] }, null, 2)
     );
     cfgCg = CodeGraph.initSync(cfgDir);
@@ -226,7 +226,7 @@ describe('#982 minimal repro — ranking with and without deprioritize', () => {
       expect(before.slice(0, 2).every(isHelper)).toBe(true);
 
       fs.writeFileSync(
-        path.join(late, 'codegraph.json'),
+        path.join(late, 'nervura.json'),
         JSON.stringify({ deprioritize: ['optional-skills/'] })
       );
       const after = cg.searchNodes(QUERY, { limit: 20 });

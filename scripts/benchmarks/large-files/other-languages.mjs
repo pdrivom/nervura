@@ -441,7 +441,7 @@ for (const name of names) {
     const cg = await CodeGraph.init(dir, { index: true });
     symbols = cg.getNodesInFile(main).filter((n) => n.kind !== 'file').length;
     cg.close();
-    const db = new DatabaseSync(join(dir, '.codegraph', 'codegraph.db'));
+    const db = new DatabaseSync(join(dir, '.nervura', 'codegraph.db'));
     routes = db.prepare("SELECT count(*) AS n FROM nodes WHERE kind = 'route'").get().n;
     edges = db.prepare('SELECT count(*) AS n FROM edges').get().n;
     db.close();

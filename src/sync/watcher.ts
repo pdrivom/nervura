@@ -81,13 +81,13 @@ const SCOPED_SYNC_MAX_PENDING = 500;
 
 /** Actionable degrade message; both exhaustion paths share it verbatim. */
 const EXHAUSTION_REASON =
-  'OS watch/file limit exhausted; auto-sync disabled. Run `codegraph sync` ' +
+  'OS watch/file limit exhausted; auto-sync disabled. Run `nervura sync` ' +
   '(or install git sync hooks) to refresh the graph after changes.';
 
 /** The project folder itself went away while watched (see armGoneCheck). */
 const ROOT_GONE_REASON =
   'The project folder was deleted or moved away while watched; auto-sync disabled. ' +
-  'Run `codegraph sync` once it is back to refresh the graph.';
+  'Run `nervura sync` once it is back to refresh the graph.';
 
 /**
  * How long after a watched folder first reports itself gone (see
@@ -107,7 +107,7 @@ const INOTIFY_LIMIT_REASON =
   'watching now covers only part of the project, so edits in unwatched ' +
   'directories will not auto-sync. Raise the limit (e.g. `sudo sysctl ' +
   'fs.inotify.max_user_watches=1048576`, persisted in /etc/sysctl.d) and ' +
-  'restart, or run `codegraph sync` (or install git sync hooks) to refresh.';
+  'restart, or run `nervura sync` (or install git sync hooks) to refresh.';
 
 /**
  * True when an error is OS watch/file-descriptor exhaustion (EMFILE/ENFILE).
@@ -1133,8 +1133,8 @@ export class FileWatcher {
         });
         if (this.lockRetryCount > MAX_LOCK_RETRIES) {
           this.degrade(
-            'CodeGraph file lock held by another process past the retry budget; ' +
-              'auto-sync disabled. Run `codegraph sync` once the other writer finishes ' +
+            'Nervura file lock held by another process past the retry budget; ' +
+              'auto-sync disabled. Run `nervura sync` once the other writer finishes ' +
               '(or install git sync hooks) to refresh the graph.',
             { pendingFiles: this.pendingFiles.size, retryCount: this.lockRetryCount },
             true
@@ -1159,8 +1159,8 @@ export class FileWatcher {
         // clean sync resets the streak, so a transient hiccup never degrades.
         if (this.syncFailureRetryCount > MAX_SYNC_FAILURE_RETRIES) {
           this.degrade(
-            `CodeGraph auto-sync failed ${this.syncFailureRetryCount} times in a row; ` +
-              'auto-sync disabled. Run `codegraph sync` (or install git sync hooks) to ' +
+            `Nervura auto-sync failed ${this.syncFailureRetryCount} times in a row; ` +
+              'auto-sync disabled. Run `nervura sync` (or install git sync hooks) to ' +
               `refresh the graph after changes. Last error: ${error.message}`,
             { error: error.message, retryCount: this.syncFailureRetryCount }
           );

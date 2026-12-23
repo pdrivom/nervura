@@ -34,7 +34,7 @@ describe('writer lock (#1740)', () => {
 
   function makeProject(): string {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cg1740-lock-'));
-    fs.mkdirSync(path.join(dir, '.codegraph'), { recursive: true });
+    fs.mkdirSync(path.join(dir, '.nervura'), { recursive: true });
     return dir;
   }
 
@@ -85,7 +85,7 @@ describe('writer lock (#1740)', () => {
       expect(msg).toMatch(/CODEGRAPH_NO_DAEMON/);
       // `codegraph daemon` is the picker that stops the shared daemon; the CLI
       // rejects `codegraph daemon stop` (#2770).
-      expect(msg).toContain('pick it in `codegraph daemon`');
+      expect(msg).toContain('pick it in `nervura daemon`');
       expect(msg).not.toMatch(/daemon stop/);
     }
   });

@@ -19,7 +19,7 @@ describe('fuzzy matching respects lexical reachability of nested functions', () 
   let cg: CodeGraph | null = null;
 
   beforeEach(() => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-fuzzy-reach-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-fuzzy-reach-'));
   });
 
   afterEach(() => {

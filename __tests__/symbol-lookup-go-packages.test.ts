@@ -159,8 +159,8 @@ describe('package-qualified Go names resolve on every surface', () => {
     expect(where(named)).toEqual(['Context::Next@context.go', 'Discovery::refresh@discovery/refresh/refresh.go']);
   });
 
-  it('codegraph_node and the CLI lookup agree', async () => {
-    const res = await new ToolHandler(cg).execute('codegraph_node', { symbol: 'uyuni.Discovery.refresh' });
+  it('nervura_node and the CLI lookup agree', async () => {
+    const res = await new ToolHandler(cg).execute('nervura_node', { symbol: 'uyuni.Discovery.refresh' });
     const text = res.content[0].text as string;
     expect(text).toContain('discovery/uyuni/uyuni.go');
     expect(text).not.toContain('discovery/refresh/refresh.go');

@@ -37,7 +37,7 @@ const span = (
 ): ExploreWantedSpan => ({ name, kind, start, end, importance, spine });
 
 /** The note this change replaced, for the size bound. */
-const OLD_NOTE = '> **Complete source for 8 files is included above — do NOT re-read them.** If your question also needs files/symbols listed under "Not shown above" (or any area this call didn\'t cover), make ANOTHER codegraph_explore targeting those names — it returns the same source with line numbers and is cheaper and more complete than reading. Reserve Read for a single specific line range explore can\'t surface.';
+const OLD_NOTE = '> **Complete source for 8 files is included above — do NOT re-read them.** If your question also needs files/symbols listed under "Not shown above" (or any area this call didn\'t cover), make ANOTHER nervura_explore targeting those names — it returns the same source with line numbers and is cheaper and more complete than reading. Reserve Read for a single specific line range explore can\'t surface.';
 
 /**
  * Anything that offers Read as a way forward. "treat it as already Read" is the
@@ -119,7 +119,7 @@ describe('exploreCompletenessNotes', () => {
       expect(note).not.toContain('Complete source');
       expect(note).toContain('Verbatim source for 3 files');
       expect(note).toContain('treat it as already Read');
-      expect(note).toContain('codegraph_explore');
+      expect(note).toContain('nervura_explore');
       expect(note).not.toMatch(OFFERS_READ);
     }
     expect(notes[0]).toContain('`rpcProtocol.ts`');
@@ -185,7 +185,7 @@ describe('EXPLORE_FALLBACK_NOTES', () => {
     expect(note.trimmed).not.toMatch(/\bcomplete\b/);
     expect(note.trimmed).toContain('treat it as already Read');
     for (const text of [note.complete, note.trimmed]) {
-      expect(text).toContain('codegraph_explore');
+      expect(text).toContain('nervura_explore');
       expect(text).not.toMatch(OFFERS_READ);
     }
   });
@@ -247,7 +247,7 @@ describe('fitExploreEpilogue — the note and the pointer list share what is lef
   });
 });
 
-describe('codegraph_explore — the note follows what the render cut', () => {
+describe('nervura_explore — the note follows what the render cut', () => {
   let dir: string;
   let cg: CodeGraph;
   let handler: ToolHandler;
@@ -259,7 +259,7 @@ describe('codegraph_explore — the note follows what the render cut', () => {
   const CALL_AT = 180;
 
   beforeAll(async () => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-completeness-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-completeness-'));
     fs.writeFileSync(path.join(dir, 'package.json'), '{"name":"cg-completeness","version":"1.0.0"}\n');
     const src = path.join(dir, 'src');
     fs.mkdirSync(src);
@@ -304,7 +304,7 @@ describe('codegraph_explore — the note follows what the render cut', () => {
       ? null
       : vi.spyOn(cg, 'getStats').mockReturnValue({ fileCount, nodeCount: 50 } as ReturnType<CodeGraph['getStats']>);
     try {
-      const result = await handler.execute('codegraph_explore', { query });
+      const result = await handler.execute('nervura_explore', { query });
       return result.content?.[0]?.text ?? '';
     } finally {
       spy?.mockRestore();
@@ -346,7 +346,7 @@ describe('codegraph_explore — the note follows what the render cut', () => {
   });
 });
 
-describe('codegraph_explore — a dedup remainder folded into the back-reference is not delivered', () => {
+describe('nervura_explore — a dedup remainder folded into the back-reference is not delivered', () => {
   let dir: string;
   let cg: CodeGraph;
   let handler: ToolHandler;
@@ -355,7 +355,7 @@ describe('codegraph_explore — a dedup remainder folded into the back-reference
   beforeAll(async () => {
     previousDedup = process.env.CODEGRAPH_EXPLORE_DEDUP;
     process.env.CODEGRAPH_EXPLORE_DEDUP = '1';
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-completeness-fold-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-completeness-fold-'));
     fs.writeFileSync(path.join(dir, 'package.json'), '{"name":"cg-completeness-fold","version":"1.0.0"}\n');
     const src = path.join(dir, 'src');
     fs.mkdirSync(src);
@@ -390,7 +390,7 @@ describe('codegraph_explore — a dedup remainder folded into the back-reference
     try {
       const session = new ExploreSessionState();
       const run = (query: string) =>
-        handler.execute('codegraph_explore', { query }, session).then((r) => r.content?.[0]?.text ?? '');
+        handler.execute('nervura_explore', { query }, session).then((r) => r.content?.[0]?.text ?? '');
       const first = await run('loadLedger');
       expect(first).toContain('loadLedger');
       expect(first).not.toContain('tinyTail = ()');

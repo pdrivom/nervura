@@ -14,14 +14,14 @@ import { sensitiveDirectoryRefusal } from './utils';
 import { readRegularFileSync, writeRegularFileSync } from './file-limits';
 
 /** The default per-project data directory name. */
-export const DEFAULT_CODEGRAPH_DIR = '.codegraph';
+export const DEFAULT_CODEGRAPH_DIR = '.nervura';
 
 /**
  * The data directory name WSL gives a fresh project on a Windows drive, so it
  * never shares one index with CodeGraph on Windows (issue #995). Indexing and
  * watching skip every `.codegraph-*` sibling on both sides (#636).
  */
-export const WSL_CODEGRAPH_DIR = '.codegraph-wsl';
+export const WSL_CODEGRAPH_DIR = '.nervura-wsl';
 
 let warnedBadDirName = false;
 
@@ -58,7 +58,7 @@ export function codeGraphDirName(): string {
       warnedBadDirName = true;
       // stderr only — stdout is the MCP protocol channel.
       console.warn(
-        `[codegraph] Ignoring invalid CODEGRAPH_DIR="${raw}" — it must be a plain ` +
+        `[nervura] Ignoring invalid CODEGRAPH_DIR="${raw}" — it must be a plain ` +
           `directory name (no path separators, no "..", not absolute). Using "${DEFAULT_CODEGRAPH_DIR}".`
       );
     }
@@ -87,7 +87,9 @@ export function isCodeGraphDataDir(name: string): boolean {
   return (
     name === DEFAULT_CODEGRAPH_DIR ||
     name === codeGraphDirName() ||
-    name.startsWith(DEFAULT_CODEGRAPH_DIR + '-')
+    name.startsWith(DEFAULT_CODEGRAPH_DIR + '-') ||
+    // An upstream CodeGraph index in the same tree is never source either.
+    name === '.codegraph' || name.startsWith('.codegraph-') // rebrand-keep
   );
 }
 
@@ -825,7 +827,7 @@ export const PROMPT_HOOK_INJECTION_MAX = 9_000;
  */
 export function capPromptHookInjection(text: string, max = PROMPT_HOOK_INJECTION_MAX): string {
   return text.length > max
-    ? `${text.slice(0, max)}\n…(truncated; call codegraph_explore for the rest)`
+    ? `${text.slice(0, max)}\n…(truncated; call nervura_explore for the rest)`
     : text;
 }
 
@@ -910,15 +912,15 @@ export function planFrontload(cwd: string, prompt: string): FrontloadPlan {
  * explicit allowlist that never listed `daemon.pid` or the socket, so those
  * runtime files were silently committed.
  */
-const GITIGNORE_CONTENT = `# CodeGraph data files — local to each machine, not for committing.
-# Ignore everything in .codegraph/ except this file itself, so transient
+const GITIGNORE_CONTENT = `# Nervura data files — local to each machine, not for committing.
+# Ignore everything in .nervura/ except this file itself, so transient
 # files (the database, daemon.pid, sockets, logs) never show up in git.
 *
 !.gitignore
 `;
 
 /** Header line that prefixes every .gitignore CodeGraph has auto-generated. */
-const GITIGNORE_MARKER = '# CodeGraph data files';
+const GITIGNORE_MARKER = '# Nervura data files';
 
 /**
  * Is `content` a stale CodeGraph-generated `.gitignore` that should be
@@ -1024,7 +1026,7 @@ export function createDirectory(projectRoot: string): void {
   // .codegraph/ folder alone — or a schema-less codegraph.db left by an
   // interrupted init (#1895) — is fine: initialize() adds the schema to it.
   if (isInitialized(projectRoot)) {
-    throw new Error(`CodeGraph already initialized in ${projectRoot}`);
+    throw new Error(`Nervura already initialized in ${projectRoot}`);
   }
 
   // Create main directory (if it doesn't exist)
@@ -1162,12 +1164,12 @@ export function validateDirectory(projectRoot: string): {
   const codegraphDir = getCodeGraphDir(projectRoot);
 
   if (!fs.existsSync(codegraphDir)) {
-    errors.push('CodeGraph directory does not exist');
+    errors.push('Nervura directory does not exist');
     return { valid: false, errors };
   }
 
   if (!fs.statSync(codegraphDir).isDirectory()) {
-    errors.push('.codegraph exists but is not a directory');
+    errors.push('.nervura exists but is not a directory');
     return { valid: false, errors };
   }
 
@@ -1179,7 +1181,7 @@ export function validateDirectory(projectRoot: string): {
   if (!ensureGitignore(gitignorePath) && !existedBefore) {
     // Only a missing-and-uncreatable file is surfaced; a failed in-place
     // upgrade of an existing file is non-fatal — the index still works.
-    errors.push('.gitignore missing in .codegraph directory and could not be created');
+    errors.push('.gitignore missing in .nervura directory and could not be created');
   }
 
   return {

@@ -163,6 +163,6 @@ export function signalExitCode(signal: string): number {
 /** What `codegraph` prints when the process it started was killed by `signal`. */
 export function signalKillMessage(signal: string): string {
   return signal === 'SIGKILL'
-    ? 'codegraph: the process was killed by SIGKILL; the system may have run out of memory.'
-    : `codegraph: the process was stopped by ${signal}.`;
+    ? 'nervura: the process was killed by SIGKILL; the system may have run out of memory.'
+    : `nervura: the process was stopped by ${signal}.`;
 }

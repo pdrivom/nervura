@@ -193,14 +193,14 @@ export interface Logger {
 export const defaultLogger: Logger = {
   debug(message: string, context?: Record<string, unknown>): void {
     if (process.env.CODEGRAPH_DEBUG) {
-      console.debug(`[CodeGraph] ${message}`, context ?? '');
+      console.debug(`[Nervura] ${message}`, context ?? '');
     }
   },
   warn(message: string, context?: Record<string, unknown>): void {
-    console.warn(`[CodeGraph] ${message}`, context ?? '');
+    console.warn(`[Nervura] ${message}`, context ?? '');
   },
   error(message: string, context?: Record<string, unknown>): void {
-    console.error(`[CodeGraph] ${message}`, context ?? '');
+    console.error(`[Nervura] ${message}`, context ?? '');
   },
 };
 
@@ -233,7 +233,7 @@ export function setLogger(logger: Logger): void {
  * external indexer can hit this every debounce cycle.
  */
 export class LockUnavailableError extends Error {
-  constructor(message = 'CodeGraph file lock unavailable; another process is writing') {
+  constructor(message = 'Nervura file lock unavailable; another process is writing') {
     super(message);
     this.name = 'LockUnavailableError';
   }

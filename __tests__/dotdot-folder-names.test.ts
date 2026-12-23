@@ -124,7 +124,7 @@ describe('scanning a folder named like `..generated`', () => {
       'app/main.ts': 'export const main = 1;\n',
       '..generated/client.ts': CLIENT,
       '.gitignore': '..generated/\n',
-      'codegraph.json': JSON.stringify({ include: ['..generated/'] }),
+      'nervura.json': JSON.stringify({ include: ['..generated/'] }),
     });
     gitCommitAll(root);
     expect(scan(root)).toEqual(['..generated/client.ts', 'app/main.ts']);
@@ -137,13 +137,13 @@ describe('scanning a folder named like `..generated`', () => {
 });
 
 describe('deprioritize and a folder named like `..generated`', () => {
-  it('ranks what such a folder holds lower when codegraph.json names it', async () => {
+  it('ranks what such a folder holds lower when nervura.json names it', async () => {
     const files = {
       '..generated/client.ts': 'export function makeClient(): number { return 1; }\n',
       'src/client.ts': 'export function makeClient(): number { return 2; }\n',
     };
     const score = async (config: object | null): Promise<number> => {
-      const root = project(config ? { ...files, 'codegraph.json': JSON.stringify(config) } : files);
+      const root = project(config ? { ...files, 'nervura.json': JSON.stringify(config) } : files);
       const cg = await CodeGraph.init(root, { index: true });
       graphs.push(cg);
       return cg.searchNodes('makeClient', { limit: 10 }).find((r) => r.node.filePath === '..generated/client.ts')!.score;

@@ -53,14 +53,14 @@ for (const source of sources) {
   }
   let failed = '';
   try {
-    if (!existsSync(join(dir, '.codegraph', 'codegraph.db'))) (await CodeGraph.init(dir, { index: true })).close();
+    if (!existsSync(join(dir, '.nervura', 'codegraph.db'))) (await CodeGraph.init(dir, { index: true })).close();
   } catch (error) {
     failed = String(error?.message ?? error).slice(0, 160);
   }
   let symbols = 0;
   const sets = [];
   if (!failed) {
-    const db = new DatabaseSync(join(dir, '.codegraph', 'codegraph.db'));
+    const db = new DatabaseSync(join(dir, '.nervura', 'codegraph.db'));
     const rows = db
       .prepare("SELECT name, kind, file_path AS file, start_line AS line, end_line AS last FROM nodes WHERE kind NOT IN ('file','import','export','parameter') ORDER BY file_path, start_line")
       .all();

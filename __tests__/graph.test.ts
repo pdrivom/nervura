@@ -19,7 +19,7 @@ describe('Graph Queries', () => {
 
   beforeEach(async () => {
     // Create temp directory
-    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-graph-test-'));
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-graph-test-'));
 
     // Create test files with relationships
     const srcDir = path.join(testDir, 'src');
@@ -982,7 +982,7 @@ describe('findPath enqueue-once (#1359)', () => {
   let cg: CodeGraph;
 
   beforeEach(() => {
-    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-findpath-'));
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-findpath-'));
     fs.writeFileSync(path.join(testDir, 'graph.ts'), 'export function start() {}\n');
     cg = CodeGraph.initSync(testDir);
   });

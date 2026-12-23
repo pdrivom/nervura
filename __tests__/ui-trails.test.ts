@@ -191,7 +191,7 @@ async function reindex(): Promise<void> {
 const SRC = () => path.join(projectRoot, 'src');
 
 beforeAll(async () => {
-  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-trails-'));
+  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-trails-'));
   projectRoot = path.join(tempDir, 'project');
   fs.mkdirSync(SRC(), { recursive: true });
 
@@ -289,11 +289,11 @@ describe('trail write containment', () => {
     it.skipIf(!canLink)(
       `refuses a missing trail directory below a ${kind} that leaves the project${canLink ? '' : NO_LINK}`,
       () => {
-        const base = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-trail-symlink-'));
+        const base = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-trail-symlink-'));
         const project = path.join(base, 'project');
         const outside = path.join(base, 'outside');
-        const uiLink = path.join(project, '.codegraph', 'ui');
-        fs.mkdirSync(path.join(project, '.codegraph'), { recursive: true });
+        const uiLink = path.join(project, '.nervura', 'ui');
+        fs.mkdirSync(path.join(project, '.nervura'), { recursive: true });
         fs.mkdirSync(outside, { recursive: true });
         fs.symlinkSync(outside, uiLink, type);
 
@@ -312,10 +312,10 @@ describe('trail write containment', () => {
     it.skipIf(!canLink)(
       `allows a project root reached through a ${kind} when the real path stays inside it${canLink ? '' : NO_LINK}`,
       () => {
-        const base = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-trail-root-link-'));
+        const base = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-trail-root-link-'));
         const project = path.join(base, 'project');
         const alias = path.join(base, 'project-link');
-        fs.mkdirSync(path.join(project, '.codegraph'), { recursive: true });
+        fs.mkdirSync(path.join(project, '.nervura'), { recursive: true });
         fs.symlinkSync(project, alias, type);
 
         try {
@@ -338,7 +338,7 @@ describe('trail read containment', () => {
   it.skipIf(!fileLinks)(
     `skips a trail file symlinked outside the project instead of reading it${fileLinks ? '' : NO_LINK}`,
     () => {
-      const base = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-trail-read-link-'));
+      const base = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-trail-read-link-'));
       const project = path.join(base, 'project');
       const outside = path.join(base, 'outside');
       const dir = path.join(project, TRAILS_RELATIVE_DIR);
@@ -363,7 +363,7 @@ describe('trail read containment', () => {
   it.runIf(process.platform !== 'win32')(
     'skips a FIFO in the trails directory without blocking on it',
     () => {
-      const base = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-trail-read-fifo-'));
+      const base = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-trail-read-fifo-'));
       const project = path.join(base, 'project');
       const dir = path.join(project, TRAILS_RELATIVE_DIR);
       fs.mkdirSync(dir, { recursive: true });
@@ -405,7 +405,7 @@ describe('trail read containment', () => {
 
 describe('trail author cache', () => {
   it('keeps git user names separate for projects served by one process', () => {
-    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-trail-authors-'));
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-trail-authors-'));
     const first = path.join(base, 'first');
     const second = path.join(base, 'second');
 
@@ -536,7 +536,7 @@ describe('POST /api/trails', () => {
     expect(trail.hops[1].savedFile).toBe('src/service.ts');
   });
 
-  it('writes one readable JSON file into .codegraph/ui/trails', () => {
+  it('writes one readable JSON file into .nervura/ui/trails', () => {
     const file = path.join(trailsDir(), 'how-a-request-is-served.json');
     expect(fs.existsSync(file)).toBe(true);
     const raw = JSON.parse(fs.readFileSync(file, 'utf-8'));

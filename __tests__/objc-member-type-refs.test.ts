@@ -166,7 +166,7 @@ describe('an Objective-C struct and the types of its members', () => {
       ].join('\n'),
     });
     expect(referenced('Reader')).toHaveLength(600);
-    const result = await new ToolHandler(cg!).execute('codegraph_explore', { query: 'Reader reader_get reader_size lookup' });
+    const result = await new ToolHandler(cg!).execute('nervura_explore', { query: 'Reader reader_get reader_size lookup' });
     const text = result.content[0]!.text;
     expect(text).toContain('return lookup(key) + reader_size(r);');
     expect(text).not.toContain('(references)');

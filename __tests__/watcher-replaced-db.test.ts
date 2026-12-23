@@ -223,7 +223,7 @@ describe('live sync after the index is rebuilt by another process (#1902)', () =
       const engine = new Engine({ watch, writerLockRoot: watch ? root : undefined });
       await engine.ensureInitialized(root);
       // Drain the post-open catch-up gate (and prove the project is loaded).
-      const first = await engine.getToolHandler().execute('codegraph_search', { query: 'alpha' });
+      const first = await engine.getToolHandler().execute('nervura_search', { query: 'alpha' });
       expect(first.content[0].text).toMatch(/alpha/);
       return engine;
     }
@@ -238,8 +238,8 @@ describe('live sync after the index is rebuilt by another process (#1902)', () =
         const handler = engine.getToolHandler();
         // This call reopens the replaced database and starts the catch-up;
         // the next call awaits its gate.
-        await handler.execute('codegraph_search', { query: 'alpha' });
-        const res = await handler.execute('codegraph_search', { query: 'foxtrot' });
+        await handler.execute('nervura_search', { query: 'alpha' });
+        const res = await handler.execute('nervura_search', { query: 'foxtrot' });
         expect(res.isError).toBeFalsy();
         expect(res.content[0].text).toMatch(/foxtrot/);
         expect(await onDiskHas(root, 'foxtrot')).toBe(true);
@@ -255,8 +255,8 @@ describe('live sync after the index is rebuilt by another process (#1902)', () =
         fs.appendFileSync(path.join(root, 'src', 'b.ts'), 'export function golf() { return 8; }\n');
 
         const handler = engine.getToolHandler();
-        await handler.execute('codegraph_search', { query: 'alpha' });
-        await handler.execute('codegraph_search', { query: 'golf' });
+        await handler.execute('nervura_search', { query: 'alpha' });
+        await handler.execute('nervura_search', { query: 'golf' });
         expect(await onDiskHas(root, 'golf')).toBe(false);
       } finally {
         engine.stop();

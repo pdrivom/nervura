@@ -29,7 +29,7 @@ describe('status sees changes to gitignored source that `include` brings in (#30
   beforeEach(async () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cg-status-included-'));
     write('.gitignore', 'local/\n');
-    write('codegraph.json', JSON.stringify({ include: ['local/'], exclude: ['local/generated/'] }));
+    write('nervura.json', JSON.stringify({ include: ['local/'], exclude: ['local/generated/'] }));
     write('src/Main.java', 'package app;\npublic class Main {\n  void run() {}\n}\n');
     write('local/A.java', 'package local;\npublic class A {\n  public int one() { return 1; }\n}\n');
     write('local/generated/G.java', 'package local.generated;\npublic class G {}\n');
@@ -97,7 +97,7 @@ describe('status sees changes to gitignored source that `include` brings in (#30
     // Indexing: a fresh index of the same tree has the included file.
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'cg-status-included-copy-'));
     try {
-      fs.cpSync(dir, copy, { recursive: true, filter: (src) => !src.includes(`${path.sep}.codegraph`) });
+      fs.cpSync(dir, copy, { recursive: true, filter: (src) => !src.includes(`${path.sep}.nervura`) });
       const fresh = await CodeGraph.init(copy, { index: true });
       try {
         expect(fresh.getFile('local/A.java')).not.toBeNull();

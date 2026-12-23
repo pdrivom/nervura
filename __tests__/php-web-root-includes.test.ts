@@ -80,13 +80,13 @@ describe("PHP includes built from $_SERVER['DOCUMENT_ROOT'] (#3298)", () => {
     expect(importsOf(graph, 'public/index.php')).toEqual([]);
   });
 
-  it('link to the file under the webRoot codegraph.json names', async () => {
-    const graph = await index({ ...SITE, 'codegraph.json': config('public') });
+  it('link to the file under the webRoot nervura.json names', async () => {
+    const graph = await index({ ...SITE, 'nervura.json': config('public') });
     expect(importsOf(graph, 'public/index.php')).toEqual(['public/config.php', 'public/inc/header.php']);
   });
 
   it('take "." for the project root', async () => {
-    const graph = await index({ ...SITE, 'codegraph.json': config('.') });
+    const graph = await index({ ...SITE, 'nervura.json': config('.') });
     expect(importsOf(graph, 'public/index.php')).toEqual(['config.php', 'inc/header.php']);
   });
 
@@ -106,7 +106,7 @@ describe("PHP includes built from $_SERVER['DOCUMENT_ROOT'] (#3298)", () => {
       'site/htdocs/inc/b.php': fn('b_fn'),
       'site/htdocs/inc/d.php': fn('d_fn'),
       'site/lib/c.php': fn('c_fn'),
-      'codegraph.json': config('./site\\htdocs/'),
+      'nervura.json': config('./site\\htdocs/'),
     });
     expect(importsOf(graph, 'site/htdocs/index.php')).toEqual([
       'site/htdocs/inc/a.php', 'site/htdocs/inc/b.php', 'site/htdocs/inc/d.php', 'site/lib/c.php',
@@ -127,7 +127,7 @@ describe("PHP includes built from $_SERVER['DOCUMENT_ROOT'] (#3298)", () => {
       ].join('\n'),
       'public/inc/header.php': fn('header'),
       'outside.php': fn('outside'),
-      'codegraph.json': config('public'),
+      'nervura.json': config('public'),
     });
     expect(importsOf(graph, 'public/index.php')).toEqual([]);
   });
@@ -136,7 +136,7 @@ describe("PHP includes built from $_SERVER['DOCUMENT_ROOT'] (#3298)", () => {
     const graph = await index({
       'public/index.php': "<?php\nrequire '$_SERVER[DOCUMENT_ROOT]/inc/header.php';\n",
       'public/inc/header.php': fn('header'),
-      'codegraph.json': config('public'),
+      'nervura.json': config('public'),
     });
     expect(importsOf(graph, 'public/index.php')).toEqual([]);
   });
@@ -213,7 +213,7 @@ describe("the web root the project's includes show, with no webRoot (#3298)", ()
       ...libFiles('public', 3),
       'public/config.php': fn('public_config'),
       'config.php': fn('private_config'),
-      'codegraph.json': config('.'),
+      'nervura.json': config('.'),
     });
     expect(importsOf(graph, 'public/index.php')).toEqual(['config.php']);
   });
@@ -272,10 +272,10 @@ describe('phpWebRootsMoved', () => {
   });
 });
 
-describe('codegraph.json webRoot', () => {
+describe('nervura.json webRoot', () => {
   function webRootOf(value: unknown): string | null {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'cg-php-web-root-config-'));
-    write(root, { 'codegraph.json': JSON.stringify({ exclude: ['vendor/'], webRoot: value }) });
+    write(root, { 'nervura.json': JSON.stringify({ exclude: ['vendor/'], webRoot: value }) });
     clearProjectConfigCache();
     return loadWebRoot(root);
   }
@@ -311,7 +311,7 @@ describe('codegraph.json webRoot', () => {
   it('sets none without the key, or without the file', () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'cg-php-web-root-config-'));
     expect(loadWebRoot(root)).toBeNull();
-    write(root, { 'codegraph.json': JSON.stringify({ exclude: ['vendor/'] }) });
+    write(root, { 'nervura.json': JSON.stringify({ exclude: ['vendor/'] }) });
     clearProjectConfigCache();
     expect(loadWebRoot(root)).toBeNull();
   });

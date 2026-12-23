@@ -207,7 +207,7 @@ describe('folders git reports as ignored are scoped as literal paths (#2849)', (
     expect(snippet, out).toBeDefined();
     const { includeIgnored } = JSON.parse(snippet!) as { includeIgnored: string[] };
     expect(includeIgnored).toEqual(['/mtc-a/']);
-    fs.writeFileSync(path.join(root, 'codegraph.json'), JSON.stringify({ includeIgnored }));
+    fs.writeFileSync(path.join(root, 'nervura.json'), JSON.stringify({ includeIgnored }));
     clearProjectConfigCache();
 
     // Later an old copy of the same repo lands in another gitignored folder.

@@ -29,7 +29,7 @@ describe('inCfgTestFile on file names that are no identifier', () => {
   });
 });
 
-describe('codegraph_explore with a Rust file named like no identifier', () => {
+describe('nervura_explore with a Rust file named like no identifier', () => {
   let root = '';
   let cg: CodeGraph | undefined;
 
@@ -57,7 +57,7 @@ describe('codegraph_explore with a Rust file named like no identifier', () => {
     cg = await CodeGraph.init(root, { index: true });
 
     // A query naming one symbol gets its callers and its test sites apart (#3407).
-    const res = await new ToolHandler(cg).execute('codegraph_explore', { query: 'create_note' });
+    const res = await new ToolHandler(cg).execute('nervura_explore', { query: 'create_note' });
     expect(res.isError ?? false).toBe(false);
     const text = res.content[0]!.text as string;
     expect(text).toMatch(/\*\*Called by\*\*[^\n]*\n- `odd_caller` — `src\/store\/odd\(name\.rs:2`/);
@@ -69,7 +69,7 @@ describe('codegraph_explore with a Rust file named like no identifier', () => {
     process.env.CODEGRAPH_EXPLORE_ONE_SYMBOL = '0';
     let ranked: string;
     try {
-      const r = await new ToolHandler(cg).execute('codegraph_explore', { query: 'create_note' });
+      const r = await new ToolHandler(cg).execute('nervura_explore', { query: 'create_note' });
       expect(r.isError ?? false).toBe(false);
       ranked = r.content[0]!.text as string;
     } finally {

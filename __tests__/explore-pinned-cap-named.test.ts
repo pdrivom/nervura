@@ -142,12 +142,12 @@ let cg: CodeGraph;
 
 /** One explore call plus the CG-4 diagnostic for it. */
 async function explore(query: string): Promise<{ text: string; report: ExploreDiagnosticReport }> {
-  const sidecar = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-pin-cap-diag-')), 'r.jsonl');
+  const sidecar = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-pin-cap-diag-')), 'r.jsonl');
   const previous = process.env.CODEGRAPH_EXPLORE_DEBUG;
   process.env.CODEGRAPH_EXPLORE_DEBUG = sidecar;
   let text = '';
   try {
-    const res = await new ToolHandler(cg).execute('codegraph_explore', { query });
+    const res = await new ToolHandler(cg).execute('nervura_explore', { query });
     text = res.content?.[0]?.text ?? '';
   } finally {
     if (previous === undefined) delete process.env.CODEGRAPH_EXPLORE_DEBUG;
@@ -192,7 +192,7 @@ function incompleteBodies(response: string, names: string[]): string[] {
 }
 
 beforeAll(async () => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-pin-cap-'));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-pin-cap-'));
   fs.mkdirSync(path.join(dir, path.dirname(FILE)), { recursive: true });
   fs.writeFileSync(path.join(dir, FILE), protocolSource());
   cg = CodeGraph.initSync(dir);

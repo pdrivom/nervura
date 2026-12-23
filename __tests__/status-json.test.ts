@@ -32,11 +32,11 @@ function runStatusJson(cwd: string): Record<string, unknown> {
   return JSON.parse(line);
 }
 
-describe('codegraph status --json — CI fields (#329)', () => {
+describe('nervura status --json — CI fields (#329)', () => {
   let tempDir: string;
 
   beforeEach(() => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-status-json-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-status-json-'));
   });
   afterEach(() => {
     fs.rmSync(tempDir, { recursive: true, force: true });
@@ -64,7 +64,7 @@ describe('codegraph status --json — CI fields (#329)', () => {
     expect(out.initialized).toBe(false);
     expect(out.version).toBe(PKG_VERSION);
     expect(typeof out.indexPath).toBe('string');
-    expect(out.indexPath as string).toContain('.codegraph');
+    expect(out.indexPath as string).toContain('.nervura');
     expect(out.lastIndexed).toBeNull();
   });
 
@@ -79,7 +79,7 @@ describe('codegraph status --json — CI fields (#329)', () => {
     const out = runStatusJson(tempDir);
     expect(out.initialized).toBe(true);
     expect(out.version).toBe(PKG_VERSION);
-    expect(out.indexPath as string).toContain('.codegraph');
+    expect(out.indexPath as string).toContain('.nervura');
     expect(typeof out.lastIndexed).toBe('string');
     // ISO string that round-trips back into the index window.
     const ms = Date.parse(out.lastIndexed as string);
@@ -92,7 +92,7 @@ describe('index completeness marker (index_state)', () => {
   let tempDir: string;
 
   beforeEach(() => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-index-state-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-index-state-'));
   });
 
   afterEach(() => {
@@ -130,7 +130,7 @@ describe('index completeness marker (index_state)', () => {
     // (require, not import: vite tries to bundle a dynamic import specifier.)
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { DatabaseSync } = require('node:sqlite');
-    const db = new DatabaseSync(path.join(tempDir, '.codegraph', 'codegraph.db'));
+    const db = new DatabaseSync(path.join(tempDir, '.nervura', 'codegraph.db'));
     db.prepare(
       "INSERT INTO project_metadata (key, value, updated_at) VALUES ('index_state', 'indexing', 0) " +
         "ON CONFLICT(key) DO UPDATE SET value = 'indexing'"

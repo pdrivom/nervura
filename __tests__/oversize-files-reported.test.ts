@@ -34,7 +34,7 @@ describe('files left out of the graph for their size are said to be', () => {
   let dir: string;
 
   beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-oversize-reported-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-oversize-reported-'));
   });
 
   afterEach(() => {
@@ -138,7 +138,7 @@ describe('files left out of the graph for their size are said to be', () => {
     try {
       const handler = new ToolHandler(cg);
       const map = async (file: string): Promise<string> =>
-        (await handler.execute('codegraph_node', { file, symbolsOnly: true })).content.map((c) => c.text).join('\n');
+        (await handler.execute('nervura_node', { file, symbolsOnly: true })).content.map((c) => c.text).join('\n');
       const big = await map('src/big.ts');
       expect(big).toContain('_Not indexed: at 4.0 MB this file is over the size limit for source files');
       expect(big).not.toContain('No indexed symbols in this file');

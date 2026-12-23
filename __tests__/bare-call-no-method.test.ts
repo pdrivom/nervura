@@ -15,7 +15,7 @@ let tempDir: string;
 let cg: CodeGraph | null = null;
 
 async function callsFromMethod(source: string, methodName: string): Promise<string[]> {
-  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-1714-'));
+  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-1714-'));
   fs.writeFileSync(path.join(tempDir, 'record.ts'), source);
   cg = await CodeGraph.init(tempDir, { index: true });
   cg.resolveReferences();
@@ -79,7 +79,7 @@ describe('a receiver-less JS/TS call never binds to a method (#1714)', () => {
   });
 
   it('a bare call to a name the file binds itself has no cross-file candidate', async () => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-1714-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-1714-'));
     fs.writeFileSync(path.join(tempDir, 'config.ts'), 'export function resolve(p: string) { return p; }\nexport function transform(c: string) { return c; }\nexport function now() { return 0; }\n');
     fs.writeFileSync(
       path.join(tempDir, 'client.ts'),
@@ -106,7 +106,7 @@ describe('a receiver-less JS/TS call never binds to a method (#1714)', () => {
   });
 
   it('a destructured require or a string mentioning the name is not a local binding', async () => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-1714-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-1714-'));
     fs.writeFileSync(path.join(tempDir, 'public-ip.js'), 'function lookupPublicIPv4() { return "1.2.3.4"; }\nfunction test(name, fn) { return fn(); }\nmodule.exports = { lookupPublicIPv4, test };\n');
     fs.writeFileSync(
       path.join(tempDir, 'main.js'),
@@ -135,7 +135,7 @@ describe('a receiver-less JS/TS call never binds to a method (#1714)', () => {
     // backtrack through every way to split each type from its default — tens
     // of seconds per called name on vscode's markersModel.test.ts, which
     // stalled a whole resolution batch.
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-1714-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-1714-'));
     fs.writeFileSync(
       path.join(tempDir, 'harness.ts'),
       'export function suite(name: string, fn: () => void) { fn(); }\nexport function resolve(p: string) { return p; }\n'

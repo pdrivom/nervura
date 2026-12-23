@@ -17,13 +17,13 @@ import * as os from 'os';
 import CodeGraph from '../src/index';
 import { ToolHandler } from '../src/mcp/tools';
 
-describe('codegraph_files path normalization', () => {
+describe('nervura_files path normalization', () => {
   let tempDir: string;
   let cg: CodeGraph;
   let handler: ToolHandler;
 
   beforeEach(async () => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-files-paths-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-files-paths-'));
     fs.mkdirSync(path.join(tempDir, 'src', 'components'), { recursive: true });
     fs.mkdirSync(path.join(tempDir, 'tests'), { recursive: true });
     fs.writeFileSync(path.join(tempDir, 'src', 'index.ts'), `export const x = 1;\n`);
@@ -47,7 +47,7 @@ describe('codegraph_files path normalization', () => {
   });
 
   async function listed(pathFilter: string | undefined): Promise<string> {
-    const result = await handler.execute('codegraph_files', {
+    const result = await handler.execute('nervura_files', {
       ...(pathFilter !== undefined ? { path: pathFilter } : {}),
       format: 'flat',
       includeMetadata: false,

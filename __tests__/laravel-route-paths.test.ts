@@ -84,7 +84,7 @@ describe('Laravel route paths across files (the mount a routes file is served un
   });
 
   function project(files: Record<string, string>): string {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-laravel-paths-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-laravel-paths-'));
     roots.push(root);
     const all: Record<string, string> = {
       artisan: '#!/usr/bin/env php\n<?php\n',

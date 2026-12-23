@@ -52,7 +52,7 @@ describe('status reports files indexed without their symbols (#2336, #2335)', ()
   let dir: string;
 
   beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-status-health-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-status-health-'));
     fs.mkdirSync(path.join(dir, 'src', 'constants'), { recursive: true });
     fs.mkdirSync(path.join(dir, 'src', 'types'), { recursive: true });
     fs.writeFileSync(
@@ -127,7 +127,7 @@ describe('status reports files indexed without their symbols (#2336, #2335)', ()
     // A row v1.6.2 wrote with its grammar missing (#2335), and a #1541 wipe:
     // both carry the current content hash, so the hash check calls them current.
     const { DatabaseSync } = require('node:sqlite');
-    const db = new DatabaseSync(path.join(dir, '.codegraph', 'codegraph.db'));
+    const db = new DatabaseSync(path.join(dir, '.nervura', 'codegraph.db'));
     db.prepare('DELETE FROM nodes WHERE file_path IN (?, ?)').run('src/constants/index.ts', 'src/types/database.ts');
     db.prepare('UPDATE files SET node_count = 0, errors = ? WHERE path = ?').run(
       JSON.stringify([{ message: 'Failed to get parser for language: typescript', severity: 'error', code: 'parser_error' }]),
@@ -140,7 +140,7 @@ describe('status reports files indexed without their symbols (#2336, #2335)', ()
     expect(human.status, human.out).toBe(0);
     expect(human.out).not.toContain('Index is up to date');
     expect(human.out).toMatch(/2 files are missing their symbols/);
-    expect(human.out).toContain('codegraph sync');
+    expect(human.out).toContain('nervura sync');
 
     const json = runJson(dir, ['status', '--json']);
     expect(json.index.filesNeedingReindex).toBe(2);

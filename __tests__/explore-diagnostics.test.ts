@@ -75,7 +75,7 @@ describe('attributeSourceBytes', () => {
   });
 });
 
-describe('codegraph_explore allocation diagnostic', () => {
+describe('nervura_explore allocation diagnostic', () => {
   let testDir: string;
   let sidecarDir: string;
   let cg: CodeGraph;
@@ -84,8 +84,8 @@ describe('codegraph_explore allocation diagnostic', () => {
   const QUERY = 'Session method helper callSession';
 
   beforeAll(async () => {
-    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-explore-diag-'));
-    sidecarDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-explore-diag-out-'));
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-explore-diag-'));
+    sidecarDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-explore-diag-out-'));
     const srcDir = path.join(testDir, 'src');
     fs.mkdirSync(srcDir);
 
@@ -134,7 +134,7 @@ describe('codegraph_explore allocation diagnostic', () => {
   });
 
   const explore = async (): Promise<string> => {
-    const result = await handler.execute('codegraph_explore', { query: QUERY });
+    const result = await handler.execute('nervura_explore', { query: QUERY });
     return result.content?.[0]?.text ?? '';
   };
 
@@ -192,7 +192,7 @@ describe('codegraph_explore allocation diagnostic', () => {
     await explore();
     const out = writes.join('');
 
-    expect(out).toContain('codegraph explore diagnostic');
+    expect(out).toContain('nervura explore diagnostic');
     // Totals: envelope vs budget, and the file-selection funnel with its floor.
     expect(out).toMatch(/envelope [\d,]+ chars delivered · [\d,]+ allocated of [\d,]+ budget/);
     expect(out).toMatch(/hard ceiling [\d,]+/);
@@ -222,7 +222,7 @@ describe('codegraph_explore allocation diagnostic', () => {
     expect(rows).toHaveLength(2);
 
     const report = JSON.parse(rows[0]!);
-    expect(report.tool).toBe('codegraph_explore');
+    expect(report.tool).toBe('nervura_explore');
     expect(report.query).toBe(QUERY);
 
     // Totals the task asks for: envelope vs maxOutputChars, files considered
@@ -280,7 +280,7 @@ describe('codegraph_explore allocation diagnostic', () => {
 
     // A directory is never a valid append target.
     process.env[DEBUG_ENV] = sidecarDir;
-    const result = await handler.execute('codegraph_explore', { query: QUERY });
+    const result = await handler.execute('nervura_explore', { query: QUERY });
     clearDebugEnv();
 
     expect(result.isError).toBeFalsy();
@@ -290,7 +290,7 @@ describe('codegraph_explore allocation diagnostic', () => {
   it('records a report even when explore finds nothing', async () => {
     const sidecar = path.join(sidecarDir, 'empty.jsonl');
     process.env[DEBUG_ENV] = sidecar;
-    const result = await handler.execute('codegraph_explore', {
+    const result = await handler.execute('nervura_explore', {
       query: 'zzzznonexistentsymbolzzzz',
     });
     clearDebugEnv();

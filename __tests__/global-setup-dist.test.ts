@@ -20,7 +20,7 @@ function build(part: 'engine' | 'viewer'): void {
 function setup(): void { ensureTestDist(root, build); }
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-test-build-'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-test-build-'));
   builds = [];
   for (const file of ['src/bin/codegraph.ts', 'src/db/schema.sql',
     'src/extraction/wasm/typescript.wasm', 'tsconfig.json', 'package.json',

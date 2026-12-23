@@ -75,9 +75,9 @@ describe('CG-26 — no admitted file is starved, on any render path', () => {
   const all = (): Probe[] => Object.values(probes);
 
   beforeAll(async () => {
-    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cg26-'));
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cg26-'));
     fs.cpSync(FIXTURE_SRC, testDir, { recursive: true });
-    fs.rmSync(path.join(testDir, '.codegraph'), { recursive: true, force: true });
+    fs.rmSync(path.join(testDir, '.nervura'), { recursive: true, force: true });
 
     const filler = path.join(testDir, 'src', 'generated');
     fs.mkdirSync(filler, { recursive: true });
@@ -104,7 +104,7 @@ describe('CG-26 — no admitted file is starved, on any render path', () => {
     try {
       const handler = new ToolHandler(cg);
       for (const [shape, query] of Object.entries(QUERIES) as [Shape, string][]) {
-        const result = await handler.execute('codegraph_explore', { query });
+        const result = await handler.execute('nervura_explore', { query });
         const response = result.content?.[0]?.text ?? '';
         const written = fs.readFileSync(sidecar, 'utf-8').trim().split('\n').filter(Boolean);
         probes[shape] = {
@@ -239,7 +239,7 @@ describe('CG-26 — no admitted file is starved, on any render path', () => {
           (f) => f.render === null || (probe.bytes.get(f.path) ?? 0) === 0);
         if (!withheld) continue;
         expect(
-          /Not shown above|omitted for size|codegraph_explore/.test(probe.response),
+          /Not shown above|omitted for size|nervura_explore/.test(probe.response),
           `${shape} withheld files without saying where to look`,
         ).toBe(true);
       }

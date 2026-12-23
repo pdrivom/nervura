@@ -26,7 +26,7 @@ if (!arg) {
 }
 let dbPath = arg;
 if (fs.statSync(arg).isDirectory()) {
-  dbPath = path.join(arg, '.codegraph', 'codegraph.db');
+  dbPath = path.join(arg, '.nervura', 'codegraph.db');
 }
 const db = new DatabaseSync(dbPath, { readOnly: true });
 

@@ -23,7 +23,7 @@ const write = (root: string, files: Record<string, string>) => {
 
 const renderedFiles = (text: string): string[] => [...text.matchAll(/^\*\*`([^`]+)`\*\* —/gm)].map((m) => m[1]!);
 
-describe('codegraph_explore leaves out unit tests the engine knows', () => {
+describe('nervura_explore leaves out unit tests the engine knows', () => {
   let root = '';
   let cg: CodeGraph;
 
@@ -102,7 +102,7 @@ int ParsesStatements() {
 
   it('answers from the production files, not the unit tests that call them', async () => {
     const handler = new ToolHandler(cg);
-    const result = await handler.execute('codegraph_explore', { query: 'Parser parseExpression parseStatement Lexer nextToken' });
+    const result = await handler.execute('nervura_explore', { query: 'Parser parseExpression parseStatement Lexer nextToken' });
     const files = renderedFiles(result.content?.[0]?.text ?? '');
     expect(files).toContain('src/parser.cc');
     expect(files.filter((f) => /unittests\/|_unittest\.cc$|Test\.cpp$/.test(f))).toEqual([]);

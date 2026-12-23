@@ -163,7 +163,7 @@ export class DatabaseConnection {
         fts5Available = false;
         const msg = err?.message ?? String(err);
         console.warn(
-          `[codegraph] FTS5 not available in this Node.js build (${msg}). ` +
+          `[nervura] FTS5 not available in this Node.js build (${msg}). ` +
           `Search will fall back to LIKE + fuzzy matching. ` +
           `For full-text search, use a Node.js build with FTS5 enabled.`
         );

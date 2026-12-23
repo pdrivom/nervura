@@ -47,7 +47,7 @@ describe('a Python name bound partway through a function', () => {
   let outerId: string;
 
   beforeEach(async () => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-py-binding-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-py-binding-'));
     fs.writeFileSync(path.join(root, 'views.py'), SOURCE);
     cg = await CodeGraph.init(root, { index: true });
     const queries = (cg as unknown as { queries: Queries }).queries;

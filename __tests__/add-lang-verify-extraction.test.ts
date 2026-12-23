@@ -60,7 +60,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
-describe('add-lang verify-extraction: which codegraph it asks', () => {
+describe('add-lang verify-extraction: which nervura it asks', () => {
   it('reads the status through CODEGRAPH_BIN, running a .js path with node', () => {
     const k = kit();
     const repo = path.join(k.root, 'some repo');
@@ -73,7 +73,7 @@ describe('add-lang verify-extraction: which codegraph it asks', () => {
   it.runIf(process.platform === 'win32')('finds the npm .cmd shim on PATH and passes an awkward repo path through cmd.exe intact', () => {
     const k = kit();
     // The shape of npm's shim: cmd.exe runs it and %* hands the arguments on.
-    fs.writeFileSync(path.join(k.bin, 'codegraph.cmd'), '@ECHO off\r\nSETLOCAL\r\nSET "_prog=node"\r\n"%_prog%" "%~dp0..\\fake-codegraph.cjs" %*\r\n');
+    fs.writeFileSync(path.join(k.bin, 'nervura.cmd'), '@ECHO off\r\nSETLOCAL\r\nSET "_prog=node"\r\n"%_prog%" "%~dp0..\\fake-codegraph.cjs" %*\r\n');
     // Spaces, & and parentheses, a defined %NAME%, a lone %, and a trailing
     // backslash that must not escape the closing quote.
     const repo = path.join(k.root, 'repo & co (x86) %CG_TEST_PCT% 50%') + '\\';
@@ -83,9 +83,9 @@ describe('add-lang verify-extraction: which codegraph it asks', () => {
     expect(r.received).toEqual(['status', repo, '--json']);
   });
 
-  it.runIf(process.platform !== 'win32')('runs the codegraph on PATH directly, as before', () => {
+  it.runIf(process.platform !== 'win32')('runs the nervura on PATH directly, as before', () => {
     const k = kit();
-    const shim = path.join(k.bin, 'codegraph');
+    const shim = path.join(k.bin, 'nervura');
     fs.writeFileSync(shim, `#!/bin/sh\nexec "${process.execPath}" "${k.fake}" "$@"\n`);
     fs.chmodSync(shim, 0o755);
     const repo = path.join(k.root, 'some repo');

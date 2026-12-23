@@ -221,7 +221,7 @@ describe('a session whose daemon never says hello', () => {
   }
 
   const initialize = { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 't', version: '0' } } };
-  const status = (id: number) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'codegraph_status', arguments: {} } });
+  const status = (id: number) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'nervura_status', arguments: {} } });
   const reply = (out: string, id: number) => out.split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).find((m) => m?.id === id);
 
   afterEach(async () => {
@@ -272,7 +272,7 @@ describe('a session whose daemon never says hello', () => {
     expect(took, session.err()).not.toBeNull();
     expect(took!).toBeLessThan(30_000);
     expect(session.err()).toContain('Shared daemon unavailable; serving this session in-process');
-    expect(reply(session.out(), 2).result.content[0].text).toContain('CodeGraph Status');
+    expect(reply(session.out(), 2).result.content[0].text).toContain('Nervura Status');
   }, 90_000);
 
   it('hands the session to the daemon that replaces the silent one', async () => {

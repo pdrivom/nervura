@@ -33,11 +33,11 @@ function runCodegraphAsync(args: string[], cwd: string): Promise<string> {
   });
 }
 
-describe('codegraph unlock — daemon artifact recovery (#1553)', () => {
+describe('nervura unlock — daemon artifact recovery (#1553)', () => {
   let tempDir: string;
 
   beforeEach(() => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-unlock-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-unlock-'));
     const cg = CodeGraph.initSync(tempDir);
     cg.close();
   });
@@ -47,7 +47,7 @@ describe('codegraph unlock — daemon artifact recovery (#1553)', () => {
   });
 
   it('removes indexing and phantom-daemon artifacts, then permits indexing', () => {
-    const graphDir = path.join(tempDir, '.codegraph');
+    const graphDir = path.join(tempDir, '.nervura');
     const pidPath = getDaemonPidPath(tempDir);
     const socketPath = getDaemonSocketPath(tempDir);
     fs.writeFileSync(path.join(graphDir, 'codegraph.lock'), 'stale\n');

@@ -102,7 +102,7 @@ describe('#2127 — indexing a deep include graph keeps #1838 macro suppression'
   });
 
   it('the macro reached through value-guarded headers still does not bind to the decoy function', async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cpp-walk-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cpp-walk-'));
     roots.push(root);
     const files = {
       ...layeredHeaders(24, 'value'),

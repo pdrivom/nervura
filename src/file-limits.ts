@@ -25,7 +25,7 @@ export const MAX_SOURCE_FILE_SIZE_BYTES = 4 * 1024 * 1024;
  * indexed), while crossing the limit in either direction is.
  */
 export function oversizeStamp(size: number): string {
-  return `codegraph:oversize:${size}`;
+  return `nervura:oversize:${size}`;
 }
 
 /**

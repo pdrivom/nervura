@@ -19,7 +19,7 @@ describe('projectPath naming a file (#2982)', { timeout: 30_000 }, () => {
   let handler: ToolHandler | undefined;
 
   beforeAll(async () => {
-    project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-2982-')));
+    project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-2982-')));
     fs.mkdirSync(path.join(project, 'src'));
     fs.writeFileSync(path.join(project, 'src', 'a.ts'), 'export function fileTarget() { return 1; }\n');
     const cg = await CodeGraph.init(project, { config: { include: ['**/*.ts'], exclude: [] } });
@@ -36,7 +36,7 @@ describe('projectPath naming a file (#2982)', { timeout: 30_000 }, () => {
 
   it('resolves a file inside the project to that project', async () => {
     handler = new ToolHandler(null);
-    const res = await handler.execute('codegraph_search', {
+    const res = await handler.execute('nervura_search', {
       query: 'fileTarget',
       projectPath: path.join(project, 'src', 'a.ts'),
     });
@@ -46,7 +46,7 @@ describe('projectPath naming a file (#2982)', { timeout: 30_000 }, () => {
   });
 
   it.runIf(process.platform !== 'win32')('still refuses a file inside a sensitive folder', async () => {
-    const res = await new ToolHandler(null).execute('codegraph_search', {
+    const res = await new ToolHandler(null).execute('nervura_search', {
       query: 'anything',
       projectPath: '/etc/hosts',
     });
@@ -62,14 +62,14 @@ describe('projectPath naming a file (#2982)', { timeout: 30_000 }, () => {
     const ask = async (projectPath: string) => {
       const h = new ToolHandler(null);
       try {
-        const res = await h.execute('codegraph_search', { query: 'fileTarget', projectPath });
+        const res = await h.execute('nervura_search', { query: 'fileTarget', projectPath });
         return { isError: res.isError, text: res.content[0]!.text };
       } finally {
         await h.closeAll();
       }
     };
     const ssh = path.join(os.homedir(), '.ssh');
-    const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-2982-outside-')));
+    const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-2982-outside-')));
     try {
       fs.mkdirSync(ssh, { recursive: true });
       fs.writeFileSync(path.join(ssh, 'known_hosts'), 'example.com ssh-ed25519 AAAA\n');

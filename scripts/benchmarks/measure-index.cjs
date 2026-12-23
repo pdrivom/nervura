@@ -8,7 +8,7 @@ const [engine, root, out, backend] = process.argv.slice(2);
 if (!engine || !root || !out || !['native', 'wasm'].includes(backend)) {
   throw new Error('Usage: node measure-index.cjs BUILT_ENGINE FRESH_FIXTURE EXISTING_OUTPUT native|wasm');
 }
-if (fs.existsSync(path.join(root, '.codegraph'))) {
+if (fs.existsSync(path.join(root, '.nervura'))) {
   throw new Error('Refusing an existing fixture index; preserve it and use a fresh fixture.');
 }
 const begin = performance.now();
@@ -99,7 +99,7 @@ DatabaseConnection.prototype.runMaintenance = async function (...args) {
     phase = 'verification';
     progress('verification-start');
     if (!result.index.success || result.index.filesErrored) throw new Error('Index did not finish cleanly');
-    const db = new DatabaseSync(path.join(root, '.codegraph/codegraph.db'), { readOnly: true });
+    const db = new DatabaseSync(path.join(root, '.nervura/codegraph.db'), { readOnly: true });
     result.counts = Object.fromEntries(['files','nodes','edges','unresolved_refs'].map(table => [table, db.prepare(`SELECT count(*) AS n FROM ${table}`).get().n]));
     result.languages = db.prepare('SELECT language,count(*) AS n FROM files GROUP BY language').all();
     result.integrity = db.prepare('PRAGMA integrity_check').all();

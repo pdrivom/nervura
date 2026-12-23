@@ -515,8 +515,8 @@ export class FileLock {
     if (refusal) {
       const who = refusal.state === 'held' && refusal.pid !== undefined ? ` (PID ${refusal.pid})` : '';
       throw new Error(
-        `CodeGraph database is locked by another process${who}. ` +
-        `If this is stale, run 'codegraph unlock' or delete ${this.lockPath}`
+        `Nervura database is locked by another process${who}. ` +
+        `If this is stale, run 'nervura unlock' or delete ${this.lockPath}`
       );
     }
   }

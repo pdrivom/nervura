@@ -54,7 +54,7 @@ afterAll(() => {
  * JavaScript runtime, `node` is Node running something else, and
  * `codegraph-server` is Node with a CodeGraph MCP server's command line.
  */
-function startHolder(kind: 'native' | 'node' | 'codegraph-server'): number {
+function startHolder(kind: 'native' | 'node' | 'nervura-server'): number {
   const idle = ['-e', 'setInterval(() => {}, 1000)'];
   const [command, args] = kind === 'native'
     ? windows
@@ -91,7 +91,7 @@ function writeLock(pid: number): string {
   fs.writeFileSync(lockPath, encodeLockInfo({
     pid,
     version: '1.6.2',
-    socketPath: windows ? '\\\\.\\pipe\\codegraph-2770-nobody-listens' : path.join(root, '.codegraph', 'nobody-listens.sock'),
+    socketPath: windows ? '\\\\.\\pipe\\nervura-2770-nobody-listens' : path.join(root, '.nervura', 'nobody-listens.sock'),
     startedAt: Date.now() - 60_000,
   }));
   return lockPath;
@@ -118,7 +118,7 @@ afterEach(() => {
 });
 
 describe('what a lock holder is (#2770)', () => {
-  it('recognizes a CodeGraph MCP server by its command line', () => {
+  it('recognizes a Nervura MCP server by its command line', () => {
     expect(isCodeGraphServerCommandLine(
       '"C:\\Program Files\\nodejs\\node.exe" --liftoff-only --disable-warning=ExperimentalWarning ' +
       '"C:\\Users\\me\\AppData\\Roaming\\npm\\node_modules\\@colbymchenry\\codegraph\\lib\\dist\\bin\\codegraph.js" serve --mcp --path D:\\proj',
@@ -132,7 +132,7 @@ describe('what a lock holder is (#2770)', () => {
   it('counts only what the OS shows as evidence', () => {
     expect(classifyLockHolder({ name: 'explorer.exe', commandLine: 'C:\\Windows\\Explorer.EXE' })).toBe('other');
     expect(classifyLockHolder({ name: 'node.exe', commandLine: 'node.exe -e "setInterval(() => {}, 1000)"' })).toBe('other');
-    expect(classifyLockHolder({ name: 'node', commandLine: 'node codegraph.js serve --mcp --path /p' })).toBe('codegraph-server');
+    expect(classifyLockHolder({ name: 'node', commandLine: 'node codegraph.js serve --mcp --path /p' })).toBe('nervura-server');
     // No command line (another user's or an elevated process): only an
     // executable that is no JavaScript runtime rules the holder out.
     expect(classifyLockHolder({ name: 'svchost.exe', commandLine: null })).toBe('other');
@@ -143,11 +143,11 @@ describe('what a lock holder is (#2770)', () => {
 
   it('reads a running process from the OS', async () => {
     const native = startHolder('native');
-    const server = startHolder('codegraph-server');
+    const server = startHolder('nervura-server');
     const nativeInfo = await describeProcess(native);
     expect(nativeInfo.commandLine ?? '').toMatch(windows ? /ping/i : /sleep/);
     expect(classifyLockHolder(nativeInfo)).toBe('other');
-    expect(classifyLockHolder(await describeProcess(server))).toBe('codegraph-server');
+    expect(classifyLockHolder(await describeProcess(server))).toBe('nervura-server');
     process.kill(native, 'SIGKILL');
     const end = Date.now() + 30_000;
     while (isProcessAlive(native) && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
@@ -168,11 +168,11 @@ describe('what a lock holder is (#2770)', () => {
   }, 30_000);
 });
 
-describe('codegraph index and unlock with a daemon lock naming a live process (#2770)', () => {
+describe('nervura index and unlock with a daemon lock naming a live process (#2770)', () => {
   it.each([
     ['an old-format lock naming a program that is not a JavaScript runtime', 'native', writeLegacyLock],
-    ['an old-format lock naming a Node process that is not CodeGraph', 'node', writeLegacyLock],
-    ['a lock naming a Node process that is not CodeGraph', 'node', writeLock],
+    ['an old-format lock naming a Node process that is not Nervura', 'node', writeLegacyLock],
+    ['a lock naming a Node process that is not Nervura', 'node', writeLock],
   ] as const)('index clears %s and rebuilds, leaving the process alone', (_, kind, write) => {
     const holder = startHolder(kind);
     const lockPath = write(holder);
@@ -189,7 +189,7 @@ describe('codegraph index and unlock with a daemon lock naming a live process (#
     finally { cg.close(); }
   }, 300_000);
 
-  it('unlock clears an old-format lock naming a process that is not CodeGraph, leaving the process alone', () => {
+  it('unlock clears an old-format lock naming a process that is not Nervura, leaving the process alone', () => {
     const holder = startHolder('native');
     const lockPath = writeLegacyLock(holder);
 
@@ -204,8 +204,8 @@ describe('codegraph index and unlock with a daemon lock naming a live process (#
   it.each([
     ['an old-format lock', writeLegacyLock],
     ['a lock', writeLock],
-  ] as const)('keeps %s held by a CodeGraph server that does not answer, and names a command that clears it', async (_, write) => {
-    const holder = startHolder('codegraph-server');
+  ] as const)('keeps %s held by a Nervura server that does not answer, and names a command that clears it', async (_, write) => {
+    const holder = startHolder('nervura-server');
     const lockPath = write(holder);
 
     const index = runCli(['index', '--quiet', root]);
@@ -213,7 +213,7 @@ describe('codegraph index and unlock with a daemon lock naming a live process (#
     expect(index.status).toBe(1);
     const message = index.stderr + index.stdout;
     expect(message).not.toContain('daemon stop');
-    expect(message).toContain(`Process ${holder} runs a CodeGraph server`);
+    expect(message).toContain(`Process ${holder} runs a Nervura server`);
     expect(message).toContain(`\`${stopCommand(holder)}\``);
     expect(isProcessAlive(holder)).toBe(true);
     expect(fs.existsSync(lockPath)).toBe(true);
@@ -226,25 +226,25 @@ describe('codegraph index and unlock with a daemon lock naming a live process (#
     expect(retry.status, retry.stderr).toBe(0);
   }, 600_000);
 
-  it('names the stale writer lock when the same process that is not CodeGraph holds it too', () => {
+  it('names the stale writer lock when the same process that is not Nervura holds it too', () => {
     const holder = startHolder('native');
     writeLock(holder);
     // Both of a crashed daemon's lock files, once the OS has reused its pid.
-    const writerPath = path.join(root, '.codegraph', 'writer.pid');
+    const writerPath = path.join(root, '.nervura', 'writer.pid');
     fs.writeFileSync(writerPath, JSON.stringify({ pid: holder, mode: 'daemon', startedAt: Date.now() - 60_000, ready: true }) + '\n');
 
     const index = runCli(['index', '--quiet', root]);
 
     expect(index.status).toBe(1);
     const message = index.stderr + index.stdout;
-    expect(message).toContain(`names process ${holder}, which is not a CodeGraph process, so it is stale: delete ${writerPath}`);
+    expect(message).toContain(`names process ${holder}, which is not a Nervura process, so it is stale: delete ${writerPath}`);
     fs.rmSync(writerPath);
     const retry = runCli(['index', '--quiet', root]);
     expect(retry.status, retry.stderr).toBe(0);
     expect(isProcessAlive(holder)).toBe(true);
   }, 600_000);
 
-  it('the writer-lock message names `codegraph daemon`, a command the CLI accepts', () => {
+  it('the writer-lock message names `nervura daemon`, a command the CLI accepts', () => {
     expect(tryAcquireWriterLock(root, 'daemon').kind).toBe('acquired');
     try {
       const index = runCli(['index', '--quiet', root]);
@@ -252,7 +252,7 @@ describe('codegraph index and unlock with a daemon lock naming a live process (#
       const message = index.stderr + index.stdout;
       expect(message).toContain('writer lock held');
       expect(message).not.toContain('daemon stop');
-      expect(message).toContain('pick it in `codegraph daemon`');
+      expect(message).toContain('pick it in `nervura daemon`');
     } finally {
       releaseWriterLock(root);
     }

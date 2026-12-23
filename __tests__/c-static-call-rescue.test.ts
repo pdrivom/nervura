@@ -20,7 +20,7 @@ describe("a C call reaches the function its file sees, not another file's static
   let cg: CodeGraph;
 
   beforeAll(async () => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-c-static-rescue-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-c-static-rescue-'));
     const write = (file: string, text: string): void => {
       fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
       fs.writeFileSync(path.join(root, file), text);

@@ -35,7 +35,7 @@ afterEach(() => {
 });
 
 async function indexed(files: Record<string, string>): Promise<CodeGraph> {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cpp-undeclared-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cpp-undeclared-'));
   roots.push(root);
   for (const [rel, content] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });

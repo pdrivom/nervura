@@ -84,7 +84,7 @@ function pairs(payload: any): string[] {
 }
 
 beforeAll(async () => {
-  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-ui-filecode-'));
+  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-ui-filecode-'));
   projectRoot = path.join(tempDir, 'project');
 
   // `format` is called by TWO functions in this file and by one in another, and
@@ -267,7 +267,7 @@ describe('GET /api/filecode', () => {
   it('answers 404 for a file that is fine but not indexed', async () => {
     const payload = await getCode('src/nope.ts', 404);
     expect(payload.code).toBe('not-found');
-    expect(payload.error).toMatch(/not in this CodeGraph index/);
+    expect(payload.error).toMatch(/not in this Nervura index/);
   });
 
   it('says what the endpoint wants when given no path', async () => {

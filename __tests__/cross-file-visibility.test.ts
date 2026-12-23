@@ -16,7 +16,7 @@ let tempDir: string;
 let cg: CodeGraph | null = null;
 
 function project(files: Record<string, string>): void {
-  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-visibility-'));
+  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-visibility-'));
   for (const [rel, content] of Object.entries(files)) {
     const abs = path.join(tempDir, rel);
     fs.mkdirSync(path.dirname(abs), { recursive: true });

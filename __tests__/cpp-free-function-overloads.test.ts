@@ -25,7 +25,7 @@ describe('a C++ call picks the free-function overload its arguments fit', () => 
   let cg: CodeGraph;
 
   beforeAll(async () => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cpp-free-overloads-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cpp-free-overloads-'));
     const write = (file: string, text: string): void => {
       fs.mkdirSync(path.dirname(path.join(root, 'src', file)), { recursive: true });
       fs.writeFileSync(path.join(root, 'src', file), text);

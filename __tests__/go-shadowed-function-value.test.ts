@@ -217,7 +217,7 @@ describe('the references a function keeps to the package function (#2596)', () =
   let cg: CodeGraph | null = null;
 
   beforeAll(async () => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-2596-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-2596-'));
     fs.writeFileSync(path.join(tempDir, 'go.mod'), GO_MOD);
     fs.writeFileSync(path.join(tempDir, 'main.go'), MAIN_GO);
     cg = await CodeGraph.init(tempDir, { index: true });

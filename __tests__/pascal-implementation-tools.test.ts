@@ -112,11 +112,11 @@ describe('Pascal implementation source across retrieval tools (#3453)', () => {
   });
 
   it('MCP node returns the implementation including its parameterless calls', async () => {
-    expectAfterDisconnectBody(await tool('codegraph_node', { symbol: 'TWorker.AfterDisconnect', includeCode: true }));
+    expectAfterDisconnectBody(await tool('nervura_node', { symbol: 'TWorker.AfterDisconnect', includeCode: true }));
   });
 
   it('MCP explore returns every named method implementation', async () => {
-    const text = await tool('codegraph_explore', { query: QUERY });
+    const text = await tool('nervura_explore', { query: QUERY });
     expectAfterDisconnectBody(text);
     expect(text).toContain('416\tprocedure TWorker.Stop;');
     expect(text).toContain("418\t  WriteLn('Stop');");

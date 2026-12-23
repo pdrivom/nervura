@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 # Add-lang benchmark for ONE repo:
-#   clone -> wipe+index (with the codegraph on PATH) -> verify extraction ->
+#   clone -> wipe+index (with the nervura on PATH) -> verify extraction ->
 #   with/without retrieval A/B (reuses scripts/agent-eval/run-all.sh).
 #
-# Assumes the codegraph dev build is already built + linked on PATH — the skill
+# Assumes the nervura dev build is already built + linked on PATH — the skill
 # runs `npm run build && npm link` ONCE before looping repos.
 # The A/B is skipped if extraction fails its critical checks (don't burn $ on a
 # broken extractor); set FORCE_AB=1 to run it anyway.
 #
 # Usage: bench.sh <lang> <repo-name> <repo-url> "<question>" [headless|tmux|all]
 # Env:   CORPUS   corpus dir (default /tmp/codegraph-corpus, shared with agent-eval)
-#        CODEGRAPH_BIN  index and verify with this codegraph instead of the one on
+#        CODEGRAPH_BIN  index and verify with this nervura instead of the one on
 #                 PATH: a binary, or a build's dist/bin/codegraph.js (run with
 #                 node). Exported, so verify-extraction.mjs uses it too. The A/B's
-#                 MCP server is run-all.sh's own CG_BIN (default: codegraph on PATH).
+#                 MCP server is run-all.sh's own CG_BIN (default: nervura on PATH).
 set -uo pipefail
 
 LANG_TOKEN="${1:?usage: bench.sh <lang> <repo-name> <repo-url> \"<question>\" [mode]}"
@@ -35,17 +35,17 @@ if [ -n "${CODEGRAPH_BIN:-}" ]; then
     command -v "$CODEGRAPH_BIN" >/dev/null || { echo "CODEGRAPH_BIN not found: $CODEGRAPH_BIN"; exit 1; }
   fi
   export CODEGRAPH_BIN
-  # Stands in for the PATH codegraph in this script's own calls.
+  # Stands in for the PATH nervura in this script's own calls.
   case "$CODEGRAPH_BIN" in
-    *.js|*.mjs|*.cjs) codegraph() { node "$CODEGRAPH_BIN" "$@"; } ;;
-    *) codegraph() { "$CODEGRAPH_BIN" "$@"; } ;;
+    *.js|*.mjs|*.cjs) nervura() { node "$CODEGRAPH_BIN" "$@"; } ;;
+    *) nervura() { "$CODEGRAPH_BIN" "$@"; } ;;
   esac
 else
-  command -v codegraph >/dev/null || { echo "no codegraph on PATH (npm run build && npm link first)"; exit 1; }
+  command -v nervura >/dev/null || { echo "no nervura on PATH (npm run build && npm link first)"; exit 1; }
 fi
 
 echo "==================== add-lang bench: $NAME ($LANG_TOKEN) ===================="
-echo "codegraph: ${CODEGRAPH_BIN:-$(command -v codegraph)} -> $(codegraph --version 2>/dev/null || echo '?')"
+echo "nervura: ${CODEGRAPH_BIN:-$(command -v nervura)} -> $(nervura --version 2>/dev/null || echo '?')"
 
 # 1. Ensure the repo (shallow clone, reuse if present).
 mkdir -p "$CORPUS"
@@ -57,9 +57,9 @@ else
 fi
 
 # 2. Wipe + index with the binary under test.
-echo "→ wiping .codegraph and indexing"
-rm -rf "$REPO/.codegraph"
-( cd "$REPO" && codegraph init ) || { echo "indexing failed"; exit 1; }
+echo "→ wiping .nervura and indexing"
+rm -rf "$REPO/.nervura"
+( cd "$REPO" && nervura init ) || { echo "indexing failed"; exit 1; }
 
 # 3. Verify extraction (cheap guard before the paid A/B).
 echo "→ verifying extraction"

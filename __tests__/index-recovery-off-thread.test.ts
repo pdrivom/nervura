@@ -173,7 +173,7 @@ describe('recovering an interrupted bulk load off the event loop (#1887)', () =>
     const engine = new MCPEngine({ watch: false });
     engines.push(engine);
     const seen = spyOnIndexDdl();
-    const result = await engine.getToolHandler().execute('codegraph_search', { query: 'fn_1', projectPath: root });
+    const result = await engine.getToolHandler().execute('nervura_search', { query: 'fn_1', projectPath: root });
     expect(result.isError).toBeFalsy();
     expect(presentWindowIndexes(dbPath)).toEqual(WINDOW_INDEXES);
     expect(seen).toEqual([]);
@@ -197,7 +197,7 @@ describe('recovering an interrupted bulk load off the event loop (#1887)', () =>
       events.push('sync');
       return sync.apply(this, args);
     });
-    const result = await engine.getToolHandler().execute('codegraph_search', { query: 'fn_1', projectPath: root });
+    const result = await engine.getToolHandler().execute('nervura_search', { query: 'fn_1', projectPath: root });
     expect(result.isError).toBeFalsy();
     expect(presentWindowIndexes(dbPath)).toEqual(WINDOW_INDEXES);
     expect(seen).toEqual([]);
@@ -212,7 +212,7 @@ describe('recovering an interrupted bulk load off the event loop (#1887)', () =>
     const seen = spyOnIndexDdl();
     engine.retryInitializeSync(root);
     expect(engine.hasDefaultCodeGraph()).toBe(true);
-    const result = await engine.getToolHandler().execute('codegraph_search', { query: 'fn_1' });
+    const result = await engine.getToolHandler().execute('nervura_search', { query: 'fn_1' });
     expect(result.isError).toBeFalsy();
     expect(presentWindowIndexes(dbPath)).toEqual(WINDOW_INDEXES);
     expect(seen).toEqual([]);

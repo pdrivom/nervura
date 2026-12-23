@@ -880,7 +880,7 @@ describe('Function-as-value capture (#756)', () => {
       expect(callers).toContain('via_callback');
       expect(sourceNames(cg, fnRefEdgesInto(cg, 'fetch'))).toEqual(['via_callback']);
       expect([...cg.getImpactRadius(fetch.id).nodes.values()].map(n => n.name)).toContain('via_callback');
-      const response = await new ToolHandler(cg).execute('codegraph_explore', {
+      const response = await new ToolHandler(cg).execute('nervura_explore', {
         query: 'Consumer.via_callback Store.fetch',
       });
       expect(response.isError).not.toBe(true);

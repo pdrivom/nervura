@@ -355,7 +355,7 @@ let root = '';
 let cg: CodeGraph;
 
 beforeAll(async () => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cpp-bases-'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cpp-bases-'));
   for (const [rel, content] of Object.entries(FILES)) {
     fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
     fs.writeFileSync(path.join(root, rel), content);

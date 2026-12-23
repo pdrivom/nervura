@@ -215,8 +215,8 @@ function directoryIdentity(p: string): string {
  */
 function worktreeIndexAdvice(audience: 'user' | 'agent'): string {
   return audience === 'agent'
-    ? 'The user can run "codegraph init" in this worktree for a worktree-local index.'
-    : 'Run "codegraph init" in this worktree for a worktree-local index.';
+    ? 'The user can run "nervura init" in this worktree for a worktree-local index.'
+    : 'Run "nervura init" in this worktree for a worktree-local index.';
 }
 
 /**
@@ -228,7 +228,7 @@ export function worktreeMismatchWarning(
   audience: 'user' | 'agent' = 'user',
 ): string {
   return (
-    `This CodeGraph index belongs to a different git working tree.\n` +
+    `This Nervura index belongs to a different git working tree.\n` +
     `  Running in: ${m.worktreeRoot}\n` +
     `  Index from: ${m.indexRoot}\n` +
     `Results reflect that tree's code (often a different branch), not this worktree — ` +
@@ -245,7 +245,7 @@ export function worktreeMismatchWarning(
  */
 export function worktreeMismatchNotice(m: WorktreeIndexMismatch): string {
   return (
-    `⚠ CodeGraph results below come from a different git worktree (${m.indexRoot}), ` +
+    `⚠ Nervura results below come from a different git worktree (${m.indexRoot}), ` +
     `not where you're working (${m.worktreeRoot}) — they may reflect another branch, ` +
     `and symbols changed only here are missing. ${worktreeIndexAdvice('agent')}`
   );

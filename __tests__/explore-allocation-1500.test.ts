@@ -67,16 +67,16 @@ describe('#1500 — generated Go CRUD beside a hand-written payroll workflow', (
   let bytes: Map<string, number>;
 
   beforeAll(async () => {
-    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-1500-'));
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-1500-'));
     fs.cpSync(FIXTURE_SRC, testDir, { recursive: true });
     // A stray index in the checked-in tree would be copied in and reused.
-    fs.rmSync(path.join(testDir, '.codegraph'), { recursive: true, force: true });
+    fs.rmSync(path.join(testDir, '.nervura'), { recursive: true, force: true });
 
     cg = CodeGraph.initSync(testDir);
     await cg.indexAll();
     handler = new ToolHandler(cg);
 
-    const result = await handler.execute('codegraph_explore', { query: QUERY });
+    const result = await handler.execute('nervura_explore', { query: QUERY });
     response = result.content?.[0]?.text ?? '';
     bytes = attributeSourceBytes(response);
   }, 120_000);

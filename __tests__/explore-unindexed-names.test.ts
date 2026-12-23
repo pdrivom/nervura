@@ -112,12 +112,12 @@ describe('#2462 — explore says which named symbols are not in the index', () =
   let dir: string;
   let cg: CodeGraph;
   const explore = async (query: string) => {
-    const result = await new ToolHandler(cg).execute('codegraph_explore', { query });
+    const result = await new ToolHandler(cg).execute('nervura_explore', { query });
     return { text: result.content?.[0]?.text ?? '', isError: result.isError === true };
   };
 
   beforeAll(async () => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-2462-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-2462-'));
     for (const [rel, text] of Object.entries(FILES)) {
       fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
       fs.writeFileSync(path.join(dir, rel), text);
@@ -144,7 +144,7 @@ describe('#2462 — explore says which named symbols are not in the index', () =
     // Above the source, where it is read first.
     expect(text.indexOf('**Not in the index:**')).toBeLessThan(text.indexOf('**`src/Agent/Program.cs`**'));
     // Where to look, never "Read"; including a skipped folder is the user's call.
-    expect(text).toContain('`codegraph status` shows what is.');
+    expect(text).toContain('`nervura status` shows what is.');
     expect(text).toContain('the user can include that folder by adding a re-include such as `!/build/` to `.gitignore`.');
     expect(text).not.toMatch(/\bRead (?:the|these|those|it)\b/);
   });

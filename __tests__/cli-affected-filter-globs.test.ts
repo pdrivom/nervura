@@ -16,7 +16,7 @@ import { CodeGraph } from '../src';
 
 const BIN = path.resolve(__dirname, '../dist/bin/codegraph.js');
 
-describe('codegraph affected --filter globs (#1273)', () => {
+describe('nervura affected --filter globs (#1273)', () => {
   let dir: string;
 
   function affected(changed: string, filter: string): string[] {
@@ -29,7 +29,7 @@ describe('codegraph affected --filter globs (#1273)', () => {
   }
 
   beforeAll(async () => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-affected-globs-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-affected-globs-'));
     const w = (rel: string, body: string) => {
       fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
       fs.writeFileSync(path.join(dir, rel), body);

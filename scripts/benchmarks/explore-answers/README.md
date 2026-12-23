@@ -1,6 +1,6 @@
 # The explore-answer sweep
 
-Does a change to what `codegraph_explore` returns lose anything it returned before, in any
+Does a change to what `nervura_explore` returns lose anything it returned before, in any
 language, framework, router or bridge the README lists?
 
 The unit tests cannot answer that. The first version of the answer sized to the symbols a query

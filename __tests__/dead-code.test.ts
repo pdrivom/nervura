@@ -88,7 +88,7 @@ const names = (report: { entries: Array<{ node: { name: string } }> }): string[]
   report.entries.map((entry) => entry.node.name);
 
 beforeAll(async () => {
-  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-deadcode-'));
+  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-deadcode-'));
   projectRoot = path.join(tempDir, 'project');
 
   // The one genuinely dead symbol, plus a live one beside it so the file is

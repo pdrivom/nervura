@@ -70,7 +70,7 @@ describe('Incremental sync converges to a full rebuild (CG-33)', INDEXING_TIMEOU
    * which is what makes the two sets directly comparable.
    */
   const edgeSet = (): Set<string> => {
-    const { db } = createDatabase(path.join(testDir, '.codegraph', 'codegraph.db'), { readOnly: true });
+    const { db } = createDatabase(path.join(testDir, '.nervura', 'codegraph.db'), { readOnly: true });
     try {
       const rows = db.prepare('SELECT source, target, kind FROM edges').all() as Array<{
         source: string;
@@ -90,7 +90,7 @@ describe('Incremental sync converges to a full rebuild (CG-33)', INDEXING_TIMEOU
    * and a synthesized dispatch edge.
    */
   const withDb = <T>(fn: (db: ReturnType<typeof createDatabase>['db']) => T): T => {
-    const { db } = createDatabase(path.join(testDir, '.codegraph', 'codegraph.db'));
+    const { db } = createDatabase(path.join(testDir, '.nervura', 'codegraph.db'));
     try {
       return fn(db);
     } finally {
@@ -127,7 +127,7 @@ describe('Incremental sync converges to a full rebuild (CG-33)', INDEXING_TIMEOU
   };
 
   beforeEach(() => {
-    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cg33-'));
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cg33-'));
   });
 
   afterEach(() => {
@@ -510,7 +510,7 @@ describe('Same-name candidate order is content-derived, not insertion-derived (C
   });
 
   it('getNodesByName orders by (file_path, start_line) even when rows were written in another order', async () => {
-    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cg33-order-'));
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cg33-order-'));
     fs.mkdirSync(path.join(testDir, 'src'), { recursive: true });
     fs.writeFileSync(path.join(testDir, 'src', 'mid.ts'), `export function pad(): void {}\nexport function dup(): number {\n  return 2;\n}\n`);
     fs.writeFileSync(path.join(testDir, 'src', 'zeta.ts'), `export function dup(): number {\n  return 1;\n}\n`);
@@ -542,7 +542,7 @@ export function onPing(): void {}
 `;
   const wiring = "import { bus, onPing } from './bus';\nbus.on('ping', onPing);\n";
   const readEdges = (synthesized = true) => {
-    const { db } = createDatabase(path.join(dir, '.codegraph', 'codegraph.db'), { readOnly: true });
+    const { db } = createDatabase(path.join(dir, '.nervura', 'codegraph.db'), { readOnly: true });
     try {
       return db.prepare(`SELECT source, target, kind, metadata, line, col, provenance FROM edges
         ${synthesized ? "WHERE json_extract(metadata, '$.synthesizedBy') IS NOT NULL" : ''}
@@ -710,7 +710,7 @@ export function onPing(): void {}
     await load();
     const before = readEdges();
     const ordinary = readEdges(false).filter(e => e.provenance !== 'heuristic');
-    const { db } = createDatabase(path.join(dir, '.codegraph', 'codegraph.db'));
+    const { db } = createDatabase(path.join(dir, '.nervura', 'codegraph.db'));
     try {
       db.exec(`CREATE TRIGGER fail_synthesis BEFORE INSERT ON edges
         WHEN NEW.provenance = 'heuristic' BEGIN SELECT RAISE(FAIL, 'publish failed'); END`);
@@ -730,7 +730,7 @@ export function onPing(): void {}
     write('wiring.ts', wiring);
     await load();
     cg.close();
-    const { db } = createDatabase(path.join(dir, '.codegraph', 'codegraph.db'));
+    const { db } = createDatabase(path.join(dir, '.nervura', 'codegraph.db'));
     try {
       db.exec(`DELETE FROM schema_versions WHERE version >= 10;
         INSERT OR IGNORE INTO schema_versions(version, applied_at, description) VALUES (9, 0, 'legacy fixture');
@@ -768,12 +768,12 @@ export function onPing(): void {}
       expect(contains).toHaveLength(1);
       expect(contains[0].kind).toBe('contains');
       expect.soft(contains[0].provenance).toBeNull();
-      const result = await new ToolHandler(cg).execute('codegraph_explore', { query: 'Worker Run' });
+      const result = await new ToolHandler(cg).execute('nervura_explore', { query: 'Worker Run' });
       expect(result.isError).not.toBe(true);
       const text = result.content.map(c => c.text ?? '').join('\n');
       expect(text).toContain('func (w Worker) Run()');
       expect(text).not.toMatch(/\[dynamic\b/i);
-      const { db } = createDatabase(path.join(dir, '.codegraph', 'codegraph.db'), { readOnly: true });
+      const { db } = createDatabase(path.join(dir, '.nervura', 'codegraph.db'), { readOnly: true });
       try {
         const queries = new QueryBuilder(db);
         expect(queries.hasSynthesizedEdgesTouchingFile('types.go')).toBe(true);
@@ -797,7 +797,7 @@ export function onPing(): void {}
     write('worker.go', 'package demo\nfunc (w Worker) Run() {}\n');
     await load();
     cg.close();
-    const { db } = createDatabase(path.join(dir, '.codegraph', 'codegraph.db'));
+    const { db } = createDatabase(path.join(dir, '.nervura', 'codegraph.db'));
     try {
       db.exec(`DELETE FROM schema_versions WHERE version >= 10;
         INSERT OR IGNORE INTO schema_versions(version, applied_at, description) VALUES (9, 0, 'legacy fixture');

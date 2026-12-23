@@ -43,7 +43,7 @@ describe('full index of files git lists but the disk lacks (#2904)', () => {
     git('config', 'user.email', 'test@example.invalid');
     git('config', 'user.name', 'Test');
     git('config', 'commit.gpgsign', 'false');
-    fs.writeFileSync(path.join(root, '.gitignore'), '.codegraph/\n');
+    fs.writeFileSync(path.join(root, '.gitignore'), '.nervura/\n');
   });
 
   afterEach(() => {

@@ -25,7 +25,7 @@ import * as os from 'os';
 import * as path from 'path';
 
 const KEY_BYTES = 32;
-const PROOF_CONTEXT = 'codegraph-daemon-proof-v1';
+const PROOF_CONTEXT = 'nervura-daemon-proof-v1';
 
 /** Longest challenge a daemon answers; a client sends 44 characters. */
 export const MAX_CHALLENGE_LENGTH = 256;
@@ -37,7 +37,7 @@ function crypto(): typeof import('crypto') {
 
 /** Where this user's daemon key lives. */
 export function daemonKeyPath(): string {
-  return path.join(os.homedir(), '.codegraph', 'daemon.key');
+  return path.join(os.homedir(), '.nervura', 'daemon.key');
 }
 
 /** The key, when the file holds one that only this user can read; null otherwise. Never creates. */

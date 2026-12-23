@@ -50,7 +50,7 @@ describe('callers, callees and impact flag files edited since the last index (#3
   }
 
   beforeEach(async () => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-line-drift-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-line-drift-'));
     dir = path.join(root, 'project');
     fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'src/helper.ts'), HELPER);
@@ -90,7 +90,7 @@ describe('callers, callees and impact flag files edited since the last index (#3
     const text = cli(args);
     expect(text.status, text.stderr).toBe(0);
     expect(text.stdout).toContain('src/direct.ts changed on disk after it was last indexed');
-    expect(text.stdout).toContain('codegraph sync');
+    expect(text.stdout).toContain('nervura sync');
 
     const json = cli([...args, '--json']);
     expect(json.status, json.stderr).toBe(0);

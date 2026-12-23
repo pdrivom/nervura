@@ -26,5 +26,4 @@
 ## Before the first release
 
 - Package the bundle as a plugin for Claude Code, Codex and Antigravity.
-- Rename the remaining `codegraph` names, with a migration for existing indexes.
 - Add a release workflow, and check the name for trademark conflicts.

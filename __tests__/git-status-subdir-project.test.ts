@@ -57,7 +57,7 @@ describe('a project in a folder below its repository root (#1636)', () => {
   beforeEach(async () => {
     ({ repo, git, write } = makeRepo('cg-subdir-project-'));
     project = path.join(repo, 'app');
-    write('.gitignore', '.codegraph/\n');
+    write('.gitignore', '.nervura/\n');
     write('outside.js', 'function outside() {}\n');
     write('app/src/index.js', 'function hello() {}\n');
     write('app/src/other.js', 'function other() {}\n');
@@ -163,7 +163,7 @@ describe('a project in a folder its repository ignores (#1636)', () => {
 describe('a project at its repository root', () => {
   it('runs exactly the git status it always ran', async () => {
     const { repo, git, write } = makeRepo('cg-root-project-');
-    write('.gitignore', '.codegraph/\n');
+    write('.gitignore', '.nervura/\n');
     write('src/index.js', 'function hello() {}\n');
     git('add', '-A');
     git('commit', '-qm', 'init');

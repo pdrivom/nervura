@@ -106,7 +106,7 @@ describe('an indexing parse runs within its budget (#3274)', () => {
 describe.skipIf(!distBuilt)('the CLI finishes with a file whose parse never ends (#3274)', () => {
   let tmp: string;
   beforeEach(() => {
-    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-parse-deadline-'));
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-parse-deadline-'));
     fs.mkdirSync(path.join(tmp, 'src'));
     fs.writeFileSync(path.join(tmp, 'src', 'ok.tsx'), OK);
     fs.writeFileSync(path.join(tmp, 'src', 'poc.tsx'), HANG);
@@ -139,7 +139,7 @@ describe.skipIf(!distBuilt)('the CLI finishes with a file whose parse never ends
       const init = cli(['init', '-y', '.'], kernel);
       expect(init.signal, init.stderr).toBeNull();
       expect(init.status, init.stderr).toBe(0);
-      const log = fs.readFileSync(path.join(tmp, '.codegraph', 'errors.log'), 'utf-8');
+      const log = fs.readFileSync(path.join(tmp, '.nervura', 'errors.log'), 'utf-8');
       expect(log).toMatch(/src[\\/]poc\.tsx: Parse timed out after \d+ms/);
 
       const index = cli(['index', '.'], kernel);

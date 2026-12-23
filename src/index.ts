@@ -423,7 +423,7 @@ export class CodeGraph {
 
     // Check if already initialized
     if (isInitialized(resolvedRoot)) {
-      throw new Error(`CodeGraph already initialized in ${resolvedRoot}`);
+      throw new Error(`Nervura already initialized in ${resolvedRoot}`);
     }
 
     // Create directory structure
@@ -452,7 +452,7 @@ export class CodeGraph {
 
     // Check if already initialized
     if (isInitialized(resolvedRoot)) {
-      throw new Error(`CodeGraph already initialized in ${resolvedRoot}`);
+      throw new Error(`Nervura already initialized in ${resolvedRoot}`);
     }
 
     // Create directory structure
@@ -479,13 +479,13 @@ export class CodeGraph {
 
     // Check if initialized
     if (!isInitialized(resolvedRoot)) {
-      throw new Error(`CodeGraph not initialized in ${resolvedRoot}. Run init() first.`);
+      throw new Error(`Nervura not initialized in ${resolvedRoot}. Run init() first.`);
     }
 
     // Validate directory structure
     const validation = validateDirectory(resolvedRoot);
     if (!validation.valid) {
-      throw new Error(`Invalid CodeGraph directory: ${validation.errors.join(', ')}`);
+      throw new Error(`Invalid Nervura directory: ${validation.errors.join(', ')}`);
     }
 
     // Open database. The secondary indexes an interrupted bulk load dropped are
@@ -544,7 +544,7 @@ export class CodeGraph {
     // Check if initialized — recreate REBUILDS an existing project; it is not a
     // first-time `init`.
     if (!isInitialized(resolvedRoot)) {
-      throw new Error(`CodeGraph not initialized in ${resolvedRoot}. Run init() first.`);
+      throw new Error(`Nervura not initialized in ${resolvedRoot}. Run init() first.`);
     }
 
     const dbPath = getDatabasePath(resolvedRoot);
@@ -565,8 +565,8 @@ export class CodeGraph {
         const reason = err instanceof Error ? err.message : String(err);
         throw new Error(
           `Could not rebuild the index — the database file is in use (${reason}). ` +
-            `Stop any running CodeGraph MCP server/daemon for this project and retry, ` +
-            `or remove the ${path.dirname(dbPath)} directory and run "codegraph init".`
+            `Stop any running Nervura MCP server/daemon for this project and retry, ` +
+            `or remove the ${path.dirname(dbPath)} directory and run "nervura init".`
         );
       }
 
@@ -594,13 +594,13 @@ export class CodeGraph {
 
     // Check if initialized
     if (!isInitialized(resolvedRoot)) {
-      throw new Error(`CodeGraph not initialized in ${resolvedRoot}. Run init() first.`);
+      throw new Error(`Nervura not initialized in ${resolvedRoot}. Run init() first.`);
     }
 
     // Validate directory structure
     const validation = validateDirectory(resolvedRoot);
     if (!validation.valid) {
-      throw new Error(`Invalid CodeGraph directory: ${validation.errors.join(', ')}`);
+      throw new Error(`Invalid Nervura directory: ${validation.errors.join(', ')}`);
     }
 
     // Open database
@@ -957,7 +957,7 @@ export class CodeGraph {
               this.queries.setMetadata('index_files_discovered', String(discovered));
               this.queries.setMetadata('index_files_accounted', String(accounted));
               result.errors.push({
-                message: `Index is missing ${shortfall} of ${discovered} discovered files (indexed ${result.filesIndexed}, skipped ${result.filesSkipped}, errored ${result.filesErrored}). The index is PARTIAL — re-run \`codegraph index\`.`,
+                message: `Index is missing ${shortfall} of ${discovered} discovered files (indexed ${result.filesIndexed}, skipped ${result.filesSkipped}, errored ${result.filesErrored}). The index is PARTIAL — re-run \`nervura index\`.`,
                 severity: 'warning',
                 code: 'index_partial',
               });

@@ -84,7 +84,7 @@ function startViewer(
     let output = '';
     const timer = setTimeout(() => {
       child.kill('SIGKILL');
-      reject(new Error(`codegraph ui never printed a URL. Output:\n${output}`));
+      reject(new Error(`nervura ui never printed a URL. Output:\n${output}`));
     }, 30_000);
 
     const onChunk = (chunk: Buffer): void => {
@@ -103,7 +103,7 @@ function startViewer(
     });
     child.on('exit', (code) => {
       clearTimeout(timer);
-      reject(new Error(`codegraph ui exited with ${code} before serving. Output:\n${output}`));
+      reject(new Error(`nervura ui exited with ${code} before serving. Output:\n${output}`));
     });
   });
 }
@@ -121,7 +121,7 @@ async function stopViewer(child: ChildProcess): Promise<void> {
   });
 }
 
-describe('codegraph ui — help', () => {
+describe('nervura ui — help', () => {
   it('reads well and documents the flags', () => {
     const { code, output } = runCli(['ui', '--help']);
     expect(code).toBe(0);
@@ -134,7 +134,7 @@ describe('codegraph ui — help', () => {
     expect(output).toContain('CODEGRAPH_BROWSER');
   });
 
-  it('works through `codegraph help ui`', () => {
+  it('works through `nervura help ui`', () => {
     const viaHelpCommand = runCli(['help', 'ui']);
     const viaFlag = runCli(['ui', '--help']);
     expect(viaHelpCommand.code).toBe(0);
@@ -157,11 +157,11 @@ describe('codegraph ui — help', () => {
   });
 });
 
-describe('codegraph ui — refusals', () => {
+describe('nervura ui — refusals', () => {
   let unindexed: string;
 
   beforeAll(() => {
-    unindexed = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-ui-unindexed-'));
+    unindexed = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-ui-unindexed-'));
     fs.writeFileSync(path.join(unindexed, 'a.ts'), 'export const a = 1;\n');
   });
 
@@ -172,8 +172,8 @@ describe('codegraph ui — refusals', () => {
   it('gives friendly guidance — never a stack trace — when there is no index', () => {
     const { code, output } = runCli(['ui', unindexed]);
     expect(code).toBe(1);
-    expect(output).toContain('No CodeGraph index found');
-    expect(output).toContain('codegraph init');
+    expect(output).toContain('No Nervura index found');
+    expect(output).toContain('nervura init');
     expect(output).not.toContain('at Object.');
     expect(output).not.toContain('Error:');
   });
@@ -203,13 +203,13 @@ describe('codegraph ui — refusals', () => {
   });
 });
 
-describe('codegraph ui — serving', () => {
+describe('nervura ui — serving', () => {
   let projectDir: string;
   let markerDir: string;
   let opener: string;
 
   beforeAll(async () => {
-    projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-ui-cli-'));
+    projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-ui-cli-'));
     fs.mkdirSync(path.join(projectDir, 'src'));
     fs.writeFileSync(
       path.join(projectDir, 'src', 'auth.ts'),
@@ -220,7 +220,7 @@ describe('codegraph ui — serving', () => {
     cg.close();
 
     // A stand-in browser: records that it was launched, and with what.
-    markerDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-ui-open-'));
+    markerDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-ui-open-'));
     const markerFile = path.join(markerDir, 'opened.txt');
     if (process.platform === 'win32') {
       opener = path.join(markerDir, 'open.cmd');
@@ -257,7 +257,7 @@ describe('codegraph ui — serving', () => {
       expect(res.body).toContain('<div id="app">');
 
       const banner = viewer.output();
-      expect(banner).toContain('CodeGraph viewer');
+      expect(banner).toContain('Nervura viewer');
       expect(banner).toContain(projectDir);
       expect(banner).toContain('this machine only');
     } finally {

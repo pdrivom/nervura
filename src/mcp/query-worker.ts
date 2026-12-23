@@ -128,7 +128,7 @@ if (parentPort) {
       port.postMessage({
         type: 'result',
         id: msg.id,
-        result: errorResult(`codegraph worker could not open the project: ${initError}`),
+        result: errorResult(`nervura worker could not open the project: ${initError}`),
       });
       return;
     }

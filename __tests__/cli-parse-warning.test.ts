@@ -19,7 +19,7 @@ describe('CLI parse warnings (#1522)', () => {
   let root: string;
 
   beforeEach(() => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-parse-warning-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-parse-warning-'));
   });
 
   afterEach(() => {

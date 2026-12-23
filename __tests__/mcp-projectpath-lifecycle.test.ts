@@ -66,7 +66,7 @@ describe('MCP explicit projectPath lifecycle (#1835)', { timeout: 30_000 }, () =
   // Both hooks build indexes or wait out a sync; a loaded Windows VM exceeds
   // the default 10s hook timeout, and has taken over 30s (#1773).
   beforeEach(async () => {
-    workspace = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-1835-')));
+    workspace = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-1835-')));
     serviceA = path.join(workspace, 'service-a');
     serviceB = path.join(workspace, 'service-b');
     await makeProject(serviceA, 'alphaOriginal');
@@ -135,7 +135,7 @@ describe('MCP explicit projectPath lifecycle (#1835)', { timeout: 30_000 }, () =
       const engine = new MCPEngine();
       process.on('SIGTERM', async () => { await engine.stop(); process.exit(0); });
       engine.ensureInitialized(process.argv[2]).then(async () => {
-        await engine.getToolHandler().execute('codegraph_status', {});
+        await engine.getToolHandler().execute('nervura_status', {});
         if (!process.env.CG_TEST_HOLD_CATCHUP) process.send('ready');
       });
     `;
@@ -183,7 +183,7 @@ describe('MCP explicit projectPath lifecycle (#1835)', { timeout: 30_000 }, () =
   }
 
   async function search(projectPath: string, symbol: string): Promise<string> {
-    const res = await engine.getToolHandler().execute('codegraph_search', { query: symbol, projectPath });
+    const res = await engine.getToolHandler().execute('nervura_search', { query: symbol, projectPath });
     expect(res.isError).toBeFalsy();
     return res.content.map((c) => (c.type === 'text' ? c.text : '')).join('\n');
   }
@@ -196,16 +196,16 @@ describe('MCP explicit projectPath lifecycle (#1835)', { timeout: 30_000 }, () =
       const holder = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
       children.push(holder);
       if (!holder.pid) throw new Error('Failed to spawn rebuild holder');
-      const fence = path.join(serviceA, '.codegraph/rebuild.pid');
+      const fence = path.join(serviceA, '.nervura/rebuild.pid');
       fs.writeFileSync(fence, JSON.stringify({ pid: holder.pid, mode: 'rebuild', startedAt: Date.now() }));
-      const response = await engine.getToolHandler().execute('codegraph_search', {
+      const response = await engine.getToolHandler().execute('nervura_search', {
         projectPath: serviceA, query: 'alphaOriginal',
       });
       expect(JSON.stringify(response)).toContain('rebuild is in progress');
       // Expected and temporary: guidance, never a tool error that teaches abandonment.
       expect(JSON.stringify(response)).not.toContain('"isError":true');
       expect(opened).toHaveLength(0);
-      expect(fs.existsSync(path.join(serviceA, '.codegraph/writer.pid'))).toBe(false);
+      expect(fs.existsSync(path.join(serviceA, '.nervura/writer.pid'))).toBe(false);
       fs.unlinkSync(fence);
       expect(await search(serviceA, 'alphaOriginal')).toContain('alphaOriginal');
     });
@@ -216,13 +216,13 @@ describe('MCP explicit projectPath lifecycle (#1835)', { timeout: 30_000 }, () =
       const holder = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
       children.push(holder);
       if (!holder.pid) throw new Error('Failed to spawn rebuild holder');
-      const fence = path.join(serviceA, '.codegraph/rebuild.pid');
+      const fence = path.join(serviceA, '.nervura/rebuild.pid');
       fs.writeFileSync(fence, JSON.stringify({ pid: holder.pid, mode: 'rebuild', startedAt: Date.now() }));
       await reader.ensureInitialized(serviceA);
       expect(reader.hasDefaultCodeGraph()).toBe(false);
       reader.retryInitializeSync(serviceA);
       expect(reader.hasDefaultCodeGraph()).toBe(false);
-      expect(fs.existsSync(path.join(serviceA, '.codegraph/writer.pid'))).toBe(false);
+      expect(fs.existsSync(path.join(serviceA, '.nervura/writer.pid'))).toBe(false);
       fs.unlinkSync(fence);
       reader.retryInitializeSync(serviceA);
       expect(reader.hasDefaultCodeGraph()).toBe(true);
@@ -255,26 +255,26 @@ describe('MCP explicit projectPath lifecycle (#1835)', { timeout: 30_000 }, () =
     expect(await search(path.join(serviceB, 'src'), 'betaOriginal')).toContain('betaOriginal');
     expect(opened).toHaveLength(1);
     expect(opened[0].isWatching()).toBe(true);
-    expect(fs.existsSync(path.join(serviceB, '.codegraph', 'writer.pid'))).toBe(true);
+    expect(fs.existsSync(path.join(serviceB, '.nervura', 'writer.pid'))).toBe(true);
 
     await engine.stop();
     expect(opened[0].isWatching()).toBe(false);
-    expect(fs.existsSync(path.join(serviceB, '.codegraph', 'writer.pid'))).toBe(false);
+    expect(fs.existsSync(path.join(serviceB, '.nervura', 'writer.pid'))).toBe(false);
     expect(() => opened[0].getStats()).toThrow();
   });
 
   it('does not take over a project another live process is already syncing', async () => {
     // Simulate a foreign writer (another daemon) holding the lock.
-    fs.mkdirSync(path.join(serviceB, '.codegraph'), { recursive: true });
+    fs.mkdirSync(path.join(serviceB, '.nervura'), { recursive: true });
     const foreign = { pid: process.ppid, mode: 'daemon', startedAt: Date.now() };
-    fs.writeFileSync(path.join(serviceB, '.codegraph', 'writer.pid'), JSON.stringify(foreign));
+    fs.writeFileSync(path.join(serviceB, '.nervura', 'writer.pid'), JSON.stringify(foreign));
     expect(await search(serviceB, 'betaOriginal')).toContain('betaOriginal');
     expect(opened).toHaveLength(1);
     expect(opened[0].isWatching()).toBe(false);
     await engine.stop();
     // Not ours — left in place.
-    expect(fs.readFileSync(path.join(serviceB, '.codegraph', 'writer.pid'), 'utf8')).toContain(String(process.ppid));
-    fs.unlinkSync(path.join(serviceB, '.codegraph', 'writer.pid'));
+    expect(fs.readFileSync(path.join(serviceB, '.nervura', 'writer.pid'), 'utf8')).toContain(String(process.ppid));
+    fs.unlinkSync(path.join(serviceB, '.nervura', 'writer.pid'));
   });
 
   it('catches up both children without selecting a default', async () => {
@@ -300,7 +300,7 @@ describe('MCP explicit projectPath lifecycle (#1835)', { timeout: 30_000 }, () =
     const calls = [
       search(serviceA, 'concurrentNew'),
       search(path.join(serviceA, 'src'), 'concurrentNew'),
-      second.getToolHandler().execute('codegraph_search', { projectPath: serviceA, query: 'concurrentNew' }),
+      second.getToolHandler().execute('nervura_search', { projectPath: serviceA, query: 'concurrentNew' }),
     ].map((p) => p.then((r) => { completed++; return r; }));
     try {
       await new Promise((r) => setTimeout(r, 100));
@@ -316,19 +316,19 @@ describe('MCP explicit projectPath lifecycle (#1835)', { timeout: 30_000 }, () =
     const second = new MCPEngine();
     engines.push(second);
     await search(serviceA, 'alphaOriginal');
-    await second.getToolHandler().execute('codegraph_search', { projectPath: serviceA, query: 'alphaOriginal' });
+    await second.getToolHandler().execute('nervura_search', { projectPath: serviceA, query: 'alphaOriginal' });
     await opened[0]!.waitUntilWatcherReady(5000);
     await engine.stop();
     expect(opened[0]!.isWatching()).toBe(true);
-    expect(fs.existsSync(path.join(serviceA, '.codegraph/writer.pid'))).toBe(true);
+    expect(fs.existsSync(path.join(serviceA, '.nervura/writer.pid'))).toBe(true);
     fs.writeFileSync(path.join(serviceA, 'src/sample.ts'), 'export function survivingSession() {}\n');
     expect(await waitFor(async () => names(serviceA).includes('survivingSession'), 10000)).toBe(true);
     await second.stop();
-    expect(fs.existsSync(path.join(serviceA, '.codegraph/writer.pid'))).toBe(false);
+    expect(fs.existsSync(path.join(serviceA, '.nervura/writer.pid'))).toBe(false);
   });
 
   it('retries a foreign writer and catches up after its ownership ends', async () => {
-    const lock = path.join(serviceA, '.codegraph/writer.pid');
+    const lock = path.join(serviceA, '.nervura/writer.pid');
     fs.writeFileSync(lock, JSON.stringify({ pid: process.ppid, mode: 'direct', startedAt: Date.now() }));
     await search(serviceA, 'alphaOriginal');
     expect(opened[0]!.isWatching()).toBe(false);
@@ -340,8 +340,8 @@ describe('MCP explicit projectPath lifecycle (#1835)', { timeout: 30_000 }, () =
   });
 
   it('quietly retries catch-up after an indexing lock is released (#1361)', async () => {
-    const lock = path.join(serviceA, '.codegraph/codegraph.lock');
-    const writer = path.join(serviceA, '.codegraph/writer.pid');
+    const lock = path.join(serviceA, '.nervura/codegraph.lock');
+    const writer = path.join(serviceA, '.nervura/writer.pid');
     const prev = process.env.CODEGRAPH_NO_WATCH;
     // Ensure the lifecycle retry, not a watcher event, repairs the index.
     process.env.CODEGRAPH_NO_WATCH = '1';
@@ -377,7 +377,7 @@ describe('MCP explicit projectPath lifecycle (#1835)', { timeout: 30_000 }, () =
     await search(serviceA, 'noWatchEdit');
     expect(names(serviceA)).toEqual(['alphaOriginal']);
     expect(opened[0]!.isWatching()).toBe(false);
-    expect(fs.existsSync(path.join(serviceA, '.codegraph/writer.pid'))).toBe(false);
+    expect(fs.existsSync(path.join(serviceA, '.nervura/writer.pid'))).toBe(false);
   });
 
   it('honors the CLI no-watch policy while still catching up on access', async () => {
@@ -433,7 +433,7 @@ describe('MCP explicit projectPath lifecycle (#1835)', { timeout: 30_000 }, () =
       await stop;
       expect(names(serviceA)).toEqual(['evictionCatchUp']);
       expect(() => opened[0]!.getStats()).toThrow();
-      expect(fs.existsSync(path.join(serviceA, '.codegraph/writer.pid'))).toBe(false);
+      expect(fs.existsSync(path.join(serviceA, '.nervura/writer.pid'))).toBe(false);
     } finally {
       release();
       if (prev === undefined) delete process.env.CODEGRAPH_CATCHUP_GATE_TIMEOUT_MS;
@@ -448,7 +448,7 @@ describe('MCP explicit projectPath lifecycle (#1835)', { timeout: 30_000 }, () =
   it('releases an idle explicit project and its writer lock, and retakes it on the next call', async () => {
     const prev = process.env.CODEGRAPH_PROJECT_IDLE_TIMEOUT_MS;
     process.env.CODEGRAPH_PROJECT_IDLE_TIMEOUT_MS = '200';
-    const lock = path.join(serviceB, '.codegraph/writer.pid');
+    const lock = path.join(serviceB, '.nervura/writer.pid');
     try {
       expect(await search(serviceB, 'betaOriginal')).toContain('betaOriginal');
       expect(JSON.parse(fs.readFileSync(lock, 'utf8')).pid).toBe(process.pid);
@@ -479,7 +479,7 @@ describe('MCP explicit projectPath lifecycle (#1835)', { timeout: 30_000 }, () =
     const prevIdle = process.env.CODEGRAPH_PROJECT_IDLE_TIMEOUT_MS;
     process.env.CODEGRAPH_PROJECT_IDLE_TIMEOUT_MS = '50';
     process.env.CODEGRAPH_CATCHUP_GATE_TIMEOUT_MS = '10';
-    const lock = path.join(serviceB, '.codegraph/writer.pid');
+    const lock = path.join(serviceB, '.nervura/writer.pid');
     try {
       fs.writeFileSync(path.join(serviceB, 'src/sample.ts'), 'export function idleCatchUp() {}\n');
       await search(serviceB, 'betaOriginal');
@@ -526,7 +526,7 @@ describe('MCP explicit projectPath lifecycle (#1835)', { timeout: 30_000 }, () =
     await search(serviceA, 'ownerCatchUp');
     expect(names(serviceA)).toEqual(['ownerCatchUp']);
     expect(opened[0]!.isWatching()).toBe(false);
-    const lock = JSON.parse(fs.readFileSync(path.join(serviceA, '.codegraph/writer.pid'), 'utf8'));
+    const lock = JSON.parse(fs.readFileSync(path.join(serviceA, '.nervura/writer.pid'), 'utf8'));
     expect(lock.pid).toBe(owner.pid);
     const exited = new Promise((resolve) => owner.once('exit', resolve));
     owner.kill('SIGTERM');
@@ -541,7 +541,7 @@ describe('MCP explicit projectPath lifecycle (#1835)', { timeout: 30_000 }, () =
     await search(serviceA, 'alphaOriginal');
     const second = new MCPEngine();
     engines.push(second);
-    await second.getToolHandler().execute('codegraph_search', { projectPath: serviceA, query: 'alphaOriginal' });
+    await second.getToolHandler().execute('nervura_search', { projectPath: serviceA, query: 'alphaOriginal' });
     // Both engines now share one daemon session; from here on the daemon may
     // idle out, and only losing that session should make it do so.
     await armIdleExit(owner);

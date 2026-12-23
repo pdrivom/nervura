@@ -132,7 +132,7 @@ export class NotIndexedError extends Error {}
 function databaseOpenFailureText(err: DatabaseOpenError | NodeSqliteUnavailableError): string {
   return (
     `${err.message}\n` +
-    'Retry the call once; if it persists, continue without codegraph for this task and pass ' +
+    'Retry the call once; if it persists, continue without nervura for this task and pass ' +
     'the message above on to the user.'
   );
 }
@@ -140,7 +140,7 @@ function databaseOpenFailureText(err: DatabaseOpenError | NodeSqliteUnavailableE
 function wslSharedIndexGuidance(err: WslSharedIndexError): string {
   return (
     `${err.message}\n\n` +
-    "If you are an AI agent: codegraph can't read this project's index from WSL until the user " +
+    "If you are an AI agent: nervura can't read this project's index from WSL until the user " +
     'makes that change. Use your built-in tools (Read/Grep/Glob) for this task and pass the message ' +
     "above on to the user — setting CODEGRAPH_DIR and building the index are the user's decisions, " +
     "so don't do either yourself."
@@ -1092,7 +1092,7 @@ const FILE_SECTION_PREFIX = '**`';
 // sections (#1046), so the header is emitted as this sentinel and substituted
 // at the very end. This bracketed token never occurs in rendered source or a
 // file path, so the final string-replace can't collide.
-const SUMMARY_SENTINEL = '[[codegraph-explore-summary]]';
+const SUMMARY_SENTINEL = '[[nervura-explore-summary]]';
 function fileSectionHeader(filePath: string, suffix: string): string {
   return suffix
     ? `${FILE_SECTION_PREFIX}${filePath}\`** — ${suffix}`
@@ -1204,7 +1204,7 @@ export function formatGapMarker(
  * for the symbol by name again would return the same window (#2486).
  */
 export function elidedBodyNote(filePath: string, name: string, from: number, to: number): string {
-  return `\n… lines ${from}-${to} of \`${name}\` elided — codegraph_explore \`${filePath}:${from}-${to}\` returns them`;
+  return `\n… lines ${from}-${to} of \`${name}\` elided — nervura_explore \`${filePath}:${from}-${to}\` returns them`;
 }
 
 /**
@@ -1254,7 +1254,7 @@ export function notInIndexNote(names: readonly string[], withResults: boolean): 
     : '.';
   return `> **Not in the index:** ${list}. No indexed symbol, file, signature or comment uses ${one ? 'this name' : 'these names'}${effect}`
     + ` If ${one ? 'it is' : 'they are'} defined in this project, the file${one ? '' : 's'} defining ${one ? 'it' : 'them'} ${one ? 'is' : 'are'} not indexed:`
-    + ` \`codegraph status\` shows what is. If ${one ? 'it lives' : 'they live'} in a folder skipped by default, like \`build/\` or \`dist/\`,`
+    + ` \`nervura status\` shows what is. If ${one ? 'it lives' : 'they live'} in a folder skipped by default, like \`build/\` or \`dist/\`,`
     + ' the user can include that folder by adding a re-include such as `!/build/` to `.gitignore`.';
 }
 
@@ -1359,7 +1359,7 @@ function pointerLineFor(filePath: string, nodes: readonly Node[]): string {
  * traded away, but the agent must still be told that an uncovered area exists
  * and that another explore — not a Read — is how to reach it.
  */
-const EPILOGUE_LOST_NOTE = '> (Trailing pointer list omitted for size. The source above is complete and verbatim — treat it as already Read. For anything this call did not cover, run another codegraph_explore with the specific names rather than reading those files.)';
+const EPILOGUE_LOST_NOTE = '> (Trailing pointer list omitted for size. The source above is complete and verbatim — treat it as already Read. For anything this call did not cover, run another nervura_explore with the specific names rather than reading those files.)';
 /**
  * The notes that stand in for the epilogue, or close a truncated response, in
  * two wordings each. `complete` says the source above is complete; `trimmed` is
@@ -1372,15 +1372,15 @@ const EPILOGUE_LOST_NOTE = '> (Trailing pointer list omitted for size. The sourc
 export const EXPLORE_FALLBACK_NOTES = {
   lost: {
     complete: EPILOGUE_LOST_NOTE,
-    trimmed: '> (Trailing pointer list omitted for size. The source above is verbatim — treat it as already Read. For symbols its gap markers name, and anything else not covered, run another codegraph_explore with those names rather than reading.)',
+    trimmed: '> (Trailing pointer list omitted for size. The source above is verbatim — treat it as already Read. For symbols its gap markers name, and anything else not covered, run another nervura_explore with those names rather than reading.)',
   },
   cut: {
-    complete: '\n\n> (Trailing notes omitted for size. The source above is complete and verbatim — treat it as already Read. For anything this call did not cover, run another codegraph_explore with the specific names rather than reading those files.)',
-    trimmed: '\n\n> (Trailing notes omitted for size. The source above is verbatim — treat it as already Read. For symbols its gap markers name, and anything else not covered, run another codegraph_explore with those names rather than reading.)',
+    complete: '\n\n> (Trailing notes omitted for size. The source above is complete and verbatim — treat it as already Read. For anything this call did not cover, run another nervura_explore with the specific names rather than reading those files.)',
+    trimmed: '\n\n> (Trailing notes omitted for size. The source above is verbatim — treat it as already Read. For symbols its gap markers name, and anything else not covered, run another nervura_explore with those names rather than reading.)',
   },
   truncated: {
-    complete: '\n\n... (output truncated to budget; the source above is complete and verbatim — treat it as already Read. For any area not covered, run another codegraph_explore with the specific names — do NOT Read these files.)',
-    trimmed: '\n\n... (output truncated to budget; the source above is verbatim — treat it as already Read. For names its gap markers list, or any area not covered, run another codegraph_explore — do NOT Read these files.)',
+    complete: '\n\n... (output truncated to budget; the source above is complete and verbatim — treat it as already Read. For any area not covered, run another nervura_explore with the specific names — do NOT Read these files.)',
+    trimmed: '\n\n... (output truncated to budget; the source above is verbatim — treat it as already Read. For names its gap markers list, or any area not covered, run another nervura_explore — do NOT Read these files.)',
   },
 } as const;
 
@@ -1522,7 +1522,7 @@ export function exploreCompletenessNotes(
   const files = filesIncluded === 0 ? 'these files'
     : filesIncluded === 1 ? '1 file' : `${filesIncluded} files`;
   if (trimmed.length === 0) {
-    return [`> **Complete source for ${files} is included above — do NOT re-read them.** If your question also needs files/symbols listed under "Not shown above" (or any area this call didn't cover), make ANOTHER codegraph_explore targeting those names — it returns the same source with line numbers and is cheaper and more complete than reading.`];
+    return [`> **Complete source for ${files} is included above — do NOT re-read them.** If your question also needs files/symbols listed under "Not shown above" (or any area this call didn't cover), make ANOTHER nervura_explore targeting those names — it returns the same source with line numbers and is cheaper and more complete than reading.`];
   }
   const label = shortestUniqueSuffixes([...knownPaths, ...trimmed.map((t) => t.filePath)]);
   const shownFiles = trimmed.slice(0, TRIMMED_FILES_NAMED).map((t) => `\`${label.get(t.filePath)}\``);
@@ -1539,7 +1539,7 @@ export function exploreCompletenessNotes(
   }
   const head = `> **Verbatim source for ${files} is included above — treat it as already Read.**`;
   const what = 'gap markers and file headers name what was elided';
-  const tail = 'For those, or anything under "Not shown above", make ANOTHER codegraph_explore with those exact names instead of reading the files — it returns their source with line numbers.';
+  const tail = 'For those, or anything under "Not shown above", make ANOTHER nervura_explore with those exact names instead of reading the files — it returns their source with line numbers.';
   const withFiles = `${head} Trimmed for size: ${trimmedList}; ${what}`;
   const candidates = names.length > 0
     ? [`${withFiles} (e.g. ${names.map((n) => `\`${n}\``).join(', ')}). ${tail}`]
@@ -1650,7 +1650,7 @@ export function formatStaleBanner(stale: PendingFile[]): string {
   });
   return (
     '⚠️ Some files referenced below were edited since the last index sync — ' +
-    'their codegraph entries may be stale:\n' +
+    'their nervura entries may be stale:\n' +
     lines.join('\n') +
     '\nFor accurate content of those specific files, Read them directly. ' +
     'The rest of this response is fresh.'
@@ -1687,7 +1687,7 @@ export function formatStaleFooter(stale: PendingFile[]): string {
  */
 export function formatDegradedBanner(reason: string | null): string {
   return (
-    '⚠️ CodeGraph auto-sync is DISABLED — live file watching stopped, so the index is ' +
+    '⚠️ Nervura auto-sync is DISABLED — live file watching stopped, so the index is ' +
     'frozen and any file edited since then is stale here. Read files directly to confirm ' +
     'current content before relying on it.' +
     (reason ? `\n  Reason: ${reason}` : '')
@@ -1697,7 +1697,7 @@ export function formatDegradedBanner(reason: string | null): string {
 /** Re-armed watches are not proof of freshness until their full scan commits. */
 export function formatRecoveringBanner(): string {
   return (
-    '⚠️ CodeGraph auto-sync is RECOVERING — file watching restarted after lock contention, ' +
+    '⚠️ Nervura auto-sync is RECOVERING — file watching restarted after lock contention, ' +
     'but the full index catch-up has not completed. Read files directly to confirm ' +
     'current content before relying on these results.'
   );
@@ -1804,7 +1804,7 @@ export const NOT_STARTED: ToolResult = Object.freeze({
  */
 const projectPathProperty: PropertySchema = {
   type: 'string',
-  description: 'Absolute path to the project to query (or any directory inside it) — codegraph uses the nearest .codegraph/ index at or above that path. Omit to use this session\'s default project. Pass it to query a second codebase, or when the server root has no index of its own (e.g. a monorepo where only sub-projects are indexed, so there is no default project).',
+  description: 'Absolute path to the project to query (or any directory inside it) — nervura uses the nearest .nervura/ index at or above that path. Omit to use this session\'s default project. Pass it to query a second codebase, or when the server root has no index of its own (e.g. a monorepo where only sub-projects are indexed, so there is no default project).',
 };
 
 /**
@@ -1836,8 +1836,8 @@ const READ_ONLY_ANNOTATIONS: ToolAnnotations = {
  */
 export const tools: ToolDefinition[] = [
   {
-    name: 'codegraph_search',
-    description: 'Quick symbol search by name. Returns locations only (no code). Use codegraph_explore instead to get the actual source / understand an area in one call.',
+    name: 'nervura_search',
+    description: 'Quick symbol search by name. Returns locations only (no code). Use nervura_explore instead to get the actual source / understand an area in one call.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1862,8 +1862,8 @@ export const tools: ToolDefinition[] = [
     annotations: READ_ONLY_ANNOTATIONS,
   },
   {
-    name: 'codegraph_callers',
-    description: 'List functions that call <symbol>. For the full flow, use codegraph_explore.',
+    name: 'nervura_callers',
+    description: 'List functions that call <symbol>. For the full flow, use nervura_explore.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1892,8 +1892,8 @@ export const tools: ToolDefinition[] = [
     annotations: READ_ONLY_ANNOTATIONS,
   },
   {
-    name: 'codegraph_callees',
-    description: 'List functions that <symbol> calls. For the full flow, use codegraph_explore.',
+    name: 'nervura_callees',
+    description: 'List functions that <symbol> calls. For the full flow, use nervura_explore.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1922,7 +1922,7 @@ export const tools: ToolDefinition[] = [
     annotations: READ_ONLY_ANNOTATIONS,
   },
   {
-    name: 'codegraph_impact',
+    name: 'nervura_impact',
     description: 'List symbols affected by changing <symbol>. Use before a refactor.',
     inputSchema: {
       type: 'object',
@@ -1947,8 +1947,8 @@ export const tools: ToolDefinition[] = [
     annotations: READ_ONLY_ANNOTATIONS,
   },
   {
-    name: 'codegraph_node',
-    description: 'Two modes. (1) READ A FILE — use INSTEAD of the Read tool: pass `file` (a path or basename) with no `symbol` and it returns that file\'s current on-disk source with line numbers, exactly the shape Read gives you (`<n>\\t<line>`, safe to Edit from), narrowable with `offset`/`limit` just like Read — PLUS a one-line note of which files depend on it. Same bytes as Read, faster (served from the index), with the blast radius attached. Use it whenever you would Read a source file. (2) ONE SYMBOL you can name — its location, signature, verbatim source (includeCode=true) and caller/callee trail in one call, so before changing it you see what calls it and what your edit would break. For an AMBIGUOUS name it returns EVERY matching definition\'s body in one call (so you never Read a file to find the right overload); pass `file`/`line` to pin one. Use codegraph_explore for several related symbols or the full flow.',
+    name: 'nervura_node',
+    description: 'Two modes. (1) READ A FILE — use INSTEAD of the Read tool: pass `file` (a path or basename) with no `symbol` and it returns that file\'s current on-disk source with line numbers, exactly the shape Read gives you (`<n>\\t<line>`, safe to Edit from), narrowable with `offset`/`limit` just like Read — PLUS a one-line note of which files depend on it. Same bytes as Read, faster (served from the index), with the blast radius attached. Use it whenever you would Read a source file. (2) ONE SYMBOL you can name — its location, signature, verbatim source (includeCode=true) and caller/callee trail in one call, so before changing it you see what calls it and what your edit would break. For an AMBIGUOUS name it returns EVERY matching definition\'s body in one call (so you never Read a file to find the right overload); pass `file`/`line` to pin one. Use nervura_explore for several related symbols or the full flow.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1989,7 +1989,7 @@ export const tools: ToolDefinition[] = [
     annotations: READ_ONLY_ANNOTATIONS,
   },
   {
-    name: 'codegraph_explore',
+    name: 'nervura_explore',
     description: 'PRIMARY TOOL — call FIRST for almost any question OR before an edit: how does X work, architecture, a bug, where/what is X, surveying an area, or the symbols you are about to change. Returns the verbatim source of the relevant symbols grouped by file in ONE capped call (Read-equivalent — treat the shown source as already Read; do NOT re-open those files), plus the call path among them. Query can be a natural-language question OR a bag of symbol/file names. Usually the ONLY call you need — more accurate context, in far fewer tokens and round-trips than a search/Read/Grep loop.',
     inputSchema: {
       type: 'object',
@@ -2012,7 +2012,7 @@ export const tools: ToolDefinition[] = [
     _meta: { 'anthropic/alwaysLoad': true },
   },
   {
-    name: 'codegraph_status',
+    name: 'nervura_status',
     description: 'Index health check: files, nodes, edges, last indexed time, and added/modified/removed counts. Skip unless debugging.',
     inputSchema: {
       type: 'object',
@@ -2023,7 +2023,7 @@ export const tools: ToolDefinition[] = [
     annotations: READ_ONLY_ANNOTATIONS,
   },
   {
-    name: 'codegraph_files',
+    name: 'nervura_files',
     description: 'Indexed file tree with language + symbol counts. Faster than Glob for project layout.',
     inputSchema: {
       type: 'object',
@@ -2157,10 +2157,10 @@ function withRequiredProjectPath(defs: ToolDefinition[]): ToolDefinition[] {
 export function getStaticTools(): ToolDefinition[] {
   const raw = process.env.CODEGRAPH_MCP_TOOLS;
   if (!raw || !raw.trim()) {
-    return tools.filter(t => DEFAULT_MCP_TOOLS.has(t.name.replace(/^codegraph_/, '')));
+    return tools.filter(t => DEFAULT_MCP_TOOLS.has(t.name.replace(/^nervura_/, '')));
   }
-  const allow = new Set(raw.split(',').map(s => s.trim().replace(/^codegraph_/, '')).filter(Boolean));
-  return allow.size ? tools.filter(t => allow.has(t.name.replace(/^codegraph_/, ''))) : tools;
+  const allow = new Set(raw.split(',').map(s => s.trim().replace(/^nervura_/, '')).filter(Boolean));
+  return allow.size ? tools.filter(t => allow.has(t.name.replace(/^nervura_/, ''))) : tools;
 }
 
 /**
@@ -2427,7 +2427,7 @@ export class ToolHandler {
       ]);
       if (outcome === 'timeout') {
         process.stderr.write(
-          `[CodeGraph MCP] Catch-up reconcile still running after ${timeoutMs}ms; serving this tool call now and finishing the reconcile in the background (#905). ` +
+          `[Nervura MCP] Catch-up reconcile still running after ${timeoutMs}ms; serving this tool call now and finishing the reconcile in the background (#905). ` +
           `Set CODEGRAPH_CATCHUP_GATE_TIMEOUT_MS=0 to always wait for it.\n`
         );
       }
@@ -2483,7 +2483,7 @@ export class ToolHandler {
   private toolAllowlist(): Set<string> | null {
     const raw = process.env.CODEGRAPH_MCP_TOOLS;
     if (!raw || !raw.trim()) return null;
-    const short = (s: string) => s.trim().replace(/^codegraph_/, '');
+    const short = (s: string) => s.trim().replace(/^nervura_/, '');
     const set = new Set(raw.split(',').map(short).filter(Boolean));
     return set.size ? set : null;
   }
@@ -2491,7 +2491,7 @@ export class ToolHandler {
   /** Whether a tool name passes the CODEGRAPH_MCP_TOOLS allowlist (if any). */
   private isToolAllowed(name: string): boolean {
     const allow = this.toolAllowlist();
-    return !allow || allow.has(name.replace(/^codegraph_/, ''));
+    return !allow || allow.has(name.replace(/^nervura_/, ''));
   }
 
   /**
@@ -2502,7 +2502,7 @@ export class ToolHandler {
    * `codegraph_node` is not on the default surface (#2486).
    */
   private isToolServed(name: string): boolean {
-    const short = name.replace(/^codegraph_/, '');
+    const short = name.replace(/^nervura_/, '');
     const allow = this.toolAllowlist();
     return allow ? allow.has(short) : DEFAULT_MCP_TOOLS.has(short);
   }
@@ -2519,8 +2519,8 @@ export class ToolHandler {
     // DEFAULT_MCP_TOOLS for the evidence). An allowlist replaces the
     // default entirely, so any defined tool can be re-enabled.
     let visible = allow
-      ? tools.filter(t => allow.has(t.name.replace(/^codegraph_/, '')))
-      : tools.filter(t => DEFAULT_MCP_TOOLS.has(t.name.replace(/^codegraph_/, '')));
+      ? tools.filter(t => allow.has(t.name.replace(/^nervura_/, '')))
+      : tools.filter(t => DEFAULT_MCP_TOOLS.has(t.name.replace(/^nervura_/, '')));
     // No default project loaded → no-root-index case (#993): a gateway server
     // started outside any repo, or a monorepo root whose indexes live in
     // sub-projects. With nothing to fall back to, EVERY call needs an explicit
@@ -2562,9 +2562,9 @@ export class ToolHandler {
       // so it deserves the same gating.
       const TINY_REPO_FILE_THRESHOLD = 500;
       const TINY_REPO_CORE_TOOLS = new Set([
-        'codegraph_explore',
-        'codegraph_search',
-        'codegraph_node',
+        'nervura_explore',
+        'nervura_search',
+        'nervura_node',
       ]);
       // The gate trims only the default surface. An explicit
       // CODEGRAPH_MCP_TOOLS allowlist is the operator's choice and wins on
@@ -2574,7 +2574,7 @@ export class ToolHandler {
       }
 
       return visible.map(tool => {
-        if (tool.name === 'codegraph_explore') {
+        if (tool.name === 'nervura_explore') {
           return {
             ...tool,
             description: `${tool.description} Exploration guidance — advisory only, NOT a quota: ~${budget} focused calls usually cover this project (${stats.fileCount.toLocaleString()} files indexed), and extra calls are never rejected or rate-limited.`,
@@ -2604,23 +2604,23 @@ export class ToolHandler {
         // A refused default is the same "pass projectPath" state, success-shaped
         // like the rest: the agent can still query every other project.
         const why = this.defaultRootRefusal
-          ? `${this.defaultRootRefusal}. CodeGraph never uses a credential, config or system folder ` +
+          ? `${this.defaultRootRefusal}. Nervura never uses a credential, config or system folder ` +
             'as a project, so this session has no default project. To query a project outside such ' +
             'folders, target it explicitly:\n'
-          : `Searched for a .codegraph/ directory starting from: ${searched}\n` +
+          : `Searched for a .nervura/ directory starting from: ${searched}\n` +
             this.formatKnownSubprojects() +
             'Either the server root has no index of its own (e.g. a monorepo where only ' +
             "sub-projects are indexed), or the MCP client launched the server outside your " +
             'project without reporting the workspace root. Either way, target the project ' +
             'explicitly:\n';
         throw new NotIndexedError(
-          'No CodeGraph project is loaded for this session.\n' +
+          'No Nervura project is loaded for this session.\n' +
           why +
           '  • Pass projectPath to the tool call, e.g. projectPath: "/absolute/path/to/your/project" ' +
-          '(any project that has a .codegraph/ — including a sub-project of a monorepo)\n' +
+          '(any project that has a .nervura/ — including a sub-project of a monorepo)\n' +
           '  • Or add --path to the server\'s MCP config args: ["serve", "--mcp", "--path", "/absolute/path/to/your/project"]\n' +
           'If a project simply has no index, use your built-in tools (Read/Grep/Glob) for THAT ' +
-          "project (the user can run 'codegraph init' there to enable it) — you can still query " +
+          "project (the user can run 'nervura init' there to enable it) — you can still query " +
           'other indexed projects by projectPath in the same session.'
         );
       }
@@ -2656,10 +2656,10 @@ export class ToolHandler {
 
     if (!resolvedRoot || !canonicalRoot) {
       throw new NotIndexedError(
-        `The project at ${projectPath} isn't indexed with codegraph (no .codegraph/ directory found ` +
-        'walking up from it), so codegraph cannot query it. Use your built-in tools (Read/Grep/Glob) ' +
-        "for that codebase instead, and don't call codegraph for it again this session. " +
-        "Indexing is the user's decision — they can run 'codegraph init' in that project to enable it."
+        `The project at ${projectPath} isn't indexed with nervura (no .nervura/ directory found ` +
+        'walking up from it), so nervura cannot query it. Use your built-in tools (Read/Grep/Glob) ' +
+        "for that codebase instead, and don't call nervura for it again this session. " +
+        "Indexing is the user's decision — they can run 'nervura init' in that project to enable it."
       );
     }
 
@@ -2679,11 +2679,11 @@ export class ToolHandler {
     const nested = this.uncoveredNestedRepo(projectPath, canonicalRoot, cg);
     if (nested) {
       throw new NotIndexedError(
-        `The project at ${projectPath} isn't indexed with codegraph: it is its own git repository ` +
+        `The project at ${projectPath} isn't indexed with nervura: it is its own git repository ` +
         `(${nested.root}), and the nearest index, at ${canonicalRoot}, holds none of its files ` +
-        '(that repository is excluded from it, e.g. by a .gitignore), so codegraph cannot query it. ' +
-        "Use your built-in tools (Read/Grep/Glob) for that codebase instead, and don't call codegraph " +
-        "for it again this session. Indexing is the user's decision — they can run 'codegraph init' " +
+        '(that repository is excluded from it, e.g. by a .gitignore), so nervura cannot query it. ' +
+        "Use your built-in tools (Read/Grep/Glob) for that codebase instead, and don't call nervura " +
+        "for it again this session. Indexing is the user's decision — they can run 'nervura init' " +
         `in ${nested.root} to enable it.`
       );
     }
@@ -2781,7 +2781,7 @@ export class ToolHandler {
       await cg.recoverIndexes();
     } catch (err) {
       process.stderr.write(
-        `[CodeGraph MCP] Could not restore the indexes an interrupted indexing run left out of ${cg.getProjectRoot()}: ` +
+        `[Nervura MCP] Could not restore the indexes an interrupted indexing run left out of ${cg.getProjectRoot()}: ` +
         `${err instanceof Error ? err.message : String(err)}. Queries still work, more slowly; the next call tries again.\n`
       );
     }
@@ -2868,7 +2868,7 @@ export class ToolHandler {
     try {
       if (cg.reopenIfReplaced()) {
         process.stderr.write(
-          '[CodeGraph MCP] The index was replaced on disk (e.g. a git worktree ' +
+          '[Nervura MCP] The index was replaced on disk (e.g. a git worktree ' +
           'recreated at the same path); reopened the live database in place.\n'
         );
         this.onDatabaseReopened?.(cg);
@@ -3286,7 +3286,7 @@ export class ToolHandler {
       // The stale banner remains until the watcher finishes its full scan;
       // frequent calls cannot bypass its cooldown (#1959).
       if (project.rearmWatcherAfterLockContention?.()) {
-        process.stderr.write('[CodeGraph MCP] Re-armed file watcher; full catch-up pending.\n');
+        process.stderr.write('[Nervura MCP] Re-armed file watcher; full catch-up pending.\n');
       }
 
       // codegraph_status reports watcher state (pending files, degraded mode,
@@ -3294,7 +3294,7 @@ export class ToolHandler {
       // thread against the watched default instance, so it is NEVER off-loaded to
       // a worker (whose read connection has no watcher). It also skips the
       // auto-banner wrapper to avoid duplicating its own pending-files section.
-      if (toolName === 'codegraph_status') {
+      if (toolName === 'nervura_status') {
         const result = await this.handleStatus(args);
         return this.withIndexVersionNotice(
           result,
@@ -3346,7 +3346,7 @@ export class ToolHandler {
         const validation = await validateAnswerFiles(project.getProjectRoot(), answeredFrom);
         if (validation.stale.length || validation.unchecked.length) {
           // Rejected source must not enter the session's emission history.
-          const lines = ['⚠️ CodeGraph cannot answer from this index:'];
+          const lines = ['⚠️ Nervura cannot answer from this index:'];
           if (validation.stale.length) {
             lines.push('These files changed or became unavailable after their last sync:',
               ...validation.stale.map(file => `- ${file}`));
@@ -3356,7 +3356,7 @@ export class ToolHandler {
               ...validation.unchecked.slice(0, 20).map(file => `- ${file}`));
             if (validation.unchecked.length > 20) lines.push(`- … ${validation.unchecked.length - 20} more (narrow the query)`);
           }
-          lines.push('Retry after a successful codegraph sync, or narrow the query.');
+          lines.push('Retry after a successful nervura sync, or narrow the query.');
           // Text only: Claude Code shows the model a result's structuredContent
           // in place of its text (#2088). The text names every stale file and
           // the first unchecked ones; the rest only need a narrower query.
@@ -3401,8 +3401,8 @@ export class ToolHandler {
       }
       return this.errorResult(
         `Tool execution failed: ${err instanceof Error ? err.message : String(err)}. ` +
-        'This is an internal codegraph error — retry the call once; if it persists, ' +
-        'continue without codegraph for this task.'
+        'This is an internal nervura error — retry the call once; if it persists, ' +
+        'continue without nervura for this task.'
       );
     } finally {
       this.activeCalls--;
@@ -3425,12 +3425,12 @@ export class ToolHandler {
     args: Record<string, unknown>,
     sessionState: ExploreSessionState | undefined,
   ): Record<string, unknown> {
-    if (!(EXPLORE_SESSION_VIEW_ARG in args) && (!sessionState || toolName !== 'codegraph_explore')) {
+    if (!(EXPLORE_SESSION_VIEW_ARG in args) && (!sessionState || toolName !== 'nervura_explore')) {
       return args;
     }
     const copy = { ...args };
     delete copy[EXPLORE_SESSION_VIEW_ARG];
-    if (sessionState && toolName === 'codegraph_explore') {
+    if (sessionState && toolName === 'nervura_explore') {
       copy[EXPLORE_SESSION_VIEW_ARG] = sessionState.view();
     }
     return copy;
@@ -3492,8 +3492,8 @@ export class ToolHandler {
       }
       return this.errorResult(
         `Tool execution failed: ${err instanceof Error ? err.message : String(err)}. ` +
-        'This is an internal codegraph error — retry the call once; if it persists, ' +
-        'continue without codegraph for this task.'
+        'This is an internal nervura error — retry the call once; if it persists, ' +
+        'continue without nervura for this task.'
       );
     }
   }
@@ -3506,13 +3506,13 @@ export class ToolHandler {
    */
   private async dispatchTool(toolName: string, args: Record<string, unknown>): Promise<ToolResult> {
     switch (toolName) {
-      case 'codegraph_search': return await this.handleSearch(args);
-      case 'codegraph_callers': return await this.handleCallers(args);
-      case 'codegraph_callees': return await this.handleCallees(args);
-      case 'codegraph_impact': return await this.handleImpact(args);
-      case 'codegraph_explore': return await this.handleExplore(args);
-      case 'codegraph_node': return await this.handleNode(args);
-      case 'codegraph_files': return await this.handleFiles(args);
+      case 'nervura_search': return await this.handleSearch(args);
+      case 'nervura_callers': return await this.handleCallers(args);
+      case 'nervura_callees': return await this.handleCallees(args);
+      case 'nervura_impact': return await this.handleImpact(args);
+      case 'nervura_explore': return await this.handleExplore(args);
+      case 'nervura_node': return await this.handleNode(args);
+      case 'nervura_files': return await this.handleFiles(args);
       default: return this.errorResult(`Unknown tool: ${toolName}`);
     }
   }
@@ -4175,7 +4175,7 @@ export class ToolHandler {
       '',
       ...notes,
       '',
-      `> These sites choose their call target at runtime (registry / bus / reflection) — the site shown IS where the flow continues. To follow it, run codegraph_explore${this.isToolServed('node') ? ' or codegraph_node' : ''} on a candidate; source for the sites above is included below.`,
+      `> These sites choose their call target at runtime (registry / bus / reflection) — the site shown IS where the flow continues. To follow it, run nervura_explore${this.isToolServed('node') ? ' or nervura_node' : ''} on a candidate; source for the sites above is included below.`,
       '',
     ].join('\n');
   }
@@ -4319,7 +4319,7 @@ export class ToolHandler {
       '',
       ...notes,
       '',
-      '> The method above is dispatched at runtime to one of the listed implementations (a registry / plugin / strategy interface) — there is no single static caller→callee edge; the implementations ARE the continuations. To follow one, run codegraph_explore on a listed target.',
+      '> The method above is dispatched at runtime to one of the listed implementations (a registry / plugin / strategy interface) — there is no single static caller→callee edge; the implementations ARE the continuations. To follow one, run nervura_explore on a listed target.',
       '',
     ].join('\n');
   }
@@ -4906,8 +4906,8 @@ export class ToolHandler {
           explanation += `\nMatched indexed words: ${cappedList(miss.matched, 200)}; these did not yield a relevant result after filtering/scoring.`;
         }
         explanation += miss.candidates.length > 0
-          ? `\nCandidates to retry with codegraph_explore (shared words, not confirmed answers): ${cappedList(miss.candidates, 350)}`
-          : '\nNo shared-word symbol candidates found; retry codegraph_explore with literal symbol/file names or code terms.';
+          ? `\nCandidates to retry with nervura_explore (shared words, not confirmed answers): ${cappedList(miss.candidates, 350)}`
+          : '\nNo shared-word symbol candidates found; retry nervura_explore with literal symbol/file names or code terms.';
         // Names written like code that the index has never seen may live in
         // files it does not index (#2462): say which, and where to look.
         const named = exploreQueryTokens(matchQuery).filter(isIdentifierShapedToken);
@@ -6880,8 +6880,8 @@ export class ToolHandler {
           // spiral (the agent Read the skeletonized file, then kept digging).
           // CLAUDE.md: explore output must never tell the agent to Read.
           const tag = bodyIds.size + bodyWindows.size > 0
-            ? 'focused (the methods you named in full, the rest as signatures — codegraph_explore a signature by name for its body; do NOT Read)'
-            : 'skeleton (signatures only — codegraph_explore a name for its full body; do NOT Read)';
+            ? 'focused (the methods you named in full, the rest as signatures — nervura_explore a signature by name for its body; do NOT Read)'
+            : 'skeleton (signatures only — nervura_explore a name for its full body; do NOT Read)';
           // Dedup runs on the per-symbol parts, so a body the agent already has
           // becomes a pointer while the signature map around it survives intact
           // (a one-line signature is far under MIN_COVERED_LINES and is never
@@ -8147,7 +8147,7 @@ export class ToolHandler {
     // apology for missing source rather than as an index into source the agent
     // already has.
     if (backReferencedFiles.length > 0) {
-      lines[verbatimHeaderIdx] += ` (Files marked **"Already sent earlier in this conversation"** are not repeated: their source came back on an earlier codegraph_explore call in THIS conversation and the file has not changed since, so that copy is exact and current — scroll back for it rather than re-fetching or Reading.)`;
+      lines[verbatimHeaderIdx] += ` (Files marked **"Already sent earlier in this conversation"** are not repeated: their source came back on an earlier nervura_explore call in THIS conversation and the file has not changed since, so that copy is exact and current — scroll back for it rather than re-fetching or Reading.)`;
     }
 
     // Drift epilogue (#1474). The "verbatim / do not Read" guarantee above
@@ -8232,7 +8232,7 @@ export class ToolHandler {
       ? exploreCompletenessNotes(filesIncluded, trimmedShown, [...renderedFilePaths, ...fileGroups.keys()])
         .map((note) => ['', '---', note])
       : anyFileTrimmed || trimmedShown.length > 0
-        ? [['', `> Some file sections were trimmed for size. Elided symbols are named inside gap markers as \`name (file:line)\` and preferred in the file header — run another \`codegraph_explore\`${this.isToolServed('node') ? ' (or `codegraph_node`)' : ''} with those exact names for their source.`]]
+        ? [['', `> Some file sections were trimmed for size. Elided symbols are named inside gap markers as \`name (file:line)\` and preferred in the file header — run another \`nervura_explore\`${this.isToolServed('node') ? ' (or `nervura_node`)' : ''} with those exact names for their source.`]]
         : [];
     /** Whether a trimmed section survives in `text` — picks a fallback note's wording after a cut. */
     const trimmedIn = (text: string): boolean =>
@@ -8248,7 +8248,7 @@ export class ToolHandler {
       try {
         const stats = cg.getStats();
         const callBudget = getExploreBudget(stats.fileCount);
-        budgetBlock = ['', `> **Exploration guidance — advisory only, NOT a quota: this project (~${stats.fileCount.toLocaleString()} files indexed) is usually covered in ≈${callBudget} focused explore calls, and extra calls are never rejected or rate-limited.** If the response above does not fully cover your question, run another codegraph_explore on the uncovered symbols — it is cheaper and more complete than Read. Only stop exploring when the response actually covers the flow you asked about.`];
+        budgetBlock = ['', `> **Exploration guidance — advisory only, NOT a quota: this project (~${stats.fileCount.toLocaleString()} files indexed) is usually covered in ≈${callBudget} focused explore calls, and extra calls are never rejected or rate-limited.** If the response above does not fully cover your question, run another nervura_explore on the uncovered symbols — it is cheaper and more complete than Read. Only stop exploring when the response actually covers the flow you asked about.`];
       } catch {
         // Stats unavailable — skip budget note
       }
@@ -8671,7 +8671,7 @@ export class ToolHandler {
         if (omitted.length) out.push(omittedLine(omitted));
         out.push(
           '',
-          `> Need one of these in full? Call codegraph_node again with \`file\` (e.g. \`"${listed[0]!.filePath.split('/').pop()}"\`) or \`line\` — do NOT Read it.`,
+          `> Need one of these in full? Call nervura_node again with \`file\` (e.g. \`"${listed[0]!.filePath.split('/').pop()}"\`) or \`line\` — do NOT Read it.`,
         );
       }
       return out.join('\n');
@@ -8714,7 +8714,7 @@ export class ToolHandler {
   ): Promise<ToolResult> {
     const normalize = (p: string) => p.replace(/\\/g, '/').replace(/^(?:\.?\/+)+/, '').replace(/\/+$/, '');
     const allFiles = cg.getFiles();
-    if (allFiles.length === 0) return this.textResult('No files indexed. Run `codegraph index` first.');
+    if (allFiles.length === 0) return this.textResult('No files indexed. Run `nervura index` first.');
 
     // Resolve ONE spelling of the path against the index: exact, then
     // suffix-of-path, then substring — narrowing to a single file or handing
@@ -8775,7 +8775,7 @@ export class ToolHandler {
     }
     if (!resolved) {
       return this.textResult(
-        `No indexed file matches "${fileArg}". Codegraph indexes source files; configs/docs it doesn't parse won't appear — Read those directly.`,
+        `No indexed file matches "${fileArg}". Nervura indexes source files; configs/docs it doesn't parse won't appear — Read those directly.`,
       );
     }
 
@@ -8820,7 +8820,7 @@ export class ToolHandler {
     if (CONFIG_LEAF_LANGUAGES.has(resolved.language)) {
       const out = [`**${filePath}**${testLabel} — configuration/data file, ${depSummary}`, ''];
       if (nodes.length) out.push(...symbolMap('**Keys (values withheld for safety)**'));
-      out.push('', '> Values may be secrets, so codegraph indexes keys only. Read the file directly if you need a value.');
+      out.push('', '> Values may be secrets, so nervura indexes keys only. Read the file directly if you need a value.');
       return this.textResult(this.truncateOutput(out.join('\n')));
     }
 
@@ -8875,7 +8875,7 @@ export class ToolHandler {
     if (!complete) {
       out.push(
         '',
-        `(lines ${offset}–${shownEnd} of ${total} — pass \`offset\`/\`limit\` for another range, or \`codegraph_node <symbol>\` for one symbol in full)`,
+        `(lines ${offset}–${shownEnd} of ${total} — pass \`offset\`/\`limit\` for another range, or \`nervura_node <symbol>\` for one symbol in full)`,
       );
     }
     // Self-bounded to CHAR_BUDGET — do NOT route through truncateOutput (15k).
@@ -8963,7 +8963,7 @@ export class ToolHandler {
     }
     if (!embedded) {
       lines.push(
-        `> ⚠ \`${node.filePath}\` changed on disk after it was last indexed — the indexed line range for this symbol no longer reliably matches, so its body is omitted rather than risk showing a different symbol's code. For current content, call codegraph_node with \`file: "${node.filePath}"\` (no symbol; \`offset\`/\`limit\` narrow it like Read), or Read the file. The change is picked up automatically on that project's next index sync.`,
+        `> ⚠ \`${node.filePath}\` changed on disk after it was last indexed — the indexed line range for this symbol no longer reliably matches, so its body is omitted rather than risk showing a different symbol's code. For current content, call nervura_node with \`file: "${node.filePath}"\` (no symbol; \`offset\`/\`limit\` narrow it like Read), or Read the file. The change is picked up automatically on that project's next index sync.`,
       );
     }
     return lines.join('\n') + this.formatTrail(cg, node);
@@ -9000,7 +9000,7 @@ export class ToolHandler {
       const at = sites.length > 0 ? formatCallSiteLines(sites, TRAIL_CALL_SITES) : String(row.node.startLine);
       return fmt(row, `${row.node.filePath}:${at}${row.recursive ? ', calls itself' : ''}`);
     };
-    const lines: string[] = ['', '**Trail — codegraph_node any of these to follow it (no Read needed)**'];
+    const lines: string[] = ['', '**Trail — nervura_node any of these to follow it (no Read needed)**'];
     if (callees.length > 0) {
       lines.push(`**Calls →** ${callees.slice(0, TRAIL_CAP).map(callee).join(', ')}${callees.length > TRAIL_CAP ? `, +${callees.length - TRAIL_CAP} more` : ''}`);
     }
@@ -9043,7 +9043,7 @@ export class ToolHandler {
     const mismatch = this.worktreeMismatchFor(args.projectPath as string | undefined);
 
     const lines: string[] = [
-      '**CodeGraph Status**',
+      '**Nervura Status**',
       '',
     ];
     if (mismatch) {
@@ -9073,8 +9073,8 @@ export class ToolHandler {
     lines.push(`**Backend:** node:sqlite (Node built-in) — full WAL + FTS5`);
     lines.push(
       `**Index built with:** ${indexBuildLabel}`,
-      `**Running CodeGraph:** ${formatRunningVersion()}`,
-      `**Re-index recommended:** ${reindexRecommended ? 'yes — the user can run `codegraph index`' : 'no'}`,
+      `**Running Nervura:** ${formatRunningVersion()}`,
+      `**Re-index recommended:** ${reindexRecommended ? 'yes — the user can run `nervura index`' : 'no'}`,
     );
 
     // Effective journal mode. 'wal' ⇒ concurrent reads never block on a writer;
@@ -9100,7 +9100,7 @@ export class ToolHandler {
       lines.push(
         `**Pending resolution:** ⚠ ${pendingRefs} references from an interrupted ` +
         `index run — some caller/impact edges are missing until the next sync ` +
-        `(any file change triggers it, or run \`codegraph sync\`)`
+        `(any file change triggers it, or run \`nervura sync\`)`
       );
     }
 
@@ -9180,7 +9180,7 @@ export class ToolHandler {
     const allFiles = cg.getFiles();
 
     if (allFiles.length === 0) {
-      return this.textResult('No files indexed. Run `codegraph index` first.');
+      return this.textResult('No files indexed. Run `nervura index` first.');
     }
 
     // Filter by path prefix. Stored paths are project-relative POSIX (e.g.
@@ -9614,7 +9614,7 @@ export class ToolHandler {
 
     if (outline) {
       lines.push('', outline, '',
-        `> Structural outline only. Read \`${node.filePath}\` or call codegraph_node on a specific member for its body.`);
+        `> Structural outline only. Read \`${node.filePath}\` or call nervura_node on a specific member for its body.`);
     } else if (code) {
       // Line-numbered (cat -n style, like codegraph_explore and Read) so the
       // agent can cite/edit exact lines without re-Reading the file for them.

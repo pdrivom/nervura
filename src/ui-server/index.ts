@@ -246,7 +246,7 @@ async function handleRequest(
 
   if (!ALLOWED_METHODS.includes(method)) {
     res.setHeader('Allow', ALLOWED_METHODS.join(', '));
-    sendText(res, 405, `codegraph ui does not answer ${method}.`, method);
+    sendText(res, 405, `nervura ui does not answer ${method}.`, method);
     return;
   }
 
@@ -257,7 +257,7 @@ async function handleRequest(
     sendText(
       res,
       403,
-      'Refused: codegraph ui only answers requests addressed to this machine ' +
+      'Refused: nervura ui only answers requests addressed to this machine ' +
         `(localhost, 127.0.0.1 or [::1] on port ${port}).\n` +
         `This request said Host: ${forEcho(req.headers.host)}`,
       method
@@ -518,7 +518,7 @@ export function describeBindFailure(
     return new Error(`Ports ${opts.port}–${port} are all ${taken}. Free one, or pick another with --port.`);
   }
   if (code === 'EADDRINUSE') {
-    return new Error(`Port ${port} is already in use. Pick another with --port, or omit --port to let CodeGraph find a free one.`);
+    return new Error(`Port ${port} is already in use. Pick another with --port, or omit --port to let Nervura find a free one.`);
   }
   if (code === 'EACCES') {
     if (isPrivilegedPort(port, platform)) {
@@ -528,7 +528,7 @@ export function describeBindFailure(
       (windows
         ? `Windows refused port ${port}: another program holds it, or it is in a reserved range (${LIST_RESERVED_PORTS} lists them).`
         : `Not allowed to listen on port ${port}: the system refused permission.`) +
-        ' Pick another with --port, or omit --port to let CodeGraph find a free one.'
+        ' Pick another with --port, or omit --port to let Nervura find a free one.'
     );
   }
   return err instanceof Error ? err : new Error(String(err));

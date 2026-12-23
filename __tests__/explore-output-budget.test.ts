@@ -137,13 +137,13 @@ describe('getExploreOutputBudget', () => {
  * Regression guard for #185 — protects against future edits to handleExplore
  * silently re-introducing the fixed 35KB cap on small projects.
  */
-describe('codegraph_explore output respects the adaptive budget', () => {
+describe('nervura_explore output respects the adaptive budget', () => {
   let testDir: string;
   let cg: CodeGraph;
   let handler: ToolHandler;
 
   beforeAll(async () => {
-    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-explore-budget-'));
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-explore-budget-'));
     const srcDir = path.join(testDir, 'src');
     fs.mkdirSync(srcDir);
 
@@ -185,7 +185,7 @@ describe('codegraph_explore output respects the adaptive budget', () => {
   });
 
   it('keeps total output under the small-project cap', async () => {
-    const result = await handler.execute('codegraph_explore', { query: 'Session method helper' });
+    const result = await handler.execute('nervura_explore', { query: 'Session method helper' });
     const text = result.content?.[0]?.text ?? '';
     const smallBudget = getExploreOutputBudget(100);
     // Allow a small overshoot for the trailing markers — the cap is enforced
@@ -194,7 +194,7 @@ describe('codegraph_explore output respects the adaptive budget', () => {
   });
 
   it('omits the meta-text gated off for small projects', async () => {
-    const result = await handler.execute('codegraph_explore', { query: 'Session method helper' });
+    const result = await handler.execute('nervura_explore', { query: 'Session method helper' });
     const text = result.content?.[0]?.text ?? '';
     expect(text).not.toContain('### Additional relevant files');
     // The completeness note, which reads "Complete source for 1 file is
@@ -212,7 +212,7 @@ describe('codegraph_explore output respects the adaptive budget', () => {
     // read it as a hard cap, stop exploring early, and fall back to grep+Read.
     const spy = vi.spyOn(cg, 'getStats').mockReturnValue({ fileCount: 1000 } as ReturnType<CodeGraph['getStats']>);
     try {
-      const result = await handler.execute('codegraph_explore', { query: 'Session method helper' });
+      const result = await handler.execute('nervura_explore', { query: 'Session method helper' });
       const text = result.content?.[0]?.text ?? '';
       expect(text).toContain('advisory only, NOT a quota');
       expect(text).toContain('extra calls are never rejected or rate-limited');
@@ -227,7 +227,7 @@ describe('codegraph_explore output respects the adaptive budget', () => {
   });
 
   it('still includes the Relationships section — it is the cheapest structural signal', async () => {
-    const result = await handler.execute('codegraph_explore', { query: 'Session method helper' });
+    const result = await handler.execute('nervura_explore', { query: 'Session method helper' });
     const text = result.content?.[0]?.text ?? '';
     // Either there are relationships, or no edges were significant — both are fine.
     // We just want to confirm we did not accidentally gate it off.
@@ -238,7 +238,7 @@ describe('codegraph_explore output respects the adaptive budget', () => {
 
   it('prefixes source lines with line numbers by default (cat -n style)', async () => {
     delete process.env.CODEGRAPH_EXPLORE_LINENUMS;
-    const result = await handler.execute('codegraph_explore', { query: 'Session method helper' });
+    const result = await handler.execute('nervura_explore', { query: 'Session method helper' });
     const text = result.content?.[0]?.text ?? '';
     // At least one fenced source line should look like `<digits>\t<code>`.
     expect(/\n\d+\t/.test(text)).toBe(true);
@@ -247,7 +247,7 @@ describe('codegraph_explore output respects the adaptive budget', () => {
   it('omits line numbers when CODEGRAPH_EXPLORE_LINENUMS=0', async () => {
     process.env.CODEGRAPH_EXPLORE_LINENUMS = '0';
     try {
-      const result = await handler.execute('codegraph_explore', { query: 'Session method helper' });
+      const result = await handler.execute('nervura_explore', { query: 'Session method helper' });
       const text = result.content?.[0]?.text ?? '';
       // The synthetic source has no tab-prefixed numeric lines of its own,
       // so none should appear when the toggle is off.
@@ -260,7 +260,7 @@ describe('codegraph_explore output respects the adaptive budget', () => {
   it('uses language-neutral omission markers (no C-style // in the output)', async () => {
     // The gap/trimmed separators must not assume `//` is a comment — that's
     // wrong in Python, Ruby, etc. They render inside fenced source blocks.
-    const result = await handler.execute('codegraph_explore', { query: 'Session method helper' });
+    const result = await handler.execute('nervura_explore', { query: 'Session method helper' });
     const text = result.content?.[0]?.text ?? '';
     expect(text).not.toContain('// ... (gap)');
     expect(text).not.toContain('// ... trimmed');
@@ -271,7 +271,7 @@ describe('codegraph_explore output respects the adaptive budget', () => {
     // envelope filter it would form one giant cluster that tail-trims to
     // the class declaration, hiding the methods. Confirm real method bodies
     // make it into the output. Regression guard for the #185 follow-up.
-    const result = await handler.execute('codegraph_explore', { query: 'Session method helper' });
+    const result = await handler.execute('nervura_explore', { query: 'Session method helper' });
     const text = result.content?.[0]?.text ?? '';
     // A method body line (`methodN(arg: string)`) should appear, not just
     // the `export class Session {` opener.

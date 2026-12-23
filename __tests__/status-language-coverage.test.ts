@@ -30,7 +30,7 @@ describe('status language coverage', () => {
   let dir: string;
 
   beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-language-coverage-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-language-coverage-'));
   });
 
   afterEach(() => {
@@ -138,12 +138,12 @@ describe('status language coverage', () => {
       };
       const handler = new ToolHandler(cg);
 
-      const explored = await handler.execute('codegraph_explore', { query: 'alpha' });
+      const explored = await handler.execute('nervura_explore', { query: 'alpha' });
       expect(explored.isError).toBeFalsy();
       cg.getStats();
       expect(calls).toBe(0);
 
-      await handler.execute('codegraph_status', {});
+      await handler.execute('nervura_status', {});
       expect(calls).toBe(1);
       await endFreshnessMeasurements();
       cg.close();
@@ -223,7 +223,7 @@ describe('status language coverage', () => {
     function setIndexState(state: string): void {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const { DatabaseSync } = require('node:sqlite');
-      const db = new DatabaseSync(path.join(dir, '.codegraph', 'codegraph.db'));
+      const db = new DatabaseSync(path.join(dir, '.nervura', 'codegraph.db'));
       db.prepare(
         "INSERT INTO project_metadata (key, value, updated_at) VALUES ('index_state', ?, 0) " +
           'ON CONFLICT(key) DO UPDATE SET value = excluded.value',
@@ -275,8 +275,8 @@ describe('status language coverage', () => {
     it('fails while a rebuild runs: its numbers are a snapshot', async () => {
       await indexedAndClosed(healthy);
       const lock = JSON.stringify({ pid: process.pid, mode: 'rebuild', startedAt: Date.now(), ready: false });
-      fs.writeFileSync(path.join(dir, '.codegraph', 'rebuild.pid'), lock);
-      fs.writeFileSync(path.join(dir, '.codegraph', 'writer.pid'), lock);
+      fs.writeFileSync(path.join(dir, '.nervura', 'rebuild.pid'), lock);
+      fs.writeFileSync(path.join(dir, '.nervura', 'writer.pid'), lock);
 
       expect(status().code).toBe(0);
       expect(status('--strict').code).toBe(1);
@@ -312,13 +312,13 @@ describe('status language coverage', () => {
     });
   });
 
-  describe('codegraph_status', () => {
+  describe('nervura_status', () => {
     afterEach(async () => {
       await endFreshnessMeasurements();
     });
 
     async function statusText(cg: CodeGraph): Promise<string> {
-      const result = await new ToolHandler(cg).execute('codegraph_status', {});
+      const result = await new ToolHandler(cg).execute('nervura_status', {});
       expect(result.isError).toBeFalsy();
       return result.content[0]!.text as string;
     }

@@ -87,7 +87,7 @@ const ToolHandler = toolsMod.ToolHandler ?? toolsMod.default?.ToolHandler;
 function materialize(variant) {
   const dir = mkdtempSync(join(tmpdir(), 'cg-decl-'));
   cpSync(FIXTURE, dir, { recursive: true });
-  rmSync(join(dir, '.codegraph'), { recursive: true, force: true });
+  rmSync(join(dir, '.nervura'), { recursive: true, force: true });
   if (variant === 'strip-banner') {
     const p = join(dir, GENERATED_DECL);
     // Drop only the banner comment lines; every declaration stays.
@@ -117,7 +117,7 @@ try {
     rmSync(sidecar, { force: true });
     process.env.CODEGRAPH_EXPLORE_DEBUG = sidecar;
     cg = CodeGraph.openSync(dir);
-    const res = await new ToolHandler(cg).execute('codegraph_explore', { query: q.text });
+    const res = await new ToolHandler(cg).execute('nervura_explore', { query: q.text });
     const text = res.content?.[0]?.text ?? '';
     cg.close?.();
     delete process.env.CODEGRAPH_EXPLORE_DEBUG;

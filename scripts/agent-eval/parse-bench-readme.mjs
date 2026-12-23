@@ -91,7 +91,7 @@ for (const repo of REPOS) {
     if (w) { if (w.raced && !includeRaced) racedExcluded++; else W.push(w); }
     const wo = parse(join(dir, rd), 'headless-without');
     if (wo) {
-      if (wo.cliContaminated && !includeContaminated) { contaminated++; console.error(`[excluded] ${repo}/${rd} without-arm got codegraph CLI output ${wo.cliContaminated}x`); }
+      if (wo.cliContaminated && !includeContaminated) { contaminated++; console.error(`[excluded] ${repo}/${rd} without-arm got nervura CLI output ${wo.cliContaminated}x`); }
       else WO.push(wo);
     }
   }
@@ -125,7 +125,7 @@ console.log(`\nAVERAGE saved:  cost ${avg(savings.cost)}%  ·  tokens ${avg(savi
 // Grep/Glob + Bash. Same question, same window — so the pair is comparable.
 const anyMulti = rows.some(({ W, WO }) => [...W, ...WO].some(r => r.segments > 1));
 console.log(`\n\nRESIDUAL CONTEXT OCCUPANCY — retrieval tokens still in the window at end of run`);
-console.log(`(WITH = codegraph responses · WITHOUT = Read + Grep/Glob + Bash responses)`);
+console.log(`(WITH = nervura responses · WITHOUT = Read + Grep/Glob + Bash responses)`);
 console.log(`${anyMulti ? 'multi-turn sessions' : 'SINGLE-TURN sessions — see the caveat below'}\n`);
 console.log('repo        turns   final ctx W→WO        residual W→WO         % of ctx W→WO     % of window W→WO');
 const occ = { resid: [], shareCtx: [], fixed: [] };
@@ -154,12 +154,12 @@ for (const { repo, W, WO } of rows) {
 const dir = (v) => (v < 0 ? 'HIGHER' : 'lower');
 const magn = (v) => Math.abs(v);
 console.log(
-  `\nAVERAGE: retrieval residual ${magn(avg(occ.resid))}% ${dir(avg(occ.resid))} with codegraph` +
+  `\nAVERAGE: retrieval residual ${magn(avg(occ.resid))}% ${dir(avg(occ.resid))} with nervura` +
   `  ·  share-of-context ${magn(avg(occ.shareCtx))}% ${dir(avg(occ.shareCtx))}`
 );
 if (avg(occ.resid) < 0) {
   console.log(
-    `  ^ codegraph front-loads one large verbatim payload that STAYS resident, where Read/Grep\n` +
+    `  ^ nervura front-loads one large verbatim payload that STAYS resident, where Read/Grep\n` +
     `    churn many small results that evict. Read alongside the cost/token table above: fewer\n` +
     `    total tokens processed can coexist with a larger persistent footprint. This is the axis\n` +
     `    issue #1500 reported.`
@@ -167,9 +167,9 @@ if (avg(occ.resid) < 0) {
 }
 
 console.log(
-  `FIXED overhead: codegraph's tool schema + MCP instructions cost ${avg(occ.fixed) >= 0 ? '+' : ''}${avg(occ.fixed)} tok\n` +
+  `FIXED overhead: nervura's tool schema + MCP instructions cost ${avg(occ.fixed) >= 0 ? '+' : ''}${avg(occ.fixed)} tok\n` +
   `  of context before any tool is called (median WITH ctxBase - median WITHOUT ctxBase, averaged\n` +
-  `  over repos). It is paid whether or not the agent ever calls codegraph.`
+  `  over repos). It is paid whether or not the agent ever calls nervura.`
 );
 
 // Per-run detail. Medians over 2-3 runs hide swings big enough to flip a repo's
@@ -233,6 +233,6 @@ console.log(
   `\nHOW TO READ: "read-ret" (Read a file we RETURNED) is an allocation miss — right file,\n` +
   `wrong bytes; "read-miss" and "grep" are recall misses. "again" is ambiguous by construction.\n` +
   `Allocation efficiency is RELATIVE — attribution is by citation, so it compares BUILDS on the\n` +
-  `same questions and is not a claim that codegraph wasted the remainder. Full guidance:\n` +
+  `same questions and is not a claim that nervura wasted the remainder. Full guidance:\n` +
   `docs/benchmarks/agent-eval-feedback-metrics.md`
 );

@@ -24,7 +24,7 @@ const DISCOVER = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'server/discove
 
 function readLockPid(root: string): number | null {
   try {
-    const info = JSON.parse(fs.readFileSync(path.join(root, '.codegraph', 'daemon.pid'), 'utf8'));
+    const info = JSON.parse(fs.readFileSync(path.join(root, '.nervura', 'daemon.pid'), 'utf8'));
     return typeof info === 'number' ? info : typeof info.pid === 'number' ? info.pid : null;
   } catch { return null; }
 }
@@ -80,7 +80,7 @@ describe('server/discover probe (issue #2084)', () => {
   const children: ChildProcessWithoutNullStreams[] = [];
 
   beforeEach(() => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-mcp-discover-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-mcp-discover-'));
     realRoot = fs.realpathSync(tempDir);
   });
 
@@ -118,13 +118,13 @@ describe('server/discover probe (issue #2084)', () => {
     cg.close();
     // A legacy plain-pid lock held by a live process (this worker) makes every
     // daemon candidate step aside, so the proxy never gets a daemon.
-    fs.writeFileSync(path.join(realRoot, '.codegraph', 'daemon.pid'), `${process.pid}\n`);
+    fs.writeFileSync(path.join(realRoot, '.nervura', 'daemon.pid'), `${process.pid}\n`);
     expectMethodNotFound(await discover(tempDir, {}, children, 'after-reply'));
   }, 20_000);
 
   it.each([
     ['CODEGRAPH_NO_DAEMON=1 on an indexed project', true, { CODEGRAPH_NO_DAEMON: '1' }],
-    ['no .codegraph/ in the working directory', false, {}],
+    ['no .nervura/ in the working directory', false, {}],
   ])('direct mode answers -32601 (%s)', async (_label, indexed, env) => {
     if (indexed) {
       const cg = await CodeGraph.init(tempDir);

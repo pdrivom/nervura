@@ -79,7 +79,7 @@ describe('explore and search answer for a field with no comment (#3408)', () => 
   });
 
   const explore = async (query: string): Promise<string> => {
-    const result = await handler.execute('codegraph_explore', { query });
+    const result = await handler.execute('nervura_explore', { query });
     return result.content.map((part) => ('text' in part ? part.text : '')).join('\n');
   };
   /** The numbers of the source lines an answer shows of the settings file. */
@@ -152,9 +152,9 @@ describe('explore and search answer for a field with no comment (#3408)', () => 
     expect(answer).not.toContain('`resetIdleTimer`.');
   });
 
-  it('answers `codegraph_node` for the field with where it is and its line of source', async () => {
+  it('answers `nervura_node` for the field with where it is and its line of source', async () => {
     const text = async (args: Record<string, unknown>) =>
-      (await handler.execute('codegraph_node', args)).content.map((part) => ('text' in part ? part.text : '')).join('\n');
+      (await handler.execute('nervura_node', args)).content.map((part) => ('text' in part ? part.text : '')).join('\n');
     const answer = await text({ symbol: 'sessionIdleMinutes', includeCode: true });
     expect(answer).toContain('**sessionIdleMinutes** (field)');
     expect(answer).toContain(`src/settings.ts:${WANTED_LINE}`);
@@ -167,12 +167,12 @@ describe('explore and search answer for a field with no comment (#3408)', () => 
   });
 
   it('lists the field in a search, with its file and line', async () => {
-    const result = await handler.execute('codegraph_search', { query: 'sessionIdleMinutes' });
+    const result = await handler.execute('nervura_search', { query: 'sessionIdleMinutes' });
     const text = result.content.map((part) => ('text' in part ? part.text : '')).join('\n');
     expect(text).toContain('sessionIdleMinutes');
     expect(text).toContain(`src/settings.ts:${WANTED_LINE}`);
     expect(text).not.toContain('No results found');
-    const none = await handler.execute('codegraph_search', { query: 'sessionIdleMinutes', kind: 'function' });
+    const none = await handler.execute('nervura_search', { query: 'sessionIdleMinutes', kind: 'function' });
     expect(none.content.map((part) => ('text' in part ? part.text : '')).join('\n')).toContain('No results found');
   });
 });
@@ -194,7 +194,7 @@ describe('an index made before the lists (#3408)', () => {
 
   /** Take the lists out of an index and set it back a schema version, as one an older release made. */
   function makeOlder(): void {
-    const db = DatabaseConnection.open(path.join(dir, '.codegraph', 'codegraph.db'));
+    const db = DatabaseConnection.open(path.join(dir, '.nervura', 'codegraph.db'));
     db.getDb().exec(`DROP TRIGGER object_members_ai; DROP TRIGGER object_members_ad;
       DROP TABLE object_members_fts; DROP TABLE object_members;
       DELETE FROM schema_versions WHERE version >= 17;
@@ -212,7 +212,7 @@ describe('an index made before the lists (#3408)', () => {
     makeOlder();
 
     // Opened to read, as a query worker opens it: nothing is migrated, and nothing fails.
-    const readOnly = DatabaseConnection.open(path.join(dir, '.codegraph', 'codegraph.db'), { readOnly: true });
+    const readOnly = DatabaseConnection.open(path.join(dir, '.nervura', 'codegraph.db'), { readOnly: true });
     expect(tables(readOnly)).toEqual([]);
     readOnly.close();
 
@@ -222,7 +222,7 @@ describe('an index made before the lists (#3408)', () => {
     expect(cg.searchNodes('SETTINGS').map((r) => r.node.name)).toContain('SETTINGS');
     cg.close();
 
-    const db = DatabaseConnection.open(path.join(dir, '.codegraph', 'codegraph.db'));
+    const db = DatabaseConnection.open(path.join(dir, '.nervura', 'codegraph.db'));
     expect(getCurrentVersion(db.getDb())).toBe(CURRENT_SCHEMA_VERSION);
     expect(tables(db)).toEqual(['object_members', 'object_members_ad', 'object_members_ai', 'object_members_fts']);
     expect(db.getDb().prepare('SELECT count(*) AS c FROM object_members').get()).toEqual({ c: 0 });
@@ -259,7 +259,7 @@ describe('an index made before the lists (#3408)', () => {
 
   it('clears a list from the text index when its owner goes, by any road', () => {
     // (The index the test before left: its one list is the settings object's.)
-    const db = DatabaseConnection.open(path.join(dir, '.codegraph', 'codegraph.db'));
+    const db = DatabaseConnection.open(path.join(dir, '.nervura', 'codegraph.db'));
     const raw = db.getDb();
     const lists = () => (raw.prepare('SELECT count(*) AS c FROM object_members').get() as { c: number }).c;
     const matches = (word: string) => (raw.prepare('SELECT count(*) AS c FROM object_members_fts WHERE object_members_fts MATCH ?').get(`"${word}"`) as { c: number }).c;

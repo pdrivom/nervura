@@ -34,7 +34,7 @@ describe('project scans', () => {
 
   describe('of a C++ project', () => {
     beforeEach(async () => {
-      root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-project-scans-'));
+      root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-project-scans-'));
       fs.mkdirSync(path.join(root, 'include'));
       fs.writeFileSync(path.join(root, 'include/names.h'), '#define MY_NAMESPACE acme\nnamespace py = pybind11;\nclass Base {};\n');
       fs.writeFileSync(path.join(root, 'main.cc'), '#include "include/names.h"\n#include <string>\nint main() { return 0; }\n');
@@ -78,7 +78,7 @@ describe('project scans', () => {
         shareScans,
       } as unknown as ResolverPool);
       try {
-        const dbPath = path.join(root, '.codegraph', 'codegraph.db');
+        const dbPath = path.join(root, '.nervura', 'codegraph.db');
         await fresh().resolveAndPersistBatched(undefined, 10, undefined, { dbPath }, false);
         expect(shareScans).not.toHaveBeenCalled();
         await fresh().resolveAndPersistBatched(undefined, 10, undefined, { dbPath, shareFrameworks: true }, false);
@@ -96,7 +96,7 @@ describe('project scans', () => {
   });
 
   it('makes the same graph past the bound, each worker reading for itself', () => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-project-scans-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-project-scans-'));
     const repo = path.resolve(__dirname, '..');
     fs.writeFileSync(path.join(root, 'names.h'), 'namespace acme { void shared(); }\nnamespace py = acme;\n');
     const files = MAX_FILES_SCANNED_ON_MAIN + 1;
@@ -117,7 +117,7 @@ describe('project scans', () => {
       });
       expect(result.status, result.stderr).toBe(0);
       const graph = execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(repo, 'scripts/dump-graph.mjs'), root], { encoding: 'utf8', maxBuffer: 1 << 28 });
-      fs.rmSync(path.join(root, '.codegraph'), { recursive: true, force: true });
+      fs.rmSync(path.join(root, '.nervura'), { recursive: true, force: true });
       return { graph, log: result.stderr };
     };
     const alone = graphOf({ CODEGRAPH_NO_PARALLEL_RESOLVE: '1' });
@@ -130,7 +130,7 @@ describe('project scans', () => {
   }, 180_000);
 
   it('holds nothing for a project with no C or C++', async () => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-project-scans-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-project-scans-'));
     fs.writeFileSync(path.join(root, 'app.ts'), 'export const app = 1;\n');
     cg = await CodeGraph.init(root, { index: true });
     const resolver = fresh();

@@ -50,7 +50,7 @@ function renderedLines(response: string): Set<number> {
 }
 
 async function explore(query: string): Promise<string> {
-  const res = await new ToolHandler(cg).execute('codegraph_explore', { query });
+  const res = await new ToolHandler(cg).execute('nervura_explore', { query });
   return res.content?.[0]?.text ?? '';
 }
 
@@ -61,9 +61,9 @@ function defLineOf(name: string): number {
 }
 
 beforeAll(async () => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cg38-'));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cg38-'));
   fs.cpSync(path.join(__dirname, 'fixtures', FIXTURE), dir, { recursive: true });
-  fs.rmSync(path.join(dir, '.codegraph'), { recursive: true, force: true });
+  fs.rmSync(path.join(dir, '.nervura'), { recursive: true, force: true });
   cg = CodeGraph.initSync(dir);
   await cg.indexAll();
 }, 180_000);

@@ -101,10 +101,10 @@ function sameContent(a: FileIdentity | null, b: FileIdentity | null): boolean {
 function noIndexError(projectRoot: string): ApiError {
   return new ApiError(
     'no-index',
-    `No CodeGraph index found for ${projectRoot}.`,
+    `No Nervura index found for ${projectRoot}.`,
     'The viewer reads an index that already exists — it never creates one. ' +
-      'Run "codegraph init" in that project, or start the viewer against a project ' +
-      'that has one: codegraph ui /path/to/indexed/project'
+      'Run "nervura init" in that project, or start the viewer against a project ' +
+      'that has one: nervura ui /path/to/indexed/project'
   );
 }
 
@@ -160,10 +160,10 @@ export class GraphSession {
       this.identity = null;
       throw new ApiError(
         'index-unusable',
-        `The CodeGraph index for ${this.projectRoot} could not be opened: ` +
+        `The Nervura index for ${this.projectRoot} could not be opened: ` +
           (err instanceof Error ? err.message : String(err)),
-        'If another CodeGraph process is rebuilding it, wait for that to finish. ' +
-          'If the index is damaged, rebuild it with "codegraph init".'
+        'If another Nervura process is rebuilding it, wait for that to finish. ' +
+          'If the index is damaged, rebuild it with "nervura init".'
       );
     }
     this.identity = current ?? identify(this.dbPath);

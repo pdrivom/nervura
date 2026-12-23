@@ -218,7 +218,7 @@ describe.each(ENGINES)('a wrapper component walks its initializer and renders wh
 
   it('lets explore follow a render flow through the wrapper to the component it wraps', async () => {
     await index();
-    const res = await new ToolHandler(cg).execute('codegraph_explore', { query: 'Page NudeButton ActionButton' });
+    const res = await new ToolHandler(cg).execute('nervura_explore', { query: 'Page NudeButton ActionButton' });
     const text: string = res.content?.[0]?.text ?? '';
     const flow = text.slice(text.indexOf('**Flow'));
     expect(text).toContain('**Flow');

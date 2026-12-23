@@ -36,7 +36,7 @@ import type { ExploreDiagnosticReport } from '../src/mcp/explore-diagnostics';
 interface Project { dir: string; cg: CodeGraph }
 
 async function buildProject(files: Record<string, string>): Promise<Project> {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-named-valve-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-named-valve-'));
   for (const [rel, body] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
     fs.writeFileSync(path.join(dir, rel), body);
@@ -53,7 +53,7 @@ function destroyProject(p?: Project): void {
 }
 
 async function explore(p: Project, query: string) {
-  const sidecar = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-named-valve-diag-')), 'r.jsonl');
+  const sidecar = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-named-valve-diag-')), 'r.jsonl');
   const previous = process.env.CODEGRAPH_EXPLORE_DEBUG;
   process.env.CODEGRAPH_EXPLORE_DEBUG = sidecar;
   // These queries are lists of exact names, which explore now sizes to the
@@ -63,7 +63,7 @@ async function explore(p: Project, query: string) {
   process.env.CODEGRAPH_EXPLORE_NAMED_SIZING = '0';
   let text = '';
   try {
-    const res = await new ToolHandler(p.cg).execute('codegraph_explore', { query });
+    const res = await new ToolHandler(p.cg).execute('nervura_explore', { query });
     text = res.content?.[0]?.text ?? '';
   } finally {
     if (previous === undefined) delete process.env.CODEGRAPH_EXPLORE_DEBUG;

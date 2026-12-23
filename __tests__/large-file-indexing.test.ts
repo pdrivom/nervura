@@ -55,7 +55,7 @@ describe('a large file indexes in the time its size asks for', () => {
   let cg: CodeGraph | null = null;
 
   beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-large-file-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-large-file-'));
   });
 
   afterEach(() => {

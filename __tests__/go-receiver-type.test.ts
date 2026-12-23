@@ -21,7 +21,7 @@ import * as os from 'os';
 import { CodeGraph } from '../src';
 
 async function indexProject(files: Record<string, string>): Promise<{ dir: string; cg: CodeGraph }> {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-go-recv-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-go-recv-'));
   fs.writeFileSync(path.join(dir, 'go.mod'), 'module example.com/app\n\ngo 1.22\n');
   for (const [file, source] of Object.entries(files)) {
     fs.mkdirSync(path.join(dir, path.dirname(file)), { recursive: true });

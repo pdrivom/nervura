@@ -71,8 +71,8 @@ describe('a named symbol a shorter route reaches first (#2970)', () => {
     expect(lead('entry deep leaf')).toEqual(['entry', 'mid1', 'deep', 'leaf']);
   });
 
-  it("is in codegraph_explore's Flow section", async () => {
-    const res = await new ToolHandler(cg).execute('codegraph_explore', { query: 'entry deep leaf' });
+  it("is in nervura_explore's Flow section", async () => {
+    const res = await new ToolHandler(cg).execute('nervura_explore', { query: 'entry deep leaf' });
     const text = res.content?.[0]?.text ?? '';
     const flow = text.slice(text.indexOf('**Flow (call path among the symbols you queried)**'));
     expect(flow).toMatch(

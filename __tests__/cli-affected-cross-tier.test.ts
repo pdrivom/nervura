@@ -30,11 +30,11 @@ function affected(cwd: string, ...args: string[]): string[] {
   return out.split('\n').map((s) => s.trim()).filter(Boolean);
 }
 
-describe('codegraph affected — links across a process boundary (#3320)', () => {
+describe('nervura affected — links across a process boundary (#3320)', () => {
   let root: string;
 
   beforeAll(async () => {
-    root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-affected-tier-')));
+    root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-affected-tier-')));
     const write = (rel: string, content: string) => {
       fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
       fs.writeFileSync(path.join(root, rel), content);

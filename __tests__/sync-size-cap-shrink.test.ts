@@ -91,7 +91,7 @@ describe('sync links the importers of a file that shrinks under the size limit',
     // nodes, so the same importers wait on it.
     cg.close();
     const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
-    const db = new DatabaseSync(path.join(dir, '.codegraph', 'codegraph.db'));
+    const db = new DatabaseSync(path.join(dir, '.nervura', 'codegraph.db'));
     db.prepare(`UPDATE files SET errors = ? WHERE path = 'big.ts'`)
       .run(JSON.stringify([{ message: 'parse failed', filePath: 'big.ts', severity: 'error', code: 'parse_error' }]));
     db.close();

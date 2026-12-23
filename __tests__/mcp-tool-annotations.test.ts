@@ -39,12 +39,12 @@ function expectReadOnly(tool: ToolDefinition): void {
 
 /** Assert the explore tool in a `tools/list` surface is marked always-load for Claude Code (#1696). */
 function expectExploreAlwaysLoad(surface: ToolDefinition[]): void {
-  const explore = surface.find((t) => t.name === 'codegraph_explore');
-  expect(explore, 'codegraph_explore is missing from the surface').toBeDefined();
+  const explore = surface.find((t) => t.name === 'nervura_explore');
+  expect(explore, 'nervura_explore is missing from the surface').toBeDefined();
   expect(explore!._meta).toEqual({ 'anthropic/alwaysLoad': true });
 }
 
-describe('Read-only annotations on the codegraph MCP tools (#1018)', () => {
+describe('Read-only annotations on the nervura MCP tools (#1018)', () => {
   const original = process.env[ENV];
   afterEach(() => {
     if (original === undefined) delete process.env[ENV];
@@ -87,7 +87,7 @@ describe('Live tool surface keeps annotations with a project open (#1018)', () =
   const original = process.env[ENV];
 
   beforeEach(async () => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-annot-'));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-annot-'));
     fs.writeFileSync(
       path.join(tempDir, 'pay.ts'),
       'export function processPayment(amount: number): boolean { return amount > 0; }\n'
@@ -102,7 +102,7 @@ describe('Live tool surface keeps annotations with a project open (#1018)', () =
     else process.env[ENV] = original;
   });
 
-  it('getTools() keeps annotations, incl. codegraph_explore whose description is rebuilt', () => {
+  it('getTools() keeps annotations, incl. nervura_explore whose description is rebuilt', () => {
     process.env[ENV] = ALL_TOOLS;
     const got = new ToolHandler(cg).getTools();
     expect(got.length).toBeGreaterThan(0);
@@ -110,7 +110,7 @@ describe('Live tool surface keeps annotations with a project open (#1018)', () =
 
     // explore's description is regenerated with a per-repo advisory-guidance
     // suffix via object spread; the annotation must survive that rewrite.
-    const explore = got.find((t) => t.name === 'codegraph_explore');
+    const explore = got.find((t) => t.name === 'nervura_explore');
     expect(explore).toBeDefined();
     expect(explore!.description).toMatch(/advisory only, NOT a quota/);
     expect(explore!.description).not.toMatch(/make at most/);

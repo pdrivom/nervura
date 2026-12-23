@@ -32,14 +32,14 @@ describe('git sync hooks', () => {
   let repo: string;
 
   beforeEach(() => {
-    repo = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-githooks-'));
+    repo = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-githooks-'));
   });
 
   afterEach(() => {
     if (fs.existsSync(repo)) fs.rmSync(repo, { recursive: true, force: true });
   });
 
-  it('installs all default hooks, executable, invoking codegraph sync', () => {
+  it('installs all default hooks, executable, invoking nervura sync', () => {
     gitInit(repo);
     const result = installGitSyncHook(repo);
 
@@ -50,8 +50,8 @@ describe('git sync hooks', () => {
       const file = path.join(repo, '.git', 'hooks', hook);
       expect(fs.existsSync(file)).toBe(true);
       const body = fs.readFileSync(file, 'utf8');
-      expect(body).toContain('codegraph sync');
-      expect(body).toContain('command -v codegraph'); // no-op when not on PATH
+      expect(body).toContain('nervura sync');
+      expect(body).toContain('command -v nervura'); // no-op when not on PATH
       expect(isExecutable(file)).toBe(true);
     }
     expect(isSyncHookInstalled(repo)).toBe(true);
@@ -63,7 +63,7 @@ describe('git sync hooks', () => {
     installGitSyncHook(repo);
 
     const body = fs.readFileSync(path.join(repo, '.git', 'hooks', 'post-commit'), 'utf8');
-    const occurrences = body.split('# >>> codegraph sync hook >>>').length - 1;
+    const occurrences = body.split('# >>> nervura sync hook >>>').length - 1;
     expect(occurrences).toBe(1);
   });
 
@@ -76,7 +76,7 @@ describe('git sync hooks', () => {
 
     const body = fs.readFileSync(file, 'utf8');
     expect(body).toContain('echo "my custom hook"');
-    expect(body).toContain('codegraph sync');
+    expect(body).toContain('nervura sync');
   });
 
   it('remove strips our block; deletes a hook that was only ours', () => {
@@ -102,7 +102,7 @@ describe('git sync hooks', () => {
     expect(fs.existsSync(file)).toBe(true);
     const body = fs.readFileSync(file, 'utf8');
     expect(body).toContain('echo "keep me"');
-    expect(body).not.toContain('codegraph sync');
+    expect(body).not.toContain('nervura sync');
   });
 
   it('honors core.hooksPath', () => {
@@ -133,11 +133,11 @@ describe('git sync hooks', () => {
  * records its argv and cwd. The hook backgrounds the call, so poll for the log.
  */
 function runHookWithFakeCodegraph(hookFile: string, cwd: string): string[] {
-  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-fakebin-'));
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-fakebin-'));
   const log = path.join(bin, 'calls.log');
   try {
     fs.writeFileSync(
-      path.join(bin, 'codegraph'),
+      path.join(bin, 'nervura'),
       `#!/bin/sh\necho "cwd=$(pwd) args=$*" >> '${log}'\n`,
       { mode: 0o755 },
     );
@@ -164,7 +164,7 @@ describe('git sync hooks — project roots and existing hooks', () => {
   let repo: string;
 
   beforeEach(() => {
-    repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-githooks-')));
+    repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-githooks-')));
     gitInit(repo);
   });
 
@@ -197,7 +197,7 @@ describe('git sync hooks — project roots and existing hooks', () => {
     installGitSyncHook(a, ['post-commit']); // re-install stays idempotent per root
 
     const body = fs.readFileSync(hookFile(), 'utf8');
-    expect(body.split('# >>> codegraph sync hook >>>').length - 1).toBe(2);
+    expect(body.split('# >>> nervura sync hook >>>').length - 1).toBe(2);
     expect(isSyncHookInstalled(a, ['post-commit'])).toBe(true);
     expect(isSyncHookInstalled(b, ['post-commit'])).toBe(true);
 
@@ -219,11 +219,11 @@ describe('git sync hooks — project roots and existing hooks', () => {
   it('treats a block from an older install as the top-level project\'s', () => {
     const legacy = [
       '#!/bin/sh',
-      '# >>> codegraph sync hook >>>',
-      'if command -v codegraph >/dev/null 2>&1; then',
-      '  ( codegraph sync >/dev/null 2>&1 & ) >/dev/null 2>&1',
+      '# >>> nervura sync hook >>>',
+      'if command -v nervura >/dev/null 2>&1; then',
+      '  ( nervura sync >/dev/null 2>&1 & ) >/dev/null 2>&1',
       'fi',
-      '# <<< codegraph sync hook <<<',
+      '# <<< nervura sync hook <<<',
       '',
     ].join('\n');
     fs.writeFileSync(hookFile(), legacy, { mode: 0o755 });
@@ -236,7 +236,7 @@ describe('git sync hooks — project roots and existing hooks', () => {
     // Re-installing for the top level replaces the old block rather than adding one.
     installGitSyncHook(repo, ['post-commit']);
     const body = fs.readFileSync(hookFile(), 'utf8');
-    expect(body.split('# >>> codegraph sync hook >>>').length - 1).toBe(1);
+    expect(body.split('# >>> nervura sync hook >>>').length - 1).toBe(1);
   });
 
   it('leaves a hook written in another language untouched', () => {

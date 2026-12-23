@@ -313,7 +313,7 @@ describe('a Swift module behind an extern shim, indexed', () => {
   let cg: CodeGraph | null = null;
 
   beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-rn-extern-'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-rn-extern-'));
   });
 
   afterEach(() => {

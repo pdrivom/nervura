@@ -20,7 +20,7 @@ afterEach(() => {
 });
 
 async function indexed(files: Record<string, string>): Promise<{ cg: CodeGraph; root: string }> {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-test-requests-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-test-requests-'));
   roots.push(root);
   for (const [rel, content] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });

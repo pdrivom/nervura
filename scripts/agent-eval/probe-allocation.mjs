@@ -63,7 +63,7 @@ async function loadDist() {
   const CodeGraph = idx.default?.default ?? idx.default ?? idx.CodeGraph;
   const ToolHandler = tools.ToolHandler ?? tools.default?.ToolHandler;
   if (typeof CodeGraph?.openSync !== 'function' || typeof ToolHandler !== 'function') {
-    console.error('could not resolve CodeGraph/ToolHandler from dist/');
+    console.error('could not resolve Nervura/ToolHandler from dist/');
     process.exit(2);
   }
   return { CodeGraph, ToolHandler };
@@ -99,7 +99,7 @@ async function runExplore({ CodeGraph, ToolHandler }, repoPath, query, sidecar) 
   const prior = process.env.CODEGRAPH_EXPLORE_DEBUG;
   process.env.CODEGRAPH_EXPLORE_DEBUG = sidecar;
   try {
-    const res = await new ToolHandler(cg).execute('codegraph_explore', { query });
+    const res = await new ToolHandler(cg).execute('nervura_explore', { query });
     const text = res.content?.[0]?.text ?? '';
     const lines = readFileSync(sidecar, 'utf-8').trim().split('\n').filter(Boolean);
     if (lines.length === 0) throw new Error('diagnostic produced no report');
@@ -118,7 +118,7 @@ async function materializeFixture({ CodeGraph }, fixturePath) {
   const dir = mkdtempSync(join(tmpdir(), 'cg-alloc-'));
   cpSync(src, dir, { recursive: true });
   // A stray index inside the checked-in tree would be copied in and reused.
-  rmSync(join(dir, '.codegraph'), { recursive: true, force: true });
+  rmSync(join(dir, '.nervura'), { recursive: true, force: true });
   const cg = CodeGraph.initSync(dir);
   await cg.indexAll();
   cg.close?.();
@@ -280,8 +280,8 @@ async function main() {
       temps.push(repoPath);
     } else {
       repoPath = resolve(REPO_ROOT, fixture.path);
-      if (!existsSync(join(repoPath, '.codegraph'))) {
-        console.error(`${fixture.id}: ${repoPath} has no .codegraph index — run \`codegraph init\` there first.`);
+      if (!existsSync(join(repoPath, '.nervura'))) {
+        console.error(`${fixture.id}: ${repoPath} has no .nervura index — run \`nervura init\` there first.`);
         process.exit(2);
       }
     }

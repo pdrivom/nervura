@@ -39,13 +39,13 @@ function sourcedFiles(text: string): string[] {
   return out;
 }
 
-describe('codegraph_explore — multi-term corroboration tier', () => {
+describe('nervura_explore — multi-term corroboration tier', () => {
   let testDir: string;
   let cg: CodeGraph;
   let handler: ToolHandler;
 
   beforeEach(async () => {
-    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-corrob-'));
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-corrob-'));
 
     // --- The large, internally DENSE frontend layer ---------------------------
     // Many `app/` files whose SYMBOLS all match the word "item" and form a tight
@@ -100,7 +100,7 @@ describe('codegraph_explore — multi-term corroboration tier', () => {
   });
 
   it('sources the corroborated backend file alongside a denser frontend cluster in a multi-layer repo', async () => {
-    const res = await handler.execute('codegraph_explore', { query: 'item service' });
+    const res = await handler.execute('nervura_explore', { query: 'item service' });
     const text = res.content[0].text;
     const sourced = sourcedFiles(text);
 
@@ -112,7 +112,7 @@ describe('codegraph_explore — multi-term corroboration tier', () => {
   it('still leads with the backend file when the query names its symbol directly', async () => {
     // A query naming the backend symbol directly: the answer is the DataService
     // file; the frontend mesh stays subordinate (it matches only "item").
-    const res = await handler.execute('codegraph_explore', { query: 'DataService read load' });
+    const res = await handler.execute('nervura_explore', { query: 'DataService read load' });
     const text = res.content[0].text;
     const sourced = sourcedFiles(text);
     expect(sourced).toContain('api/item/service.ts');

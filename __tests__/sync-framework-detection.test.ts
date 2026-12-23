@@ -153,7 +153,7 @@ describe('a scoped sync in a fresh process keeps off the full scan (#2516)', () 
     git('init', '-q');
     git('config', 'user.email', 'test@example.invalid');
     git('config', 'user.name', 'Test');
-    fs.writeFileSync(path.join(root, '.gitignore'), '.codegraph/\n');
+    fs.writeFileSync(path.join(root, '.gitignore'), '.nervura/\n');
     fs.writeFileSync(path.join(root, 'package.json'), EXPRESS);
     fs.mkdirSync(path.join(root, 'src'));
     fs.writeFileSync(path.join(root, 'src', 'routes.js'), ROUTES);

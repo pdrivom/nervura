@@ -24,7 +24,7 @@ let dir: string;
 let cg: CodeGraph;
 
 async function index(files: Record<string, string>): Promise<void> {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-cobol-copybook-'));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-cobol-copybook-'));
   for (const [name, source] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
     fs.writeFileSync(path.join(dir, name), source);
@@ -34,7 +34,7 @@ async function index(files: Record<string, string>): Promise<void> {
 }
 
 async function explore(query: string): Promise<string> {
-  const result = await new ToolHandler(cg).execute('codegraph_explore', { query });
+  const result = await new ToolHandler(cg).execute('nervura_explore', { query });
   expect(result.isError).toBeFalsy();
   return result.content[0]!.text;
 }
@@ -131,7 +131,7 @@ describe('explore finds COBOL copybooks by name (#2342)', () => {
     expect(text).not.toContain('CBACT01C');
   });
 
-  it('feeds the same entry points to codegraph context (buildContext)', async () => {
+  it('feeds the same entry points to nervura context (buildContext)', async () => {
     await index({ 'TESTPROG.cbl': TESTPROG, ...COPYBOOK_PROJECT });
     const missing = await cg.buildContext('MYCOPYBOOK', { format: 'markdown' });
     expect(missing).toContain('EXEC SQL INCLUDE MYCOPYBOOK END-EXEC');

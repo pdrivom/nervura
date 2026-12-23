@@ -21,13 +21,13 @@ const BIN = path.resolve(__dirname, '../dist/bin/codegraph.js');
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 const LOCAL_ONLY = '*\n';
-const DEFAULT = `# CodeGraph data files — local to each machine, not for committing.
-# Ignore everything in .codegraph/ except this file itself, so transient
+const DEFAULT = `# Nervura data files — local to each machine, not for committing.
+# Ignore everything in .nervura/ except this file itself, so transient
 # files (the database, daemon.pid, sockets, logs) never show up in git.
 *
 !.gitignore
 `;
-const STALE_DEFAULT = `# CodeGraph data files
+const STALE_DEFAULT = `# Nervura data files
 *.db
 *.db-wal
 *.db-shm
@@ -35,13 +35,13 @@ cache/
 .dirty
 `;
 
-describe('local-only .codegraph/.gitignore', () => {
+describe('local-only .nervura/.gitignore', () => {
   let dir: string;
   let gitignore: string;
 
   beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-local-only-'));
-    gitignore = path.join(dir, '.codegraph', '.gitignore');
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-local-only-'));
+    gitignore = path.join(dir, '.nervura', '.gitignore');
     fs.writeFileSync(path.join(dir, 'a.ts'), 'export const a = 1;\n');
   });
 
@@ -61,10 +61,10 @@ describe('local-only .codegraph/.gitignore', () => {
       stdio: ['ignore', 'pipe', 'pipe'],
       env: {
         ...process.env,
-        GIT_AUTHOR_NAME: 'CodeGraph Test',
-        GIT_AUTHOR_EMAIL: 'codegraph-test@example.invalid',
-        GIT_COMMITTER_NAME: 'CodeGraph Test',
-        GIT_COMMITTER_EMAIL: 'codegraph-test@example.invalid',
+        GIT_AUTHOR_NAME: 'Nervura Test',
+        GIT_AUTHOR_EMAIL: 'nervura-test@example.invalid',
+        GIT_COMMITTER_NAME: 'Nervura Test',
+        GIT_COMMITTER_EMAIL: 'nervura-test@example.invalid',
       },
     });
   }
@@ -106,7 +106,7 @@ describe('local-only .codegraph/.gitignore', () => {
       }
     });
 
-    it('replaces the default CodeGraph generates, as the code generates it', () => {
+    it('replaces the default Nervura generates, as the code generates it', () => {
       CodeGraph.initSync(dir).close();
       expect(fs.readFileSync(gitignore, 'utf-8')).toBe(DEFAULT);
 
@@ -151,7 +151,7 @@ describe('local-only .codegraph/.gitignore', () => {
     it('leaves a default the repository has committed', () => {
       seedGitignore(DEFAULT);
       initRepo();
-      git('add', '.codegraph/.gitignore');
+      git('add', '.nervura/.gitignore');
       git('commit', '-qm', 'share the rule');
 
       expect(makeGitignoreLocalOnly(dir)).toBe('tracked');
@@ -173,14 +173,14 @@ describe('local-only .codegraph/.gitignore', () => {
     });
   });
 
-  describe('codegraph init', () => {
+  describe('nervura init', () => {
     it('leaves nothing in git status with --local-only', () => {
       initRepo();
 
       const { code, output } = codegraph('init', '-y', '--local-only');
 
       expect(code).toBe(0);
-      expect(output).toContain('.codegraph/.gitignore now ignores itself');
+      expect(output).toContain('.nervura/.gitignore now ignores itself');
       expect(fs.readFileSync(gitignore, 'utf-8')).toBe(LOCAL_ONLY);
       expect(git('status', '--porcelain')).toBe('');
     });
@@ -188,7 +188,7 @@ describe('local-only .codegraph/.gitignore', () => {
     it('still builds the index', () => {
       codegraph('init', '-y', '--local-only');
 
-      expect(fs.existsSync(path.join(dir, '.codegraph', 'codegraph.db'))).toBe(true);
+      expect(fs.existsSync(path.join(dir, '.nervura', 'codegraph.db'))).toBe(true);
       expect(codegraph('status').output).toContain('typescript');
     });
 
@@ -200,20 +200,20 @@ describe('local-only .codegraph/.gitignore', () => {
       expect(code).toBe(0);
       expect(output).not.toContain('ignores itself');
       expect(fs.readFileSync(gitignore, 'utf-8')).toBe(DEFAULT);
-      expect(git('status', '--porcelain')).toContain('.codegraph/');
+      expect(git('status', '--porcelain')).toContain('.nervura/');
     });
 
     it('converts an initialized project, without indexing it again', () => {
       initRepo();
       codegraph('init', '-y');
-      const db = path.join(dir, '.codegraph', 'codegraph.db');
+      const db = path.join(dir, '.nervura', 'codegraph.db');
       const indexed = fs.statSync(db).mtimeMs;
 
       const { code, output } = codegraph('init', '-y', '--local-only');
 
       expect(code).toBe(0);
       expect(output).toContain('Already initialized');
-      expect(output).toContain('.codegraph/.gitignore now ignores itself');
+      expect(output).toContain('.nervura/.gitignore now ignores itself');
       expect(fs.statSync(db).mtimeMs).toBe(indexed);
       expect(git('status', '--porcelain')).toBe('');
     });
@@ -221,7 +221,7 @@ describe('local-only .codegraph/.gitignore', () => {
     it('says so when there is nothing to convert', () => {
       codegraph('init', '-y', '--local-only');
 
-      expect(codegraph('init', '-y', '--local-only').output).toContain('.codegraph/.gitignore already ignores itself');
+      expect(codegraph('init', '-y', '--local-only').output).toContain('.nervura/.gitignore already ignores itself');
     });
 
     it('survives everything that opens the index afterwards', () => {
@@ -240,20 +240,20 @@ describe('local-only .codegraph/.gitignore', () => {
       const { code, output } = codegraph('init', '-y', '--local-only');
 
       expect(code).toBe(0);
-      expect(output).toContain('Left .codegraph/.gitignore as it is because it has your own rules');
+      expect(output).toContain('Left .nervura/.gitignore as it is because it has your own rules');
       expect(fs.readFileSync(gitignore, 'utf-8')).toBe('codegraph.db\n');
     });
 
     it('says why it left a committed file, and shows no change in git', () => {
       seedGitignore(DEFAULT);
       initRepo();
-      git('add', '.codegraph/.gitignore');
+      git('add', '.nervura/.gitignore');
       git('commit', '-qm', 'share the rule');
 
       const { code, output } = codegraph('init', '-y', '--local-only');
 
       expect(code).toBe(0);
-      expect(output).toContain('Left .codegraph/.gitignore as it is because it is committed');
+      expect(output).toContain('Left .nervura/.gitignore as it is because it is committed');
       expect(git('status', '--porcelain')).toBe('');
     });
 
@@ -265,7 +265,7 @@ describe('local-only .codegraph/.gitignore', () => {
       });
 
       expect(home.status).toBe(1);
-      expect(fs.existsSync(path.join(os.homedir(), '.codegraph', '.gitignore'))).toBe(false);
+      expect(fs.existsSync(path.join(os.homedir(), '.nervura', '.gitignore'))).toBe(false);
     });
 
     it('offers the flag in --help', () => {
