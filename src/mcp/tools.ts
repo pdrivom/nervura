@@ -409,6 +409,23 @@ export function showsEveryNamedSymbol(
   return namedSymbolsShown(defs, emitted).size === new Set(defs.map((def) => def.name)).size;
 }
 
+/**
+ * One line naming each symbol the query asked for that the finished answer
+ * never mentions, or nothing. A smaller answer may leave a definition out; it
+ * must not leave the agent believing the definition does not exist.
+ */
+export function unmentionedNamesNote(defs: readonly Node[], text: string): string {
+  const left = new Map<string, Node>();
+  for (const def of defs) {
+    if (left.has(def.name)) continue;
+    const name = def.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (!new RegExp(`(?<![\\p{L}\\p{N}_$])${name}(?![\\p{L}\\p{N}_$])`, 'u').test(text)) left.set(def.name, def);
+  }
+  if (left.size === 0) return '';
+  const names = [...left.values()].map((def) => `${def.name} (${def.filePath}:${def.startLine})`);
+  return `\n\n> Not shown above, for size: ${names.join(', ')}. Run another \`nervura_explore\` with those names for their source.`;
+}
+
 /** Lines shown of a container an anchored query named, whose whole range is not rendered. */
 const NAMED_ENVELOPE_OPENING_LINES = 3;
 
@@ -8377,6 +8394,7 @@ export class ToolHandler {
     }
     summaryLine += setAsideNote;
     finalText = finalText.replace(SUMMARY_SENTINEL, summaryLine);
+    finalText += unmentionedNamesNote(shownDefs, finalText);
 
     // Emit the allocation diagnostic from the FINAL text, so per-file bytes and
     // shares account for the hard-ceiling truncation above (CG-4).
@@ -8420,7 +8438,11 @@ export class ToolHandler {
         const general = await this.handleExplore(args, false);
         const theirs = namedSymbolsShown(shownDefs, [...(general[EXPLORE_EMISSION_KEY]?.files ?? []), ...held]);
         const generalShowsMore = [...theirs].some((name) => !mine.has(name));
-        if (generalShowsMore) return general;
+        if (generalShowsMore) {
+          const block = general.content[0];
+          if (block?.type === 'text') block.text += unmentionedNamesNote(shownDefs, block.text);
+          return general;
+        }
       }
     }
 

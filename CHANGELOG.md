@@ -14,7 +14,7 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### New Features
 
 - Nervura is a plugin for Claude Code, Codex and Antigravity. The first run downloads a release and checks it against the fingerprint shipped in the plugin.
-- Answers are shorter by default. Set `CODEGRAPH_EXPLORE_MAX_CHARS` to a larger number for longer ones.
+- Answers are shorter by default. Set `CODEGRAPH_EXPLORE_MAX_CHARS` to a larger number for longer ones. An answer names every symbol you asked for that it had no room to show.
 - A call path shows the line where each call is made, so an agent does not have to open the file to find it.
 - A question asked right after an edit is answered from the edited file.
 - A new git worktree starts from a copy of another worktree's index instead of building its own.

@@ -22,7 +22,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import CodeGraph from '../src/index';
-import { MIN_EXPLORE_CAP_CHARS, ToolHandler, cappedExploreBudget, getExploreOutputBudget, namedSymbolsShown, showsEveryNamedSymbol, sizedToNamedSymbols } from '../src/mcp/tools';
+import { MIN_EXPLORE_CAP_CHARS, ToolHandler, cappedExploreBudget, getExploreOutputBudget, namedSymbolsShown, showsEveryNamedSymbol, sizedToNamedSymbols, unmentionedNamesNote } from '../src/mcp/tools';
 import { MAX_NAMED_SYMBOLS, codeShapedQueryTokens, namedSymbolAnchors } from '../src/mcp/explore-one-symbol';
 import type { Node } from '../src/types';
 
@@ -655,6 +655,27 @@ describe('a config key an anchored query names', () => {
       const text = await explore(p!, query, sizing);
       expect(text).toContain('public class TokenConfig {');
       expect(text).not.toContain(SECRET);
+    }
+  });
+});
+
+describe('a name the answer has no room for', () => {
+  it('is named with its place, so the agent does not take it for missing', async () => {
+    const names = Array.from({ length: 8 }, (_, i) => `loadPart${i}`);
+    const p = await project({
+      'src/parts.ts': names.map((name) => filler(name, 60)).join('\n'),
+      'src/routes.ts': `import { ${names.join(', ')} } from './parts';\nexport const goLast = () => ${names.map((name) => `${name}('')`).join(' + ')};\n`,
+    });
+    try {
+      const asked = [...names.slice(0, 7), 'goLast'];
+      const text = await explore(p, asked.join(' '));
+      for (const name of asked) expect(text).toMatch(new RegExp(`\\b${name}\\b`));
+      const note = unmentionedNamesNote([{ name: 'go2', filePath: 'a.ts', startLine: 3 } as Node, { name: 'app1', filePath: 'b.ts', startLine: 9 } as Node], 'go28 and app1(x)');
+      expect(note).toContain('go2 (a.ts:3)');
+      expect(note).not.toContain('app1');
+    } finally {
+      p.cg.close();
+      fs.rmSync(p.dir, { recursive: true, force: true });
     }
   });
 });

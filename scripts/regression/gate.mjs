@@ -51,7 +51,9 @@ const repo = resolve(here, '..', '..');
 const expectedPath = join(here, 'expected.json');
 const expected = existsSync(expectedPath) ? JSON.parse(readFileSync(expectedPath, 'utf8')) : { projects: {}, growth: {} };
 // Node's notice that node:sqlite is experimental, once a process, is not a result.
-const env = { ...process.env, CODEGRAPH_NO_DAEMON: '1', NODE_NO_WARNINGS: '1' };
+// The kept answers were made without Nervura's own 8,000-character limit. They check what is
+// found and how it is ranked; a smaller answer names what it left out (explore-named-sizing.test.ts).
+const env = { ...process.env, CODEGRAPH_NO_DAEMON: '1', NODE_NO_WARNINGS: '1', CODEGRAPH_EXPLORE_MAX_CHARS: '100000' };
 Object.assign(process.env, env);
 const node = process.execPath;
 
@@ -307,7 +309,7 @@ async function answersTo(dir, questions) {
 /** Run a harness on `cases`. What each finished case took, and the case it hung on, if it hung. */
 function watched(script, size, extra, cases, read) {
   return new Promise((done, failed) => {
-    const child = spawn(node, [script, dist, size, ...extra], { env: { ...env, BENCH_CASES: cases.join(',') }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(node, [...WASM_RUNTIME_FLAGS, script, dist, size, ...extra], { env: { ...env, BENCH_CASES: cases.join(',') }, stdio: ['ignore', 'pipe', 'pipe'] });
     const finished = new Map();
     let out = '';
     let err = '';
@@ -347,7 +349,7 @@ async function growth() {
   ];
   for (const [name, extra, read] of harnesses) {
     const script = join(large, name);
-    const listed = run(node, [script, dist, GROWTH_SIZES[0], ...extra], { env: { BENCH_LIST: '1' } });
+    const listed = run(node, [...WASM_RUNTIME_FLAGS, script, dist, GROWTH_SIZES[0], ...extra], { env: { BENCH_LIST: '1' } });
     if (listed.status !== 0) throw new Error(`${name} could not list its cases:\n${listed.stderr}`);
     const cases = listed.stdout.split('\n').filter(Boolean);
     for (const size of GROWTH_SIZES) {
