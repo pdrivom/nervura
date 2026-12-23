@@ -14,7 +14,7 @@ Nervura indexes a repository into a small SQLite graph of symbols, calls and fil
 
 - **Short answers.** An answer is built to about 8,000 characters and shows the call path, the line of each call and the source you named.
 - **No stale answers after an edit.** A question asked right after an edit waits for that file to be indexed.
-- **Cheap worktrees.** A new git worktree starts from a copy of another worktree's index. On Django that took about 5 seconds and 38 MB, against about 21 seconds and 186 MB for a full build.
+- **Cheap worktrees.** A new git worktree starts from a copy of another worktree's index. On Django that took about 5 seconds and 40 MB, against about 21 seconds and 186 MB for a full build.
 - **Nothing in the way.** No hooks, no blocked tools, no telemetry, no background model calls.
 
 ## Measured
@@ -86,4 +86,4 @@ Nervura has no telemetry code at all, and nothing about your code leaves your ma
 
 ## Licence
 
-[MIT](LICENSE). Nervura's copyright and licence are kept in full; see [NOTICE.md](NOTICE.md).
+[MIT](LICENSE). CodeGraph's copyright and licence are kept in full; see [NOTICE.md](NOTICE.md). <!-- rebrand-keep -->
