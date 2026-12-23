@@ -31,7 +31,6 @@ beforeEach(() => {
   fs.mkdirSync(project);
   git(project, 'init', '-q');
   write(project, SOURCE);
-  fs.writeFileSync(path.join(project, '.gitignore'), '.nervura/\n');
   git(project, 'add', '-A');
   git(project, 'commit', '-qm', 'one');
 });
@@ -48,7 +47,7 @@ it('leads the answer about its symbol, gives its text when asked, and leaves not
   expect(after).toBe(`> 1 note on \`parseToken\`. To read: query "notes parseToken".\n\n${before}`);
   expect(await explore(cg, 'notes parseToken')).toContain('ids arrive padded');
   expect(await explore(cg, 'other')).not.toContain('note on');
-  expect(git(project, 'status', '--porcelain', '--ignored').trim()).toBe('!! .nervura/');
+  expect(git(project, 'status', '--porcelain', '--ignored').trim()).toBe('');
 });
 
 it('says to check again once its symbol changes, and not when the code above it does', async () => {
