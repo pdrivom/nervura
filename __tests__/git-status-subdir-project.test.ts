@@ -15,6 +15,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { CodeGraph } from '../src';
 import { getGitChangedFiles } from '../src/extraction';
+import { gitCommand } from './git-args';
 
 // A pass-through execFileSync, so a test can read the exact git commands run.
 vi.mock('child_process', async (importOriginal) => {
@@ -42,8 +43,8 @@ function makeRepo(prefix: string): { repo: string; git: (...args: string[]) => s
 /** The `git status` runs made since the last clear, as [cwd, args]. */
 function gitStatusRuns(): Array<[string, string[]]> {
   return vi.mocked(cp.execFileSync).mock.calls
-    .filter(([cmd, args]) => cmd === 'git' && Array.isArray(args) && args[0] === 'status')
-    .map(([, args, opts]) => [String((opts as { cwd?: string } | undefined)?.cwd ?? ''), args as string[]]);
+    .filter(([cmd, args]) => cmd === 'git' && gitCommand(args)[0] === 'status')
+    .map(([, args, opts]) => [String((opts as { cwd?: string } | undefined)?.cwd ?? ''), gitCommand(args)]);
 }
 
 describe('a project in a folder below its repository root (#1636)', () => {
@@ -167,7 +168,7 @@ describe('a project at its repository root', () => {
     write('src/index.js', 'function hello() {}\n');
     git('add', '-A');
     git('commit', '-qm', 'init');
-    const asked = () => vi.mocked(cp.execFileSync).mock.calls.map(([, args]) => (args as string[]).join(' '));
+    const asked = () => vi.mocked(cp.execFileSync).mock.calls.map(([, args]) => gitCommand(args).join(' '));
     // From the first open on, so an answer kept from the index run counts too.
     vi.mocked(cp.execFileSync).mockClear();
     const cg = CodeGraph.initSync(repo);
@@ -179,7 +180,7 @@ describe('a project at its repository root', () => {
       expect(cg.getChangedFiles()).toEqual({ added: ['src/added.js'], modified: ['src/index.js'], removed: [] });
       const runs = gitStatusRuns();
       expect(runs.length).toBeGreaterThan(0);
-      for (const [, args] of runs) expect(args).toEqual(['status', '--porcelain', '--no-renames', '-z', '-uall']);
+      for (const [, args] of runs) expect(args).toEqual(['status', '--ignore-submodules=dirty', '--porcelain', '--no-renames', '-z', '-uall']);
       expect(asked().filter((a) => a.includes('--show-prefix'))).toEqual([]);
       expect(asked().slice(beforeStatus).filter((a) => a.startsWith('check-ignore'))).toEqual([]);
     } finally {

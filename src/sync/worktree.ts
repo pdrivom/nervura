@@ -19,7 +19,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { execFileSync } from 'child_process';
+import { git } from '../git';
 
 /**
  * Absolute, symlink-resolved toplevel of the git working tree that `dir`
@@ -31,7 +31,7 @@ import { execFileSync } from 'child_process';
  */
 export function gitWorktreeRoot(dir: string): string | null {
   try {
-    const out = execFileSync('git', ['rev-parse', '--show-toplevel'], {
+    const out = git(['rev-parse', '--show-toplevel'], {
       cwd: dir,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
@@ -57,7 +57,7 @@ export function gitWorktreeRoot(dir: string): string | null {
  */
 export function gitCommonDir(dir: string): string | null {
   try {
-    const out = execFileSync('git', ['rev-parse', '--git-common-dir'], {
+    const out = git(['rev-parse', '--git-common-dir'], {
       cwd: dir,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],

@@ -79,16 +79,49 @@ describe('seeding a worktree index', () => {
     }
   });
 
-  it.runIf(process.platform !== 'win32')('writes nothing through links the repository carries', async () => {
+  describe.runIf(process.platform !== 'win32')('with an index folder that holds a link', () => {
+    it.each(['.gitignore', 'daemon.log', 'codegraph.db', 'errors.log'])('writes nothing through %s', async (name) => {
+      await indexMain();
+      const dir = getCodeGraphDir(tree);
+      const outside = path.join(temp, 'outside');
+      fs.mkdirSync(dir);
+      fs.symlinkSync(outside, path.join(dir, name));
+      expect(seedWorktreeIndex(tree)).toBeNull();
+      await expect(CodeGraph.init(tree, { index: true })).rejects.toThrow('symbolic link');
+      expect(fs.existsSync(outside)).toBe(false);
+      expect(fs.readdirSync(dir)).toEqual([name]);
+    });
+
+    it('does not open an index a checkout has put a link into', async () => {
+      await indexMain();
+      fs.symlinkSync(path.join(temp, 'outside'), path.join(getCodeGraphDir(main), 'daemon.log'));
+      expect(isInitialized(main)).toBe(false);
+      await expect(CodeGraph.open(main)).rejects.toThrow('not initialized');
+    });
+
+    it('does not use the index of another project through a linked folder', async () => {
+      await indexMain();
+      fs.symlinkSync(getCodeGraphDir(main), getCodeGraphDir(tree));
+      expect(isInitialized(tree)).toBe(false);
+    });
+  });
+
+  it('does not copy the index of a project the .git file only claims', async () => {
     await indexMain();
-    const dir = getCodeGraphDir(tree);
-    const outside = path.join(temp, 'outside');
-    fs.mkdirSync(dir);
-    fs.symlinkSync(outside, path.join(dir, '.gitignore'));
-    fs.symlinkSync(outside, path.join(dir, `seed-${process.pid}.db`));
-    expect(seedWorktreeIndex(tree)).toBe(main);
-    expect(fs.existsSync(outside)).toBe(false);
-    expect(fs.readdirSync(dir).filter((name) => fs.lstatSync(path.join(dir, name)).isDirectory())).toEqual([]);
+    const fake = path.join(temp, 'fake');
+    const gitDir = path.join(fake, 'repo');
+    git(temp, 'init', '-q', '--bare', gitDir);
+    for (const [id, target] of [['own', path.join(fake, 'tree')], ['victim', main]] as const) {
+      fs.mkdirSync(path.join(gitDir, 'worktrees', id), { recursive: true });
+      fs.writeFileSync(path.join(gitDir, 'worktrees', id, 'gitdir'), `${target}/.git\n`);
+      fs.writeFileSync(path.join(gitDir, 'worktrees', id, 'commondir'), '../..\n');
+      fs.writeFileSync(path.join(gitDir, 'worktrees', id, 'HEAD'), 'ref: refs/heads/x\n');
+    }
+    const claimed = path.join(fake, 'tree');
+    fs.mkdirSync(claimed);
+    fs.writeFileSync(path.join(claimed, '.git'), `gitdir: ${gitDir}/worktrees/own\n`);
+    expect(git(claimed, 'worktree', 'list')).toContain(main);
+    expect(seedWorktreeIndex(claimed)).toBeNull();
   });
 
   it('leaves a repository nobody indexed alone', () => {

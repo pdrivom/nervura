@@ -198,7 +198,7 @@ function indexed(build, project, keep) {
   cpSync(project.dir, dir, { recursive: true, filter: (source) => !SKIPPED.test(source.slice(project.dir.length)) });
   const limit = Math.max(STOPPED_FLOOR_SECONDS, (expected.projects[project.id]?.budget ?? 100) * STOPPED_AT_BUDGETS);
   const started = Date.now();
-  const made = run(node, ['-e', INDEX, build, dir], { timeout: limit * 1000, killSignal: 'SIGKILL' });
+  const made = run(node, [...WASM_RUNTIME_FLAGS, '-e', INDEX, build, dir], { timeout: limit * 1000, killSignal: 'SIGKILL' });
   const seconds = (Date.now() - started) / 1000;
   if (made.error?.code === 'ETIMEDOUT' || made.signal === 'SIGKILL') {
     rmSync(dir, { recursive: true, force: true });
@@ -231,6 +231,8 @@ function budgetFor(seconds, kept) {
 const require = createRequire(import.meta.url);
 const { CodeGraph } = require(join(dist, 'index.js'));
 const { ToolHandler } = require(join(dist, 'mcp', 'tools.js'));
+/** As the program starts itself: without them V8 can run out of memory compiling a large grammar. */
+const { WASM_RUNTIME_FLAGS } = require(join(dist, 'extraction', 'wasm-runtime-flags.js'));
 /** The engine's own test of a word written like code (src/mcp/explore-one-symbol.ts). */
 const WRITTEN_AS_CODE = /[\p{Lu}\p{N}_$]|\.|::/u;
 

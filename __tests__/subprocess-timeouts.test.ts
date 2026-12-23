@@ -49,19 +49,14 @@ describe('git subprocess calls pass a timeout (#1139)', () => {
   });
 });
 
-describe('no exec*Sync call site in these modules is unbounded (#1139)', () => {
-  // Source-level sweep: behavior tests above can only reach exported
-  // functions; this also covers the non-exported `gitHooksDir`, and catches future call sites added to these files without a timeout.
-  it.each([
-    'src/sync/worktree.ts',
-    'src/sync/git-hooks.ts',
-  ])('%s passes a timeout at every exec*Sync call site', (rel) => {
-    const src = fs.readFileSync(path.resolve(__dirname, '..', rel), 'utf8');
-    const sites = src.split(/\bexec(?:File)?Sync\(/).slice(1);
-    expect(sites.length).toBeGreaterThan(0);
-    for (const site of sites) {
-      // The options object sits within a few hundred chars of the call.
-      expect(site.slice(0, 400)).toMatch(/\btimeout\s*:/);
-    }
+describe('every git call goes through src/git.ts', () => {
+  // Its options type requires a timeout, and it turns off what a repository's
+  // configuration can make git run (git-runs-no-programs.test.ts).
+  it('no other source file starts git', () => {
+    const root = path.resolve(__dirname, '../src');
+    const direct = fs.readdirSync(root, { recursive: true, encoding: 'utf8' })
+      .filter((rel) => rel.endsWith('.ts') && rel !== 'git.ts')
+      .filter((rel) => /\b(?:exec|spawn)\w*\(\s*['"`]git\b/.test(fs.readFileSync(path.join(root, rel), 'utf8')));
+    expect(direct).toEqual([]);
   });
 });

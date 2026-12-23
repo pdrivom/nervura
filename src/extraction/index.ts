@@ -9,7 +9,7 @@ import * as fsp from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
 import * as crypto from 'crypto';
-import { execFileSync } from 'child_process';
+import { git, gitStatus } from '../git';
 import {
   Language,
   FileRecord,
@@ -583,9 +583,7 @@ function readGitExcludeExtraPatterns(rootDir: string): string {
     }
   }
   try {
-    const configured = execFileSync(
-      'git',
-      ['-C', rootDir, 'config', '--get', 'core.excludesFile'],
+    const configured = git(['-C', rootDir, 'config', '--get', 'core.excludesFile'],
       { encoding: 'utf8', timeout: 5_000, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true },
     ).trim();
     if (configured) {
@@ -612,9 +610,7 @@ function readGitExcludeExtraPatterns(rootDir: string): string {
  */
 function listGitIgnoredDirectories(rootDir: string, sink?: string[]): string[] {
   try {
-    const out = execFileSync(
-      'git',
-      ['-C', rootDir, 'ls-files', '-z', '-o', '-i', '--exclude-standard', '--directory'],
+    const out = git(['-C', rootDir, 'ls-files', '-z', '-o', '-i', '--exclude-standard', '--directory'],
       {
         encoding: 'utf8',
         timeout: 60_000,
@@ -895,9 +891,7 @@ function isWholeCwdEntry(entry: string): boolean {
  */
 function listIgnoredDirs(repoDir: string): string[] {
   try {
-    const out = execFileSync(
-      'git',
-      ['ls-files', '-z', '-o', '-i', '--exclude-standard', '--directory'],
+    const out = git(['ls-files', '-z', '-o', '-i', '--exclude-standard', '--directory'],
       { cwd: repoDir, encoding: 'utf-8' as const, timeout: 30000, maxBuffer: 50 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'] as ['pipe', 'pipe', 'pipe'], windowsHide: true }
     );
     return out.split('\0').filter((e) => e.endsWith('/') && !isWholeCwdEntry(e));
@@ -1306,7 +1300,7 @@ function gitlinkEmbeddedRepoSkipped(
  */
 export function discoverEmbeddedRepoRoots(rootDir: string): string[] {
   try {
-    execFileSync('git', ['rev-parse', '--git-dir'], { cwd: rootDir, encoding: 'utf-8', timeout: 5000, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    git(['rev-parse', '--git-dir'], { cwd: rootDir, encoding: 'utf-8', timeout: 5000, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
   } catch {
     return [];
   }
@@ -1316,9 +1310,7 @@ export function discoverEmbeddedRepoRoots(rootDir: string): string[] {
   const visit = (repoAbs: string, prefix: string): void => {
     const candidates: string[] = [];
     try {
-      const o = execFileSync(
-        'git',
-        ['ls-files', '-z', '-o', '--exclude-standard', '--directory'],
+      const o = git(['ls-files', '-z', '-o', '--exclude-standard', '--directory'],
         { cwd: repoAbs, encoding: 'utf-8', timeout: 30000, maxBuffer: 50 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }
       );
       for (const e of o.split('\0')) {
@@ -1384,7 +1376,7 @@ const UNINDEXED_IGNORED_REPO_HINT_CAP = 100;
  */
 export function findUnindexedIgnoredRepos(rootDir: string): string[] {
   try {
-    execFileSync('git', ['rev-parse', '--git-dir'], { cwd: rootDir, encoding: 'utf-8', timeout: 5000, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    git(['rev-parse', '--git-dir'], { cwd: rootDir, encoding: 'utf-8', timeout: 5000, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
   } catch {
     return [];
   }
@@ -1474,11 +1466,11 @@ function findIgnoredEmbeddedRepos(repoDir: string, includeIgnored: Ignore | null
  * — `-s` is the part that matters here, since gitlink detection reads the mode
  * bits, and embedded repos are reached through the gitlink recursion anyway.
  */
-function lsFilesStaged(gitOpts: Parameters<typeof execFileSync>[2]): string {
+function lsFilesStaged(gitOpts: Parameters<typeof git>[1]): string {
   try {
-    return execFileSync('git', ['ls-files', '-z', '-s', '-t', '--recurse-submodules'], gitOpts) as unknown as string;
+    return git(['ls-files', '-z', '-s', '-t', '--recurse-submodules'], gitOpts);
   } catch {
-    return execFileSync('git', ['ls-files', '-z', '-s', '-t'], gitOpts) as unknown as string;
+    return git(['ls-files', '-z', '-s', '-t'], gitOpts);
   }
 }
 
@@ -1558,7 +1550,7 @@ function collectGitFiles(repoDir: string, prefix: string, files: Set<string>, em
   // Untracked files (submodules manage their own untracked state). Embedded git
   // repos surface here as a single "subdir/" entry that git refuses to descend
   // into — recurse into those as their own repos so their source gets indexed.
-  const untracked = execFileSync('git', ['ls-files', '-z', '-o', '--exclude-standard'], gitOpts);
+  const untracked = git(['ls-files', '-z', '-o', '--exclude-standard'], gitOpts);
   for (const rel of untracked.split('\0')) {
     if (!rel) continue;
     if (rel.endsWith('/')) {
@@ -1624,9 +1616,7 @@ function collectGitFiles(repoDir: string, prefix: string, files: Set<string>, em
 function isIgnoredByEnclosingRepo(rootDir: string): boolean {
   try {
     // git check-ignore exits 0 if the path IS ignored, 1 if not
-    execFileSync(
-      'git',
-      ['check-ignore', '-q', path.resolve(rootDir)],
+    git(['check-ignore', '-q', path.resolve(rootDir)],
       { cwd: rootDir, encoding: 'utf-8', timeout: 5000, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }
     );
     return true;
@@ -1652,9 +1642,7 @@ function gitRepoPrefix(dir: string): string {
   const key = path.resolve(dir);
   let prefix = gitRepoPrefixes.get(key);
   if (prefix === undefined) {
-    prefix = normalizePath(execFileSync(
-      'git',
-      ['rev-parse', '--show-prefix'],
+    prefix = normalizePath(git(['rev-parse', '--show-prefix'],
       { cwd: dir, encoding: 'utf-8', timeout: 5000, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }
     ).trim());
     gitRepoPrefixes.set(key, prefix);
@@ -1673,9 +1661,7 @@ function getGitVisibleFiles(rootDir: string, onManifestEvidence?: (evidence: Man
     // Check if the project directory is gitignored by a parent repo.
     // When rootDir lives inside a parent git repo that ignores it,
     // `git ls-files` returns nothing — fall back to filesystem walk.
-    const gitRoot = execFileSync(
-      'git',
-      ['rev-parse', '--show-toplevel'],
+    const gitRoot = git(['rev-parse', '--show-toplevel'],
       { cwd: rootDir, encoding: 'utf-8', timeout: 5000, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }
     ).trim();
 
@@ -1806,31 +1792,12 @@ const INDEXED_SPARSE_CHECKOUT_KEY = 'indexed_sparse_checkout';
 /** HEAD's commit sha, or null in a non-git repo or one with no commits yet. */
 export function getGitHeadSha(rootDir: string): string | null {
   try {
-    return execFileSync('git', ['rev-parse', 'HEAD'], {
+    return git(['rev-parse', 'HEAD'], {
       cwd: rootDir, encoding: 'utf-8', timeout: 5000, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
     }).trim() || null;
   } catch {
     return null;
   }
-}
-
-/**
- * The environment for the git commands change detection runs, which only read.
- *
- * With git's "optional locks" on, `git status` writes the stat info it
- * refreshed back to the index, and to do that it takes `.git/index.lock` right
- * after the refresh and holds it through the diff and the whole untracked scan.
- * Change detection runs on every sync — the watcher's, `codegraph sync` and
- * `codegraph status`, and the MCP tools' freshness checks — and the watcher
- * wakes exactly when a commit, a checkout or a hook churns files, so the user's
- * `git add` or `git checkout` started inside that window failed at once with
- * "index.lock: File exists" (#3295). `GIT_OPTIONAL_LOCKS=0` skips only that
- * write-back: the output is the same, and the user's next git command refreshes
- * the index itself. An environment variable rather than `--no-optional-locks`,
- * which a git older than 2.15 would reject.
- */
-function readOnlyGitEnv(): NodeJS.ProcessEnv {
-  return { ...process.env, GIT_OPTIONAL_LOCKS: '0' };
 }
 
 /**
@@ -1841,9 +1808,8 @@ function readOnlyGitEnv(): NodeJS.ProcessEnv {
 function gitCommittedChangesSince(repoDir: string, sinceCommit: string): string[] {
   // NUL framing preserves Unicode, quotes, tabs and newlines in Git paths.
   // Let command failures reach getGitChangedFiles: [] would falsely mean clean.
-  const out = execFileSync('git', ['diff', '--relative', '--name-status', '--no-renames', '-z', sinceCommit, 'HEAD', '--', '.'], {
+  const out = git(['diff', '--relative', '--name-status', '--no-renames', '-z', sinceCommit, 'HEAD', '--', '.'], {
     cwd: repoDir, encoding: 'utf-8', timeout: 10000, maxBuffer: 50 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
-    env: readOnlyGitEnv(),
   });
   return out.split('\0');
 }
@@ -1871,7 +1837,7 @@ export function canTrustGitFastPath(rootDir: string, sinceCommit?: string | null
   if (!sinceCommit) return false;
   if (sinceCommit === head) return true;
   try {
-    execFileSync('git', ['cat-file', '-e', `${sinceCommit}^{commit}`], {
+    git(['cat-file', '-e', `${sinceCommit}^{commit}`], {
       cwd: rootDir, encoding: 'utf-8', timeout: 5000, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
     });
     return true;
@@ -1886,9 +1852,7 @@ export function canTrustGitFastPath(rootDir: string, sinceCommit?: string | null
  * folder's path from the root (`app/`) for a project below it (#1636).
  */
 function collectGitStatus(repoDir: string, prefix: string, out: GitChanges, isSource: (filePath: string) => boolean, includeIgnored: Ignore | null = null, exclude: Ignore | null = null, sinceCommit?: string, repoPrefix = ''): void {
-  const output = execFileSync(
-    'git',
-    // `-uall` lists individual untracked files instead of collapsing an
+  const output = gitStatus(// `-uall` lists individual untracked files instead of collapsing an
     // entirely-untracked directory into one `?? dir/` entry, which would
     // otherwise be dropped here (only embedded git repos are recursed into
     // below). Nested untracked git repos still collapse to `?? repo/` even
@@ -1898,10 +1862,9 @@ function collectGitStatus(repoDir: string, prefix: string, out: GitChanges, isSo
     // git reports the whole repository otherwise. A root runs the command
     // it always did.
     repoPrefix
-      ? ['status', '--porcelain', '--no-renames', '-z', '-uall', '--', '.']
-      : ['status', '--porcelain', '--no-renames', '-z', '-uall'],
-    // Read-only: never take `.git/index.lock` from under the user's git (#3295).
-    { cwd: repoDir, encoding: 'utf-8', timeout: 10000, maxBuffer: 50 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: readOnlyGitEnv() }
+      ? ['--porcelain', '--no-renames', '-z', '-uall', '--', '.']
+      : ['--porcelain', '--no-renames', '-z', '-uall'],
+    { cwd: repoDir, encoding: 'utf-8', timeout: 10000, maxBuffer: 50 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }
   );
 
   // This repo's own ignore rules — built-in defaults (#407) plus its .gitignore.

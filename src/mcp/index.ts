@@ -335,7 +335,9 @@ function spawnDetachedDaemon(root: string, handover = false): void {
   let logFd: number | null = null;
   let stdio: StdioOptions = 'ignore';
   try {
-    logFd = fs.openSync(path.join(getCodeGraphDir(root), 'daemon.log'), 'a');
+    // Not through a link: a checkout can put one here after the index was opened.
+    const { O_WRONLY, O_CREAT, O_APPEND, O_NOFOLLOW = 0 } = fs.constants;
+    logFd = fs.openSync(path.join(getCodeGraphDir(root), 'daemon.log'), O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW, 0o666);
     stdio = ['ignore', logFd, logFd];
   } catch {
     stdio = 'ignore'; // no log file — discard daemon output rather than fail

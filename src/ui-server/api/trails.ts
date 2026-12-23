@@ -38,7 +38,7 @@
  * Storage — the only write `codegraph ui` makes — is `./trail-store.ts`.
  */
 
-import { execFileSync } from 'child_process';
+import { git } from '../../git';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -466,7 +466,7 @@ function authorCacheKey(projectRoot: string): string {
 
 function gitUserName(projectRoot: string): string | null {
   try {
-    const out = execFileSync('git', ['config', 'user.name'], {
+    const out = git(['config', 'user.name'], {
       cwd: projectRoot,
       encoding: 'utf-8',
       timeout: 2_000,

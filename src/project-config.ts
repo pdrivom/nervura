@@ -216,12 +216,12 @@ function extractWebRoot(parsed: object, file: string): string | null {
   }
   const slashed = raw.trim().replace(/\\/g, '/');
   if (slashed.startsWith('/') || /^[A-Za-z]:/.test(slashed)) {
-    logWarn(`Ignoring "webRoot" in ${PROJECT_CONFIG_FILENAME}: "${raw}" is an absolute path; it ${hint}`, { file });
+    logWarn(`Ignoring "webRoot" in ${PROJECT_CONFIG_FILENAME}: ${JSON.stringify(raw)} is an absolute path; it ${hint}`, { file });
     return null;
   }
   const normalized = path.posix.normalize(slashed).replace(/\/+$/, '');
   if (normalized === '..' || normalized.startsWith('../')) {
-    logWarn(`Ignoring "webRoot" in ${PROJECT_CONFIG_FILENAME}: "${raw}" is outside the project; it ${hint}`, { file });
+    logWarn(`Ignoring "webRoot" in ${PROJECT_CONFIG_FILENAME}: ${JSON.stringify(raw)} is outside the project; it ${hint}`, { file });
     return null;
   }
   return normalized === '.' ? '' : normalized;

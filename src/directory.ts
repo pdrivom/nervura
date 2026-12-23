@@ -4,7 +4,7 @@
  * Manages the .codegraph/ directory structure for CodeGraph data.
  */
 
-import { execFileSync } from 'child_process';
+import { git } from './git';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -128,6 +128,21 @@ export function getCodeGraphDir(projectRoot: string): string {
 }
 
 /**
+ * The first symbolic link standing where the index folder or an entry of it
+ * should be, or null. Nervura makes none. A repository can carry them, and the
+ * files written here (database, log, locks) would land wherever they point, so
+ * such a folder is neither an index nor a place to put one.
+ */
+export function linkInIndexFolder(projectRoot: string): string | null {
+  const dir = getCodeGraphDir(projectRoot);
+  const stat = fs.lstatSync(dir, { throwIfNoEntry: false });
+  if (stat?.isSymbolicLink()) return dir;
+  if (!stat?.isDirectory()) return null;
+  const link = fs.readdirSync(dir, { withFileTypes: true }).find((entry) => entry.isSymbolicLink());
+  return link ? path.join(dir, link.name) : null;
+}
+
+/**
  * Check if a project has been initialized with CodeGraph.
  *
  * Requires `.codegraph/codegraph.db` to exist AND to carry the codegraph
@@ -149,6 +164,7 @@ export function isInitialized(projectRoot: string): boolean {
   if (!fs.existsSync(codegraphDir) || !fs.statSync(codegraphDir).isDirectory()) {
     return false;
   }
+  if (linkInIndexFolder(projectRoot)) return false;
   // Must have codegraph.db, not just .codegraph folder
   const dbPath = path.join(codegraphDir, 'codegraph.db');
   let st: fs.Stats;
@@ -981,7 +997,7 @@ export type LocalOnlyGitignoreResult =
 /** Whether git tracks `file`. False outside a repository, or without git. */
 function isTrackedByGit(file: string): boolean {
   try {
-    execFileSync('git', ['ls-files', '--error-unmatch', '--', path.basename(file)], {
+    git(['ls-files', '--error-unmatch', '--', path.basename(file)], {
       cwd: path.dirname(file),
       stdio: 'ignore',
       windowsHide: true,
@@ -1027,6 +1043,11 @@ export function createDirectory(projectRoot: string): void {
   // interrupted init (#1895) — is fine: initialize() adds the schema to it.
   if (isInitialized(projectRoot)) {
     throw new Error(`Nervura already initialized in ${projectRoot}`);
+  }
+
+  const link = linkInIndexFolder(projectRoot);
+  if (link) {
+    throw new Error(`${link} is a symbolic link, so nothing is written there. Remove it, then run init again.`);
   }
 
   // Create main directory (if it doesn't exist)

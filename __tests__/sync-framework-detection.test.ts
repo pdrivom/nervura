@@ -20,6 +20,7 @@ import { detectFrameworks } from '../src/resolution/frameworks';
 import { clearDeclaredDependencies, declaredDependencies } from '../src/resolution/frameworks/package-deps';
 import { readBoundedSourceSync } from '../src/file-limits';
 import type { ResolutionContext } from '../src/resolution/types';
+import { gitCommand } from './git-args';
 
 // Pass-through wrappers, so a test can count framework detections and see the git commands run.
 vi.mock('child_process', async (importOriginal) => {
@@ -137,7 +138,7 @@ describe('a scoped sync in a fresh process keeps off the full scan (#2516)', () 
   // The full scan's untracked listing. (The scope matcher's embedded-repo
   // discovery lists with `--directory`, once per process, by design.)
   const scans = () => vi.mocked(cp.execFileSync).mock.calls
-    .filter(([cmd, args]) => cmd === 'git' && Array.isArray(args) && args.join(' ') === 'ls-files -z -o --exclude-standard');
+    .filter(([cmd, args]) => cmd === 'git' && gitCommand(args).join(' ') === 'ls-files -z -o --exclude-standard');
 
   beforeEach(() => {
     root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cg-sync-noscan-')));

@@ -10,8 +10,10 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { loadNodeSqlite } from '../db/node-sqlite';
-import { findNearestCodeGraphRoot, getCodeGraphDir, isInitialized, LOCAL_ONLY_GITIGNORE_CONTENT } from '../directory';
+import { findNearestCodeGraphRoot, getCodeGraphDir, isInitialized, linkInIndexFolder, LOCAL_ONLY_GITIGNORE_CONTENT } from '../directory';
+import { git } from '../git';
 import { sensitiveDirectoryRefusal } from '../utils';
+import { gitCommonDir } from './worktree';
 
 /**
  * Give the linked worktree holding `startPath` an index of its own, copied from
@@ -24,7 +26,7 @@ import { sensitiveDirectoryRefusal } from '../utils';
 export function seedWorktreeIndex(startPath: string): string | null {
   try {
     const root = linkedWorktreeRoot(startPath);
-    if (!root || sensitiveDirectoryRefusal(root)) return null;
+    if (!root || sensitiveDirectoryRefusal(root) || linkInIndexFolder(root)) return null;
     const nearest = findNearestCodeGraphRoot(startPath);
     if (nearest && !path.relative(root, nearest).startsWith('..')) return null;
     const source = siblingWorktrees(root).find((sibling) => isInitialized(sibling));
@@ -37,15 +39,19 @@ export function seedWorktreeIndex(startPath: string): string | null {
 /** A linked worktree has a `.git` file where a main checkout has a directory. */
 function linkedWorktreeRoot(startPath: string): string | null {
   for (let dir = path.resolve(startPath); ; dir = path.dirname(dir)) {
-    const git = fs.statSync(path.join(dir, '.git'), { throwIfNoEntry: false });
-    if (git) return git.isFile() ? dir : null;
+    const entry = fs.statSync(path.join(dir, '.git'), { throwIfNoEntry: false });
+    if (entry) return entry.isFile() ? dir : null;
     if (dir === path.dirname(dir)) return null;
   }
 }
 
-/** The repository's other worktrees, the main checkout first. */
+/**
+ * The repository's other worktrees, the main checkout first. Each must name the
+ * same repository itself: the list is this folder's claim, and a `.git` file can
+ * claim any project on the machine.
+ */
 function siblingWorktrees(root: string): string[] {
-  const list = execFileSync('git', ['worktree', 'list', '--porcelain'], {
+  const list = git(['worktree', 'list', '--porcelain'], {
     cwd: root,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
@@ -53,11 +59,13 @@ function siblingWorktrees(root: string): string[] {
     timeout: 5000,
   });
   const own = fs.realpathSync(root);
+  const repository = gitCommonDir(root);
+  if (!repository) return [];
   return list
     .split(/\r?\n/)
     .filter((line) => line.startsWith('worktree '))
     .map((line) => line.slice('worktree '.length))
-    .filter((dir) => fs.existsSync(dir) && fs.realpathSync(dir) !== own);
+    .filter((dir) => fs.existsSync(dir) && fs.realpathSync(dir) !== own && gitCommonDir(dir) === repository);
 }
 
 function copyIndex(sourceRoot: string, root: string): boolean {
@@ -67,9 +75,6 @@ function copyIndex(sourceRoot: string, root: string): boolean {
   const to = path.join(dir, 'codegraph.db');
 
   fs.mkdirSync(dir, { recursive: true });
-  // A repository can carry the folder as a link to somewhere else.
-  if (!fs.lstatSync(dir).isDirectory()) return false;
-  // A new folder, because the repository can also carry links inside this one.
   const draftDir = fs.mkdtempSync(path.join(dir, 'seed-'));
   const draft = path.join(draftDir, 'codegraph.db');
   try {

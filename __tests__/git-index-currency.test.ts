@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { CodeGraph } from '../src';
+import { gitCommand } from './git-args';
 
 // Wrap only I/O entry points for deterministic failure injection; all other
 // calls, files, parser work and SQLite remain real.
@@ -102,7 +103,7 @@ describe('git index currency across commits and restores (#1829)', () => {
     write('new.ts', 'newSymbol'); commit();
     let injected = 0;
     injectExecFileSync((real, file: string, args: string[], options: any) => {
-      if (file === 'git' && args[0] === 'diff') { injected++; throw new Error('Injected git diff timeout'); }
+      if (file === 'git' && gitCommand(args)[0] === 'diff') { injected++; throw new Error('Injected git diff timeout'); }
       return real(file, args, options);
     });
     expect(cg.getChangedFiles().added).toEqual(['new.ts']);

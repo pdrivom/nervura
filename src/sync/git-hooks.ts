@@ -19,7 +19,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { execFileSync } from 'child_process';
+import { git } from '../git';
 
 const MARKER_BEGIN = '# >>> nervura sync hook >>>';
 const MARKER_END = '# <<< nervura sync hook <<<';
@@ -53,7 +53,7 @@ export interface GitHookResult {
  */
 export function isGitRepo(projectRoot: string): boolean {
   try {
-    const out = execFileSync('git', ['rev-parse', '--is-inside-work-tree'], {
+    const out = git(['rev-parse', '--is-inside-work-tree'], {
       cwd: projectRoot,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
@@ -72,7 +72,7 @@ export function isGitRepo(projectRoot: string): boolean {
  */
 function gitHooksDir(projectRoot: string): string | null {
   try {
-    const out = execFileSync('git', ['rev-parse', '--git-path', 'hooks'], {
+    const out = git(['rev-parse', '--git-path', 'hooks'], {
       cwd: projectRoot,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
@@ -103,7 +103,7 @@ function rootKey(projectRoot: string): string {
 /** The work tree's top level (as a {@link rootKey}), or null when unknown. */
 function gitToplevelKey(projectRoot: string): string | null {
   try {
-    const out = execFileSync('git', ['rev-parse', '--show-toplevel'], {
+    const out = git(['rev-parse', '--show-toplevel'], {
       cwd: projectRoot,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],

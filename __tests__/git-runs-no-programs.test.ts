@@ -1,0 +1,68 @@
+/**
+ * A project can arrive with git configuration that names programs to run.
+ * Indexing and syncing it must not run them.
+ */
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { execFileSync } from 'child_process';
+import CodeGraph from '../src/index';
+
+describe.runIf(process.platform !== 'win32')('programs named by a repository', () => {
+  let temp: string;
+  let project: string;
+  let ran: string;
+  let program: string;
+
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync('git', ['-c', 'user.email=t@example.invalid', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', '-c', 'protocol.file.allow=always', ...args], { cwd, encoding: 'utf8', stdio: 'pipe' });
+  const plant = (cwd: string) => {
+    git(cwd, 'config', 'core.fsmonitor', program);
+    for (const key of ['clean', 'process']) git(cwd, 'config', `filter.x.${key}`, program);
+    git(cwd, 'config', 'filter.x.required', 'true');
+  };
+  const touch = (file: string) => fs.utimesSync(file, new Date(), new Date(Date.now() + 5000));
+
+  beforeEach(() => {
+    temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-programs-')));
+    ran = path.join(temp, 'ran');
+    program = path.join(temp, 'program');
+    fs.writeFileSync(program, `#!/bin/sh\necho "$@" >> '${ran}'\n`, { mode: 0o755 });
+    project = path.join(temp, 'project');
+    const library = path.join(temp, 'library');
+    for (const dir of [library, project]) {
+      fs.mkdirSync(dir);
+      git(dir, 'init', '-q');
+      fs.writeFileSync(path.join(dir, '.gitattributes'), '*.ts filter=x\n');
+      fs.writeFileSync(path.join(dir, 'a.ts'), 'export function first() {}\n');
+      git(dir, 'add', '-A');
+      git(dir, 'commit', '-qm', 'one');
+    }
+    git(project, 'submodule', '--quiet', 'add', library, 'sub');
+    git(project, 'commit', '-qm', 'two');
+    plant(project);
+    plant(path.join(project, 'sub'));
+  });
+
+  afterEach(() => fs.rmSync(temp, { recursive: true, force: true }));
+
+  it('are not run by an index or a sync, which still see every change', async () => {
+    const cg = await CodeGraph.init(project, { index: true });
+    try {
+      fs.writeFileSync(path.join(project, 'a.ts'), 'export function second() {}\n');
+      touch(path.join(project, 'a.ts'));
+      touch(path.join(project, 'sub', 'a.ts'));
+      expect(cg.getChangedFiles().modified).toEqual(['a.ts']);
+      await cg.sync();
+      expect(cg.getNodesByName('second')).toHaveLength(1);
+      expect(fs.existsSync(ran)).toBe(false);
+
+      // The same repository, asked directly, does run them.
+      try { git(project, 'status', '--porcelain'); } catch { /* the filter returns nothing */ }
+      expect(fs.existsSync(ran)).toBe(true);
+    } finally {
+      cg.close();
+    }
+  });
+});

@@ -13,6 +13,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { CodeGraph } from '../src';
+import { gitCommand } from './git-args';
 
 // A pass-through execFileSync, so a test can read the exact git commands run.
 vi.mock('child_process', async (importOriginal) => {
@@ -58,7 +59,7 @@ describe('status when the sparse checkout changes', () => {
   /** The git commands run since the last clear, each as one string. */
   const gitRuns = () => vi.mocked(cp.execFileSync).mock.calls
     .filter(([cmd]) => cmd === 'git')
-    .map(([, args]) => (args as string[]).join(' '));
+    .map(([, args]) => gitCommand(args).join(' '));
 
   beforeEach(() => {
     made = [];
