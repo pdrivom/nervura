@@ -47,6 +47,7 @@ import '../compile-cache';
 
 import { Command } from 'commander';
 import * as path from 'path';
+import { seedWorktreeIndex } from '../sync/worktree-seed';
 import * as fs from 'fs';
 import { getCodeGraphDir, makeGitignoreLocalOnly, isInitialized, hasSchemalessDb, hasForeignDbFile, unsafeIndexRootReason, findNearestCodeGraphRoot, planFrontload, isTaskNotification, isAgentMessage, isCrossSessionMessage, stripSystemReminders, hasStructuralKeyword, extractCodeTokens, capPromptHookInjection, codeGraphDirName, DEFAULT_CODEGRAPH_DIR } from '../directory';
 import { LockUnavailableError } from '../errors';
@@ -796,6 +797,17 @@ async function runInit(
         await offerWatchFallback(clack, projectPath, { yes: options.yes });
       } catch { /* non-fatal */ }
       clack.outro('');
+      return;
+    }
+
+    const seededFrom = seedWorktreeIndex(projectPath);
+    if (seededFrom && isInitialized(projectPath)) {
+      const { default: CodeGraph } = await loadCodeGraph();
+      const cg = await CodeGraph.open(projectPath);
+      const synced = await cg.sync();
+      cg.destroy();
+      clack.log.success(`Copied the index of ${seededFrom} and brought it up to date (${synced.filesChecked} files checked).`);
+      clack.outro('Done');
       return;
     }
 

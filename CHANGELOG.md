@@ -1,8 +1,7 @@
 # Changelog
 
-All notable changes to CodeGraph are documented here. Each entry also ships as
-a [GitHub Release](https://github.com/colbymchenry/codegraph/releases) tagged
-`vX.Y.Z`, which is where most people will look.
+All notable changes to Nervura are documented here. Versions 1.6.7 and older are
+[CodeGraph](https://github.com/colbymchenry/codegraph) releases, kept because Nervura starts from that code. <!-- rebrand-keep -->
 
 Each release opens with a short **Highlights** list — the handful of things most
 users will notice — followed by the full notes.
@@ -11,6 +10,19 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### New Features
+
+- Nervura is a plugin for Claude Code, Codex and Antigravity. The first run downloads a release and checks it against the fingerprint shipped in the plugin.
+- Answers are shorter by default. Set `CODEGRAPH_EXPLORE_MAX_CHARS` to a larger number for longer ones.
+- A call path shows the line where each call is made, so an agent does not have to open the file to find it.
+- A question asked right after an edit is answered from the edited file.
+- A new git worktree starts from a copy of another worktree's index instead of building its own.
+
+### Breaking Changes
+
+- Nervura has its own names: the `nervura` command, the `.nervura/` folder and the `nervura_explore` tool. It can sit beside CodeGraph. <!-- rebrand-keep -->
+- Telemetry, the installer for other agents, self-upgrade and the update check are gone.
 
 
 ## [1.6.7] - 2026-11-30

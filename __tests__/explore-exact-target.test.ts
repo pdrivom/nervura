@@ -107,7 +107,7 @@ class SQLCompiler:
 
     def get_select(self, with_col_aliases=False):
         # GET_SELECT_BODY
-${filler('sel', 60)}
+${filler('sel', 90)}
         return []
 
     def get_qualify_sql(self):

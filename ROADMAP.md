@@ -11,19 +11,15 @@
 
 ## Next
 
-1. **Token cost.** Cut the MCP instructions (about 11 KB of source today) to the few lines an agent
-   needs. Return signatures and line references first, with bodies on request. Keep output order stable.
-   Done when a repeatable benchmark costs no more than plain search on short tasks and less on long ones.
-2. **Freshness.** In our tests, answers right after an edit were wrong, mostly without a warning, and
-   right four seconds later. Done when an edited, renamed or deleted file is never answered from
-   silently.
-3. **Worktrees.** Seed a new worktree's index from a sibling. Copying one and syncing gave an identical
-   graph for about 27 MB of new disk instead of 194 MB. Done when it is one command and tested.
-4. **Lessons learned.** Markdown notes in the user's own repository, tied to symbols, reviewed like code,
-   and marked "check again" when the symbol changes. On by default only if they are visible and easy to
-   remove.
+1. **Lessons learned.** Markdown notes in the user's own repository, tied to symbols, reviewed like code,
+   and marked "check again" when the symbol changes. We found no public measurement showing that such
+   notes help an agent, so a small one must show it before this ships.
+2. **Agents that search first.** On short tasks agents often use text search and never ask the graph.
+   Ordering them to use a tool makes sessions dearer, so the answer has to be worth asking for.
+3. **Windows.** The engine has Windows code from CodeGraph, but the plugin's launcher is macOS and Linux only. <!-- rebrand-keep -->
 
 ## Before the first release
 
-- Package the bundle as a plugin for Claude Code, Codex and Antigravity.
-- Add a release workflow, and check the name for trademark conflicts.
+- Build and pin the four archives, following [BUNDLING.md](BUNDLING.md).
+- Make a tool call through the plugin in Codex and in Antigravity, signed in.
+- Check the name for trademark conflicts.

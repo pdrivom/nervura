@@ -37,6 +37,10 @@ const registry = inject('homeSandboxRegistry');
 const registryEntry = registry ? path.join(registry, path.basename(home)) : undefined;
 if (registryEntry) fs.writeFileSync(registryEntry, home);
 
+// Most explore tests check how the project's tier is spent, which the default
+// cap would hide. explore-default-cap.test.ts covers the default itself.
+process.env.CODEGRAPH_EXPLORE_MAX_CHARS = '100000';
+
 process.env.HOME = home;
 process.env.USERPROFILE = home;
 if (process.platform === 'win32') {

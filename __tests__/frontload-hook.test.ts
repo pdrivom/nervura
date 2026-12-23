@@ -442,7 +442,7 @@ export class OrderStateMachine {
   it('explores what the user typed, not the reminders', () => {
     const output = hook(`${reminders}how does submitOrder reach transition?`);
     expect(output).toContain('Structural context from Nervura');
-    expect(output).toContain('**Exploration: how does submitOrder reach transition?**');
+    expect(output).toContain('`transition` (orders.ts:4)');
     expect(output).not.toContain('Linked sessions');
     expect(output).not.toContain('trace-order-flow');
   });
@@ -552,7 +552,7 @@ export class OrderStateMachine {
     const prompt = 'how does submitOrder reach transition?';
     const forCodex = runPromptHook(tmp, prompt, codexPayload(prompt));
     expect(forCodex).toContain('Structural context from Nervura');
-    expect(forCodex).toContain('**Exploration: how does submitOrder reach transition?**');
+    expect(forCodex).toContain('`transition` (orders.ts:4)');
     expect(forCodex).toBe(runPromptHook(tmp, prompt));
     // Plain text, which Codex adds to the model's context as it is. Output
     // that looks like JSON is read as a hook's JSON reply, and refused when

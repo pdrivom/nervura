@@ -315,7 +315,7 @@ export const app = new Elysia({ prefix: '/v1' })
       const explored = await new ToolHandler(cg).execute('nervura_explore', { query: 'loadUser findById load' });
       const text = explored.content?.[0]?.text ?? '';
       const flow = text.slice(text.indexOf('**Flow (call path among the symbols you queried)**'));
-      expect(flow).toMatch(/^\*\*Flow[^\n]*\n\n1\. loadUser [^\n]*\n[^\n]*HTTP GET[^\n]*\n2\. GET \/v1\/api\/users\/:id [^\n]*\n\s+↓ calls\n3\. findById [^\n]*\n\s+↓ calls\n4\. load /);
+      expect(flow).toMatch(/^\*\*Flow[^\n]*\n\n1\. loadUser [^\n]*\n[^\n]*HTTP GET[^\n]*\n2\. GET \/v1\/api\/users\/:id [^\n]*\n\s+↓ calls[^\n]*\n3\. findById [^\n]*\n\s+↓ calls[^\n]*\n4\. load /);
     } finally {
       cg.close();
     }

@@ -10,6 +10,7 @@
  *   inotify watch set — that's the entire point of issue #411.
  */
 
+import { seedWorktreeIndex } from '../sync/worktree-seed';
 import * as os from 'os';
 import * as path from 'path';
 import type CodeGraph from '../index';
@@ -404,6 +405,7 @@ export class MCPEngine {
     // several candidates → no default project, but SAY so (#1607): the silent
     // variant of this state read as "CodeGraph is broken" and was diagnosable
     // only by knowing to look for a missing ~/.codegraph/daemons/ entry.
+    if (!this.opts.readOnly) seedWorktreeIndex(searchFrom);
     const res = resolveServerRoot(searchFrom);
     const resolvedRoot = res.root;
     this.noteRootRefusal(res.refusal);

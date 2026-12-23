@@ -369,7 +369,7 @@ describe('a call through a Go func field reaches the functions put in it', () =>
   it('nervura_explore follows the flow from Run to the provider, with the wiring site', async () => {
     const res = await new ToolHandler(cg).execute('nervura_explore', { query: 'Discovery.Run EC2Discovery.refresh' });
     const text = res.content?.[0]?.text ?? '';
-    const flow = text.slice(0, text.indexOf('**Exploration'));
+    const flow = text.slice(0, text.indexOf('\nFound '));
     expect(flow).toContain('**Flow');
     expect(flow).toContain(
       `↓ dynamic: func field \`Discovery.refreshf\` (set from \`Options.RefreshF\`) @${siteOf('discovery/aws/ec2.go', 'RefreshF: d.refresh')}`

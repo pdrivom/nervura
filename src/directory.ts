@@ -965,7 +965,7 @@ function ensureGitignore(gitignorePath: string): boolean {
  * nothing asks to be committed. It carries no header, so `ensureGitignore`
  * treats it as the user's own and leaves it alone from then on.
  */
-const LOCAL_ONLY_GITIGNORE_CONTENT = '*\n';
+export const LOCAL_ONLY_GITIGNORE_CONTENT = '*\n';
 
 /** What `makeGitignoreLocalOnly` did. */
 export type LocalOnlyGitignoreResult =

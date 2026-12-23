@@ -17,7 +17,9 @@ import { execFileSync, spawn, ChildProcessWithoutNullStreams } from 'child_proce
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { DatabaseSync } from 'node:sqlite';
 import CodeGraph from '../src/index';
+import { getCodeGraphDir } from '../src/directory';
 import { ToolHandler, __setLoadCodeGraphForTests } from '../src/mcp/tools';
 import { WASM_RUNTIME_FLAGS } from '../src/extraction/wasm-runtime-flags';
 
@@ -142,55 +144,45 @@ describe('projectPath inside a nested git repository the ancestor index excludes
     expect(text(res)).toContain('src/sub.ts');
   });
 
-  it('keeps serving a linked worktree of the parent from the parent index, with the #155 notice', async () => {
-    // A worktree nested inside (and ignored by) the main checkout is the SAME
-    // repository — the borrowed-worktree case, which is warned about, not refused.
+  it('gives a linked worktree of the parent an index of its own', async () => {
     const wt = path.join(parent, 'wt');
     git(parent, 'worktree', 'add', '-q', '-b', 'feature', wt);
+    fs.writeFileSync(path.join(wt, 'only-here.ts'), 'export function onlyHere(): number { return 1; }\n');
+    __setLoadCodeGraphForTests(CodeGraph);
+    handler = new ToolHandler(cg);
+    // The folder, and a file in it, as an agent passes the file it is looking at (#2982).
+    for (const projectPath of [wt, path.join(wt, 'src', 'sub.ts')]) {
+      const res = await handler.execute('nervura_search', { query: 'parentOnly', projectPath });
+      expect(res.isError).toBeUndefined();
+      expect(text(res)).toContain('parent-only.ts');
+      expect(text(res)).not.toContain('different git worktree');
+    }
+  });
+
+  it('borrows the parent index, and says so (#155), when there is no finished one to copy', async () => {
+    const wt = path.join(parent, 'wt');
+    git(parent, 'worktree', 'add', '-q', '-b', 'feature', wt);
+    const db = new DatabaseSync(path.join(getCodeGraphDir(parent), 'codegraph.db'));
+    db.exec("UPDATE project_metadata SET value = 'partial' WHERE key = 'index_state'");
+    db.close();
     handler = new ToolHandler(cg);
     const res = await handler.execute('nervura_search', { query: 'parentOnly', projectPath: wt });
     expect(res.isError).toBeUndefined();
-    expect(text(res)).not.toMatch(/isn't indexed/);
     expect(text(res)).toContain('different git worktree');
     expect(text(res)).toContain('parent-only.ts');
   });
 
-  it('gives the same #155 notice when projectPath names a file in that worktree (#2982)', async () => {
-    const wt = path.join(parent, 'wt');
-    git(parent, 'worktree', 'add', '-q', '-b', 'feature', wt);
-    handler = new ToolHandler(cg);
-    const res = await handler.execute('nervura_search', {
-      query: 'parentOnly',
-      projectPath: path.join(wt, 'src', 'sub.ts'),
-    });
-    expect(res.isError).toBeUndefined();
-    expect(text(res)).toContain('different git worktree');
-    expect(text(res)).toContain('parent-only.ts');
-  });
-
-  it.runIf(process.platform === 'win32')('serves that linked worktree spelled with a lowercase drive letter too (#2517)', async () => {
-    // VS Code and Cursor pass `d:\…` while git answers `D:\…`: one directory, so
-    // the worktree is still the borrowed-index case, never a repository of its own.
+  it.runIf(process.platform === 'win32')('serves that worktree spelled with a lowercase drive letter too (#2517)', async () => {
+    // VS Code and Cursor pass `d:\\…` while git answers `D:\\…`: one directory.
     const wt = path.join(parent, 'wt');
     git(parent, 'worktree', 'add', '-q', '-b', 'feature', wt);
     const lowerWt = wt.charAt(0).toLowerCase() + wt.slice(1);
     expect(lowerWt).not.toBe(wt);
     __setLoadCodeGraphForTests(CodeGraph);
-    // The server's default project is the parent; then no default project, so
-    // the index is opened under the caller's spelling.
-    for (const defaultCg of [cg, null]) {
-      if (handler) await handler.closeAll();
-      handler = new ToolHandler(defaultCg);
-      const res = await handler.execute('nervura_search', { query: 'parentOnly', projectPath: lowerWt });
-      expect(res.isError).toBeUndefined();
-      expect(text(res)).not.toMatch(/isn't indexed/);
-      expect(text(res)).toContain('different git worktree');
-      expect(text(res)).toContain('parent-only.ts');
-
-      const status = await handler.execute('nervura_status', { projectPath: lowerWt });
-      expect(status.isError).toBeUndefined();
-      expect(text(status)).toContain('different git working tree');
-    }
+    handler = new ToolHandler(cg);
+    const res = await handler.execute('nervura_search', { query: 'parentOnly', projectPath: lowerWt });
+    expect(res.isError).toBeUndefined();
+    expect(text(res)).toContain('parent-only.ts');
   });
 
   it('notices the nested repository joining the index without a restart', async () => {

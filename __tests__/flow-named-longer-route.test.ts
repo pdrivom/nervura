@@ -76,7 +76,7 @@ describe('a named symbol a shorter route reaches first (#2970)', () => {
     const text = res.content?.[0]?.text ?? '';
     const flow = text.slice(text.indexOf('**Flow (call path among the symbols you queried)**'));
     expect(flow).toMatch(
-      /^\*\*Flow[^\n]*\n\n1\. entry \(src\/a\.ts:1\)\n\s+↓ calls\n2\. mid1 \(src\/a\.ts:2\)\n\s+↓ calls\n3\. deep \(src\/a\.ts:4\)\n\s+↓ calls\n4\. leaf \(src\/a\.ts:5\)\n\n/,
+      /^\*\*Flow[^\n]*\n\n1\. entry \(src\/a\.ts:1\)\n\s+↓ calls at line \d+\n2\. mid1 \(src\/a\.ts:2\)\n\s+↓ calls at line \d+\n3\. deep \(src\/a\.ts:4\)\n\s+↓ calls at line \d+\n4\. leaf \(src\/a\.ts:5\)\n\n/,
     );
   });
 

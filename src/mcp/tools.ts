@@ -34,6 +34,7 @@ import {
   type NestedRepository,
   type WorktreeIndexMismatch,
 } from '../sync/worktree';
+import { seedWorktreeIndex } from '../sync/worktree-seed';
 import type { PendingFile } from '../sync';
 import type { Node, Edge, SearchResult, Subgraph, NodeKind, Language } from '../types';
 import { isTestFile, isTestPath, normalizeNameToken, splitAtCjkSwitches, isQueryNameToken } from '../search/query-utils';
@@ -331,10 +332,15 @@ export interface ExploreOutputBudget {
  */
 const LEAN_FRAME_BELOW_CHARS = 18000;
 
+/** How long a file event may take to reach us after the write it reports. */
+const EDIT_EVENT_GRACE_MS = 50;
+/** The longest an answer waits for just-edited files to be indexed. */
+const EDIT_SYNC_BUDGET_MS = 1500;
+
 /** `budget` held to `chars`, with the small tiers' frame when that is a small answer. */
 function heldTo(budget: ExploreOutputBudget, chars: number): ExploreOutputBudget {
   const lean = chars < LEAN_FRAME_BELOW_CHARS
-    ? { includeRelationships: false, includeAdditionalFiles: false, includeBudgetNote: false }
+    ? { includeRelationships: false, includeAdditionalFiles: false, includeBudgetNote: false, maxSymbolsInFileHeader: 3 }
     : {};
   return { ...budget, ...lean, maxOutputChars: chars, maxCharsPerFile: Math.min(budget.maxCharsPerFile, chars) };
 }
@@ -1522,7 +1528,7 @@ export function exploreCompletenessNotes(
   const files = filesIncluded === 0 ? 'these files'
     : filesIncluded === 1 ? '1 file' : `${filesIncluded} files`;
   if (trimmed.length === 0) {
-    return [`> **Complete source for ${files} is included above — do NOT re-read them.** If your question also needs files/symbols listed under "Not shown above" (or any area this call didn't cover), make ANOTHER nervura_explore targeting those names — it returns the same source with line numbers and is cheaper and more complete than reading.`];
+    return [`> **Complete source for ${files} is included above — do NOT re-read them.** If your question also needs files/symbols listed under "Not shown above" (or any area this call didn't cover), call nervura_explore with those names.`];
   }
   const label = shortestUniqueSuffixes([...knownPaths, ...trimmed.map((t) => t.filePath)]);
   const shownFiles = trimmed.slice(0, TRIMMED_FILES_NAMED).map((t) => `\`${label.get(t.filePath)}\``);
@@ -1539,7 +1545,7 @@ export function exploreCompletenessNotes(
   }
   const head = `> **Verbatim source for ${files} is included above — treat it as already Read.**`;
   const what = 'gap markers and file headers name what was elided';
-  const tail = 'For those, or anything under "Not shown above", make ANOTHER nervura_explore with those exact names instead of reading the files — it returns their source with line numbers.';
+  const tail = 'For those, or anything under "Not shown above", call nervura_explore with those exact names.';
   const withFiles = `${head} Trimmed for size: ${trimmedList}; ${what}`;
   const candidates = names.length > 0
     ? [`${withFiles} (e.g. ${names.map((n) => `\`${n}\``).join(', ')}). ${tail}`]
@@ -1990,17 +1996,17 @@ export const tools: ToolDefinition[] = [
   },
   {
     name: 'nervura_explore',
-    description: 'PRIMARY TOOL — call FIRST for almost any question OR before an edit: how does X work, architecture, a bug, where/what is X, surveying an area, or the symbols you are about to change. Returns the verbatim source of the relevant symbols grouped by file in ONE capped call (Read-equivalent — treat the shown source as already Read; do NOT re-open those files), plus the call path among them. Query can be a natural-language question OR a bag of symbol/file names. Usually the ONLY call you need — more accurate context, in far fewer tokens and round-trips than a search/Read/Grep loop.',
+    description: 'Code graph lookup. Give it symbol or file names (best) or a short question. Returns the call path between the names with the line of each call, who calls them, and their current line-numbered source. Use it for how code connects: flows, callers, what a change affects. For one literal string or setting, grep is cheaper.',
     inputSchema: {
       type: 'object',
       properties: {
         query: {
           type: 'string',
-          description: 'Symbol names, file names, or short code terms to explore (e.g., "AuthService loginUser session-manager", "GraphTraverser BFS impact traversal.ts"). For a flow question, name the symbols spanning the flow (e.g. "mutateElement renderScene"). A natural-language question works too.',
+          description: 'Symbol or file names, e.g. "mutateElement renderScene". Name both ends of a flow.',
         },
         maxFiles: {
           type: 'number',
-          description: 'Maximum number of files to return source from, 1–20. Omit it to use a default sized to the project (4 files below 150 indexed files, 5 below 500, 8 otherwise). Total output is also capped by characters (about 13K–24K by project size), so a higher maxFiles spreads that budget over more files rather than returning more text.',
+          description: 'Most files to show source from (1-20). Usually omit.',
         },
         projectPath: projectPathProperty,
       },
@@ -3267,6 +3273,7 @@ export class ToolHandler {
           if (statSync(pathCheck).isFile()) projectPath = dirname(pathCheck);
         } catch { /* a missing path walks up to its .codegraph/ as before */ }
         if (projectPath !== pathCheck) args = { ...args, projectPath };
+        seedWorktreeIndex(projectPath);
         await this.awaitProjectGate(projectPath);
       }
       // The `path` and `pattern` properties used by codegraph_files are
@@ -3301,6 +3308,13 @@ export class ToolHandler {
           args.projectPath as string | undefined,
           indexVersionWarnings,
         );
+      }
+
+      // An agent often asks right after its own edit. Let the file event arrive,
+      // then index it before answering.
+      if (project.syncPendingEdits && !opts.startNow) {
+        await new Promise((resolve) => setTimeout(resolve, EDIT_EVENT_GRACE_MS));
+        await project.syncPendingEdits(EDIT_SYNC_BUDGET_MS);
       }
 
       // Read tools: off-load the CPU-heavy dispatch to the worker pool when one
@@ -4110,7 +4124,10 @@ export class ToolHandler {
           const step = best![i]!;
           if (step.edge) {
             const when = i > 0 ? this.whenLabel(cg, best![i - 1]!.node, step.edge) : '';
-            out.push(`   ↓ ${this.synthEdgeNote(step.edge) ?? step.edge.kind}${when ? ` (when ${when})` : ''}`);
+            // A synthesized hop's note already says where it was wired up.
+            const how = this.synthEdgeNote(step.edge)
+              ?? step.edge.kind + (step.edge.line ? ` at line ${step.edge.line}` : '');
+            out.push(`   ↓ ${how}${when ? ` (when ${when})` : ''}`);
           }
           out.push(`${i + 1}. ${step.node.name} (${step.node.filePath}:${step.node.startLine})`);
         }
@@ -4127,7 +4144,7 @@ export class ToolHandler {
       }
       if (boundaryText) out.push(boundaryText);
       if (polyText) out.push(polyText);
-      out.push('> Full source for these symbols is below — the call flow among them, followed by their bodies.', '');
+      out.push('');
       // namedNodeIds = every callable the agent explicitly named (a superset of
       // the spine). A file holding one is something the agent asked to SEE, so it
       // must keep full source even if it's an off-spine polymorphic sibling — the
@@ -4627,7 +4644,7 @@ export class ToolHandler {
     } catch {
       budget = getExploreOutputBudget(Infinity);
     }
-    budget = cappedExploreBudget(budget, process.env.CODEGRAPH_EXPLORE_MAX_CHARS);
+    budget = cappedExploreBudget(budget, process.env.CODEGRAPH_EXPLORE_MAX_CHARS ?? '8000');
     let maxFiles = clamp((args.maxFiles as number) || budget.defaultMaxFiles, 1, 20);
 
     // File paths named in the query become PINNED files: guaranteed admission,
@@ -4724,7 +4741,7 @@ export class ToolHandler {
     // query that named the key; `config-secret-redaction.test.ts` caught it.
     const shownDefs = (anchors?.defs ?? []).filter((def) => !isConfigLeafNode(def));
     const anchorFiles = new Set<string>(shownDefs.map((def) => def.filePath));
-    if (anchors && args.maxFiles === undefined) maxFiles = clamp(Math.max(maxFiles, anchorFiles.size), 1, 20);
+    if (anchors && args.maxFiles === undefined) maxFiles = clamp(anchorFiles.size, 1, 20);
 
     // A same-named file the span did not pin is named in the summary line, so
     // an agent that did mean it sees where it went instead of a silent drop.
@@ -5738,8 +5755,6 @@ export class ToolHandler {
 
     // Step 3: Build relationship map
     const lines: string[] = [
-      `**Exploration: ${query}**`,
-      '',
       // Curated summary — filled in after the source loop (see below). We do NOT
       // report `subgraph.nodes.size` / `fileGroups.size` here: that's the raw
       // candidate gather, which a broad natural-language query inflates wildly
@@ -5749,7 +5764,7 @@ export class ToolHandler {
       '',
       '',
     ];
-    const summaryLineIdx = 2;
+    const summaryLineIdx = 0;
 
     // Names the query spelled that the index has never seen (#2462): said
     // first, under the summary, because the code below then answers the
@@ -5965,7 +5980,7 @@ export class ToolHandler {
     // Recorded so the drift pass below (#1474) can append a per-file exception
     // to this guarantee after the render loop knows which files drifted.
     const verbatimHeaderIdx = lines.length;
-    lines.push('> The code below is the **verbatim, current on-disk source** of these files — re-read from disk on this call and line-numbered, byte-for-byte identical to what the Read tool returns. It is NOT a summary, outline, or stale cache. Treat each block as a Read you have already performed: do not Read a file shown here.');
+    lines.push('> This is the current file content, line-numbered. Same as Read; no need to open these files again.');
     lines.push('');
 
     // The response's absolute cap. It MUST stay under the host's inline

@@ -205,7 +205,7 @@ describe('the answer for one TypeScript symbol', () => {
   it('leaves a name with more definitions than it can show to the ranked answer', async () => {
     const text = await explore(ts!, 'render');
     expect(text).not.toContain('— defined at');
-    expect(text).toContain('**Exploration');
+    expect(text).toMatch(/^Found \d+ symbols/m);
   });
 
   it('turns off with CODEGRAPH_EXPLORE_ONE_SYMBOL=0', async () => {
@@ -214,7 +214,7 @@ describe('the answer for one TypeScript symbol', () => {
     try {
       const text = await explore(ts!, 'toValidURL');
       expect(text).not.toContain('— defined at');
-      expect(text).toContain('**Exploration');
+      expect(text).toMatch(/^Found \d+ symbols/m);
     } finally {
       if (before === undefined) delete process.env.CODEGRAPH_EXPLORE_ONE_SYMBOL;
       else process.env.CODEGRAPH_EXPLORE_ONE_SYMBOL = before;

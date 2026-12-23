@@ -1051,6 +1051,25 @@ export class FileWatcher {
   }
 
   /**
+   * Sync the edits seen so far now, not after the quiet window, so an answer
+   * asked for right after an edit includes it. Returns once nothing is pending
+   * or `budgetMs` is spent; what is left keeps its staleness banner. A sync that
+   * is failing keeps its own backoff.
+   */
+  async syncPending(budgetMs: number): Promise<void> {
+    const deadline = Date.now() + budgetMs;
+    while (!this.stopped && this.pendingFiles.size > 0 && Date.now() < deadline) {
+      if (this.lockRetryCount > 0 || this.syncFailureRetryCount > 0) return;
+      if (!this.syncing) {
+        if (this.debounceTimer) clearTimeout(this.debounceTimer);
+        this.debounceTimer = null;
+        void this.flush();
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  }
+
+  /**
    * Schedule a retry after a recoverable sync failure (lock contention). Kept
    * separate from {@link scheduleSync} so prolonged contention backs off
    * exponentially instead of hammering the lock every debounce cycle.
