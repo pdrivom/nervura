@@ -36,7 +36,7 @@ const call = (id: number, name = 'codegraph_status'): string =>
   line({ id, method: 'tools/call', params: { name, arguments: {} } });
 /** No watchdogs, prompt hook or handshake timer: only the stdout failure can end these processes. */
 const QUIET = {
-  CODEGRAPH_TELEMETRY: '0', DO_NOT_TRACK: '1', CODEGRAPH_NO_PROMPT_HOOK: '1',
+  DO_NOT_TRACK: '1', CODEGRAPH_NO_PROMPT_HOOK: '1',
   CODEGRAPH_NO_WATCHDOG: '1', CODEGRAPH_PPID_POLL_MS: '0', CODEGRAPH_STARTUP_HANDSHAKE_TIMEOUT_MS: '0',
 };
 

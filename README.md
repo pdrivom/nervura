@@ -8,7 +8,7 @@
 
 Nervura indexes a repository into a small SQLite graph of symbols, calls and files. Agents ask it who calls a function, what a change affects or how a flow works, instead of searching and reading file after file. It runs on your machine.
 
-> **Status: early.** Nervura starts from the code of [CodeGraph](https://github.com/colbymchenry/codegraph) 1.6.7 by Colby Mchenry (MIT). Today it is that engine with its telemetry, update check and sign-up prompt switched off or removed. The improvements below are planned, not shipped. No package is published yet.
+> **Status: early.** Nervura starts from the code of [CodeGraph](https://github.com/colbymchenry/codegraph) 1.6.7 by Colby Mchenry (MIT). Today it is that engine with its telemetry removed, and its update check and sign-up prompt switched off or removed. The improvements below are planned, not shipped. No package is published yet.
 
 ## Why start from CodeGraph
 
@@ -54,7 +54,7 @@ Details and the rules we hold ourselves to are in [ROADMAP.md](ROADMAP.md).
 
 ## Privacy
 
-Nervura collects nothing and has no server to send it to. See [TELEMETRY.md](TELEMETRY.md).
+Nervura has no telemetry code at all. Nothing about your code leaves your machine.
 
 ## Licence
 

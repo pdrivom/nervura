@@ -39,7 +39,7 @@ import {
   INDEX_VERSION_WARNING_PREFIX,
   IndexVersionWarningState,
 } from './index-version-warning';
-import { getTelemetry, ClientInfo } from '../telemetry';
+import type { ClientInfo } from './client-info';
 import { installMainThreadWatchdog, WatchdogHandle } from './liveness-watchdog';
 import type { MCPEngine } from './engine';
 import { WORKER_START_SETTLE_MS } from '../worker-teardown';
@@ -401,7 +401,6 @@ export async function runLocalHandshakeProxy(deps: LocalHandshakeDeps): Promise<
         const local = await ensureEngine();
         const result = await local.getToolHandler().execute(params.name, args, exploreSession, indexVersionWarnings);
         writeClient({ jsonrpc: '2.0', id, result });
-        getTelemetry().recordUsage('mcp_tool', params.name, !result.isError, clientInfo);
       } catch (err) {
         writeClient({ jsonrpc: '2.0', id, error: { code: -32603, message: err instanceof Error ? err.message : String(err) } });
       }

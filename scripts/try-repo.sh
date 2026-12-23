@@ -20,7 +20,6 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 CLI="$HERE/dist/bin/codegraph.js"
 DIR="${CODEGRAPH_TRY_DIR:-$HOME/.cache/codegraph-try}"
-export CODEGRAPH_TELEMETRY=0 DO_NOT_TRACK=1
 
 # name|url|what to look at (hash URLs relative to the viewer)
 PRESETS='

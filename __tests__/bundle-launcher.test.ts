@@ -14,7 +14,7 @@ const recipe = fs.readFileSync(path.resolve('scripts/build-bundle.sh'), 'utf8');
 const launcherRecipe = recipe.slice(recipe.indexOf('# 4. Vendored'), recipe.indexOf('# 5. Archive'));
 const archiveRecipe = recipe.slice(recipe.indexOf('# 5. Archive'));
 const roots: string[] = [];
-const env = { ...process.env, CODEGRAPH_TELEMETRY: '0', DO_NOT_TRACK: '1', CODEGRAPH_NO_PROMPT_HOOK: '1' };
+const env = { ...process.env, DO_NOT_TRACK: '1', CODEGRAPH_NO_PROMPT_HOOK: '1' };
 
 function shell(script: string, args: string[] = [], extraEnv: NodeJS.ProcessEnv = {}, input?: string) {
   // A file avoids Windows command-line quoting altering the recipe's printf

@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 
 const [distArg, projectsArg, workArg] = process.argv.slice(2);
 const require = createRequire(import.meta.url);
-Object.assign(process.env, { CODEGRAPH_TELEMETRY: '0', DO_NOT_TRACK: '1', CODEGRAPH_NO_DAEMON: '1' });
+Object.assign(process.env, { CODEGRAPH_NO_DAEMON: '1' });
 const { CodeGraph } = require(join(resolve(distArg), 'index.js'));
 const projects = resolve(projectsArg);
 const work = resolve(workArg);

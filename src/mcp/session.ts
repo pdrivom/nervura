@@ -21,7 +21,7 @@ import { SERVER_INSTRUCTIONS, SERVER_INSTRUCTIONS_NO_ROOT_INDEX, openCodeInstruc
 import { isOpenCodeClient, withOpenCodeToolNames } from './opencode-tool-names';
 import { CodeGraphPackageVersion } from './version';
 import { resolveServerRoot } from '../directory';
-import { getTelemetry, ClientInfo } from '../telemetry';
+import type { ClientInfo } from './client-info';
 import { getUpdateNotice } from '../upgrade/update-check';
 import { ExploreSessionState } from './explore-session-state';
 import { IndexVersionWarningState } from './index-version-warning';
@@ -418,9 +418,6 @@ export class MCPSession {
     );
     if (process.env.CODEGRAPH_MCP_DEBUG) process.stderr.write(`[mcp-debug] toolsCall ${toolName} id=${String(request.id)} done\n`);
     this.transport.sendResult(request.id, result);
-    // After the reply is on the wire — telemetry must never delay a tool
-    // response (in-memory increment only; see src/telemetry).
-    getTelemetry().recordUsage('mcp_tool', toolName, !result.isError, this.clientInfo);
   }
 
   private async handlePromptExplore(request: JsonRpcRequest): Promise<void> {

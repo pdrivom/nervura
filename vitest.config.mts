@@ -42,13 +42,6 @@ export default defineConfig({
      */
     env: {
       CODEGRAPH_ALLOW_UNSAFE_NODE: '1',
-      /**
-       * The suite spawns real CLI/MCP processes; without this they would write
-       * telemetry state into the contributor's real ~/.codegraph and count test
-       * tool calls as real usage. The telemetry unit tests are unaffected —
-       * they inject their own `env` via the Telemetry constructor.
-       */
-      CODEGRAPH_TELEMETRY: '0',
     },
     /**
      * The same V8 flags every real launch path passes (the bundled launcher,

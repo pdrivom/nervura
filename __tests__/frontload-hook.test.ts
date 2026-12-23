@@ -55,7 +55,7 @@ function runPromptHook(dir: string, prompt: string, payloadOverride?: Record<str
     timeout: 15_000,
     env: {
       ...process.env,
-      CODEGRAPH_TELEMETRY: '0', DO_NOT_TRACK: '1', CODEGRAPH_NO_DAEMON: '1',
+      DO_NOT_TRACK: '1', CODEGRAPH_NO_DAEMON: '1',
       CODEGRAPH_NO_RELAUNCH: '1', CODEGRAPH_WASM_RELAUNCHED: '1',
       // Enable only the hook subprocess under test.
       CODEGRAPH_NO_PROMPT_HOOK: '0', CODEGRAPH_PROMPT_HOOK: '1',

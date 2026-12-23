@@ -192,7 +192,7 @@ describe('a session whose daemon never says hello', () => {
       cwd: os.tmpdir(),
       env: {
         ...process.env, ...recorder.env, ...env,
-        CODEGRAPH_TELEMETRY: '0', DO_NOT_TRACK: '1', CODEGRAPH_NO_UPDATE_CHECK: '1',
+        DO_NOT_TRACK: '1', CODEGRAPH_NO_UPDATE_CHECK: '1',
       },
       stdio: ['pipe', 'pipe', 'pipe'],
     }) as ChildProcessWithoutNullStreams;

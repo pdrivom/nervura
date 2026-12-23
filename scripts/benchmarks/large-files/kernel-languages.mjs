@@ -22,8 +22,8 @@ if (!distArg) {
   process.exit(2);
 }
 const dist = resolve(distArg);
-// The benchmark times the index, not telemetry or a shared daemon.
-Object.assign(process.env, { CODEGRAPH_TELEMETRY: '0', DO_NOT_TRACK: '1', CODEGRAPH_NO_DAEMON: '1' });
+// The benchmark times the index, not a shared daemon.
+Object.assign(process.env, { CODEGRAPH_NO_DAEMON: '1' });
 const require = createRequire(import.meta.url);
 const { CodeGraph } = require(join(dist, 'index.js'));
 const { MAX_SOURCE_FILE_SIZE_BYTES } = require(join(dist, 'file-limits.js'));

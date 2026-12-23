@@ -36,7 +36,7 @@ for (let i = 2; i < args.length; i++) {
 }
 
 const dumpScript = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'dump-graph.mjs');
-const env = { ...process.env, CODEGRAPH_TELEMETRY: '0', DO_NOT_TRACK: '1', CODEGRAPH_NO_DAEMON: '1' };
+const env = { ...process.env, CODEGRAPH_NO_DAEMON: '1' };
 const INDEX = `
 const { CodeGraph } = require(require('node:path').join(process.argv[1], 'index.js'));
 (async () => { const cg = await CodeGraph.init(process.argv[2], { index: true }); cg.close(); })()

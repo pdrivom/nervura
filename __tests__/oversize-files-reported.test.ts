@@ -52,7 +52,7 @@ describe('files left out of the graph for their size are said to be', () => {
   function cli(...args: string[]): { code: number | null; stdout: string; stderr: string } {
     const run = spawnSync(process.execPath, [BIN, ...args], {
       encoding: 'utf-8',
-      env: { ...process.env, CODEGRAPH_NO_DAEMON: '1', NO_COLOR: '1', CODEGRAPH_TELEMETRY: '0' },
+      env: { ...process.env, CODEGRAPH_NO_DAEMON: '1', NO_COLOR: '1' },
     });
     return { code: run.status, stdout: run.stdout, stderr: run.stderr };
   }

@@ -981,7 +981,6 @@ describe('post-upgrade refresh keeps the user\'s instructions files (#2506)', ()
       APPDATA: path.join(home, 'AppData', 'Roaming'),
       LOCALAPPDATA: path.join(home, 'AppData', 'Local'),
       CODEGRAPH_NO_DAEMON: '1',
-      CODEGRAPH_TELEMETRY: '0',
       CODEGRAPH_NO_UPDATE_CHECK: '1',
       DO_NOT_TRACK: '1',
     };
@@ -1064,7 +1063,6 @@ describe.skipIf(!FILE_SYMLINKS)(`post-upgrade refresh with a link it can't write
       APPDATA: path.join(home, 'AppData', 'Roaming'),
       LOCALAPPDATA: path.join(home, 'AppData', 'Local'),
       CODEGRAPH_NO_DAEMON: '1',
-      CODEGRAPH_TELEMETRY: '0',
       CODEGRAPH_NO_UPDATE_CHECK: '1',
       DO_NOT_TRACK: '1',
       NO_COLOR: '1',

@@ -46,7 +46,6 @@ function runCli(args: string[], cwd: string): { stdout: string; status: number }
       env: {
         ...process.env,
         CODEGRAPH_NO_DAEMON: '1',
-        CODEGRAPH_TELEMETRY: '0',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });

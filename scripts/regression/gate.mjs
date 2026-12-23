@@ -51,7 +51,7 @@ const repo = resolve(here, '..', '..');
 const expectedPath = join(here, 'expected.json');
 const expected = existsSync(expectedPath) ? JSON.parse(readFileSync(expectedPath, 'utf8')) : { projects: {}, growth: {} };
 // Node's notice that node:sqlite is experimental, once a process, is not a result.
-const env = { ...process.env, CODEGRAPH_TELEMETRY: '0', DO_NOT_TRACK: '1', CODEGRAPH_NO_DAEMON: '1', CODEGRAPH_NO_UPDATE_CHECK: '1', NODE_NO_WARNINGS: '1' };
+const env = { ...process.env, CODEGRAPH_NO_DAEMON: '1', CODEGRAPH_NO_UPDATE_CHECK: '1', NODE_NO_WARNINGS: '1' };
 Object.assign(process.env, env);
 const node = process.execPath;
 

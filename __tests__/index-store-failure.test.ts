@@ -48,7 +48,6 @@ describe('indexAll after a failed store (#1773)', () => {
         // The main-thread store path, with the smallest pooled commit window.
         CODEGRAPH_NO_STORE_WORKER: '1',
         CODEGRAPH_PARSE_WORKERS: '1',
-        CODEGRAPH_TELEMETRY: '0',
       },
     });
     expect(child.signal, `indexAll did not settle: ${child.stderr}`).toBeNull();

@@ -31,7 +31,7 @@ describe('codegraph sync reporting', () => {
       timeout: 30_000,
       env: {
         ...process.env,
-        CODEGRAPH_TELEMETRY: '0', DO_NOT_TRACK: '1',
+        DO_NOT_TRACK: '1',
         CODEGRAPH_NO_PROMPT_HOOK: '1', CODEGRAPH_NO_DAEMON: '1',
         NODE_NO_WARNINGS: '1', NO_COLOR: '1',
       },

@@ -8,7 +8,6 @@ To install and use CodeGraph, start with the [project README](../README.md). To 
 |-------|----------------|
 | Architecture, build rules and platform validation | [Project guide](../AGENTS.md) |
 | Distribution and release packaging | [Bundling](../BUNDLING.md) |
-| What telemetry collects, and how to turn it off | [Telemetry](../TELEMETRY.md) |
 | Release history | [Changelog](../CHANGELOG.md) |
 | Entries held for the viewer's launch | [Viewer changelog](viewer-launch-changelog.md) |
 | What languages and frameworks cover, and what's left | [Framework coverage](design/framework-coverage.md) |

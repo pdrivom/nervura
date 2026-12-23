@@ -25,7 +25,6 @@ import type { MCPEngine } from '../src/mcp/engine';
 import type { JsonRpcNotification, JsonRpcRequest, JsonRpcTransport } from '../src/mcp/transport';
 import { getDaemonSocketCandidates } from '../src/mcp/daemon-paths';
 import { CodeGraphPackageVersion } from '../src/mcp/version';
-import { getTelemetry } from '../src/telemetry';
 import { exploreViaDaemon } from '../src/mcp/hook-client';
 import { daemonBindPath, startFakeDaemon, type FakeRequest } from './fake-daemon';
 
@@ -108,7 +107,7 @@ function inProjectSocket(root: string, mode: number): string {
 const answer = (text: string): Reply => () => ({ result: { content: [{ type: 'text', text }] } });
 
 describe('the daemon answers a prompt hook explore (#3284)', () => {
-  it('answers like explore, without the once-per-client stale-index warning or a tool-usage count', async () => {
+  it('answers like explore, without the once-per-client stale-index warning', async () => {
     const root = await indexedProject();
     const cg = await CodeGraph.open(root);
     cleanups.push(() => cg.close());
@@ -125,7 +124,6 @@ describe('the daemon answers a prompt hook explore (#3284)', () => {
       retryInitializeSync: () => { /* already initialized */ },
       getToolHandler: () => handler,
     } as unknown as MCPEngine;
-    const usage = vi.spyOn(getTelemetry(), 'recordUsage');
     const transport = fakeTransport();
     new MCPSession(transport, engine).start();
 
@@ -146,7 +144,6 @@ describe('the daemon answers a prompt hook explore (#3284)', () => {
     // explore history alone: the tool call still warns and still shows the source.
     expect(viaTool).toMatch(/index predates the running extraction engine/i);
     expect(viaTool).toContain(viaHook.trim());
-    expect(usage.mock.calls.filter(([kind]) => kind === 'mcp_tool')).toHaveLength(1);
   });
 });
 
@@ -271,7 +268,7 @@ function runPromptHook(dir: string, prompt: string, env: NodeJS.ProcessEnv = {})
     timeout: 30_000,
     env: {
       ...process.env,
-      CODEGRAPH_TELEMETRY: '0', DO_NOT_TRACK: '1',
+      DO_NOT_TRACK: '1',
       CODEGRAPH_NO_RELAUNCH: '1', CODEGRAPH_WASM_RELAUNCHED: '1',
       CODEGRAPH_NO_PROMPT_HOOK: '0', CODEGRAPH_PROMPT_HOOK: '1',
       CODEGRAPH_NO_DAEMON: '',
