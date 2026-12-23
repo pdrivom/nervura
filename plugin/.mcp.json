@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "nervura": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/bin/nervura",
+      "args": ["serve", "--mcp"]
+    }
+  }
+}

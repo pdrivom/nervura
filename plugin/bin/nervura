@@ -1,0 +1,60 @@
+#!/bin/sh
+# Starts Nervura for a plugin host. The first run downloads the release this
+# plugin version is pinned to and refuses it unless its SHA-256 matches the one
+# shipped in runtime.sha256. stdout belongs to the MCP client: messages go to
+# stderr only.
+set -eu
+
+PLUGIN="$(cd "$(dirname "$0")/.." && pwd)"
+VERSION="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$PLUGIN/plugin.json")"
+
+case "$(uname -s)" in
+  Darwin) os=darwin ;;
+  Linux) os=linux ;;
+  *) echo "nervura: this plugin runs on macOS and Linux only" >&2; exit 1 ;;
+esac
+case "$(uname -m)" in
+  arm64 | aarch64) arch=arm64 ;;
+  x86_64 | amd64) arch=x64 ;;
+  *) echo "nervura: unsupported processor $(uname -m)" >&2; exit 1 ;;
+esac
+
+name="nervura-$os-$arch"
+store="$HOME/.nervura/runtime"
+app="$store/$VERSION/$name"
+
+# The host's pid, for the server's orphan check: this script's parent.
+CODEGRAPH_HOST_PPID="${CODEGRAPH_HOST_PPID:-$PPID}"
+export CODEGRAPH_HOST_PPID
+
+if [ ! -x "$app/bin/nervura" ]; then
+  want="$(awk -v f="$name.tar.gz" '$2 == f { print $1 }' "$PLUGIN/runtime.sha256")"
+  if [ -z "$want" ]; then
+    echo "nervura: this plugin version has no pinned release for $os-$arch" >&2
+    exit 1
+  fi
+  base="${NERVURA_DOWNLOAD_BASE:-https://github.com/pdrivom/nervura/releases/download/v$VERSION}"
+  mkdir -p "$store/$VERSION"
+  tmp="$(mktemp -d "$store/$VERSION/download.XXXXXX")"
+  trap 'rm -rf "$tmp"' EXIT
+  trap 'exit 1' HUP INT TERM
+  echo "nervura: downloading $name $VERSION (first run only)" >&2
+  curl -fsSL "$base/$name.tar.gz" -o "$tmp/app.tar.gz"
+  if command -v sha256sum >/dev/null 2>&1; then
+    got="$(sha256sum < "$tmp/app.tar.gz" | cut -d' ' -f1)"
+  else
+    got="$(shasum -a 256 < "$tmp/app.tar.gz" | cut -d' ' -f1)"
+  fi
+  if [ "$got" != "$want" ]; then
+    echo "nervura: the download does not match its pinned SHA-256, so it was not used" >&2
+    exit 1
+  fi
+  tar -xzf "$tmp/app.tar.gz" -C "$tmp"
+  rm "$tmp/app.tar.gz"
+  # Making the link is the one step that can happen once. A session that loses
+  # the race uses the winner's copy, which is the same release.
+  if ln -sn "$(basename "$tmp")/$name" "$app" 2>/dev/null; then :; else rm -rf "$tmp"; fi
+  trap - EXIT HUP INT TERM
+fi
+
+exec "$app/bin/nervura" "$@"

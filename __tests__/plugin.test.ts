@@ -1,0 +1,82 @@
+/**
+ * The plugin folder: one version everywhere, and a launcher that runs only the
+ * release it is pinned to.
+ */
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { createHash } from 'crypto';
+import { execFileSync, spawn, spawnSync } from 'child_process';
+
+const ROOT = path.join(__dirname, '..');
+const json = (file: string) => JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8'));
+
+describe('plugin manifests', () => {
+  it('carry the package version and the plugin folder', () => {
+    const { version } = json('package.json');
+    for (const file of ['plugin/plugin.json', 'plugin/.claude-plugin/plugin.json', 'plugin/.codex-plugin/plugin.json']) {
+      expect(json(file)).toMatchObject({ name: 'nervura', version });
+    }
+    expect(json('.claude-plugin/marketplace.json').plugins[0].source).toBe('./plugin');
+    expect(json('.agents/plugins/marketplace.json').plugins[0].source.path).toBe('./plugin');
+  });
+});
+
+describe.runIf(process.platform !== 'win32')('plugin launcher', () => {
+  const name = `nervura-${process.platform}-${process.arch}`;
+  let temp: string;
+  let env: NodeJS.ProcessEnv;
+
+  beforeEach(() => {
+    temp = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-plugin-'));
+    fs.cpSync(path.join(ROOT, 'plugin'), path.join(temp, 'plugin'), { recursive: true });
+    const bin = path.join(temp, 'release', name, 'bin');
+    fs.mkdirSync(bin, { recursive: true });
+    fs.writeFileSync(path.join(bin, 'nervura'), '#!/bin/sh\necho "ran $*"\n', { mode: 0o755 });
+    execFileSync('tar', ['-czf', `${name}.tar.gz`, name], { cwd: path.join(temp, 'release') });
+    env = { ...process.env, HOME: path.join(temp, 'home'), NERVURA_DOWNLOAD_BASE: `file://${temp}/release` };
+    fs.mkdirSync(env.HOME!);
+  });
+
+  afterEach(() => {
+    fs.rmSync(temp, { recursive: true, force: true });
+  });
+
+  const launcher = () => path.join(temp, 'plugin', 'bin', 'nervura');
+  function pin(sha: string): void {
+    fs.writeFileSync(path.join(temp, 'plugin', 'runtime.sha256'), `${sha}  ${name}.tar.gz\n`);
+  }
+  function realSha(): string {
+    return createHash('sha256').update(fs.readFileSync(path.join(temp, 'release', `${name}.tar.gz`))).digest('hex');
+  }
+
+  it('downloads the pinned release once and passes its arguments on', () => {
+    pin(realSha());
+    const first = spawnSync(launcher(), ['serve', 'a b'], { env, encoding: 'utf8' });
+    expect(first.stdout).toBe('ran serve a b\n');
+    const again = spawnSync(launcher(), ['status'], { env: { ...env, NERVURA_DOWNLOAD_BASE: 'file:///nowhere' }, encoding: 'utf8' });
+    expect(again.stdout).toBe('ran status\n');
+  });
+
+  it('refuses a download that does not match, and one with no pin', () => {
+    for (const sha of ['0'.repeat(64), '']) {
+      pin(sha);
+      const run = spawnSync(launcher(), ['serve'], { env, encoding: 'utf8' });
+      expect(run.status).not.toBe(0);
+      expect(run.stdout).toBe('');
+    }
+  });
+
+  it('leaves one copy when several sessions start at once', async () => {
+    pin(realSha());
+    const codes = await Promise.all(
+      Array.from({ length: 5 }, () => new Promise((resolve) => {
+        spawn(launcher(), ['serve'], { env, stdio: 'ignore' }).on('close', resolve);
+      })),
+    );
+    expect(codes).toEqual([0, 0, 0, 0, 0]);
+    const store = path.join(env.HOME!, '.nervura', 'runtime', json('package.json').version);
+    expect(fs.readdirSync(store).filter((f) => f.startsWith('download.'))).toHaveLength(1);
+  });
+});

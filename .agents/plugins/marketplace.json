@@ -1,0 +1,12 @@
+{
+  "name": "nervura",
+  "interface": { "displayName": "Nervura" },
+  "plugins": [
+    {
+      "name": "nervura",
+      "source": { "source": "local", "path": "./plugin" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Developer tools"
+    }
+  ]
+}

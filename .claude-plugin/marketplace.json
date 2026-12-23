@@ -1,0 +1,11 @@
+{
+  "name": "nervura",
+  "owner": { "name": "pdrivom", "url": "https://github.com/pdrivom" },
+  "plugins": [
+    {
+      "name": "nervura",
+      "source": "./plugin",
+      "description": "A local code graph for coding agents."
+    }
+  ]
+}

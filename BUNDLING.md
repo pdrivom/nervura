@@ -31,8 +31,8 @@ Targets: `darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`, `win32-x64`,
 `.zip` (`node.exe` + a `.cmd` launcher).
 
 ```bash
-scripts/build-bundle.sh linux-x64            # -> release/codegraph-linux-x64.tar.gz
-scripts/build-bundle.sh win32-x64            # -> release/codegraph-win32-x64.zip
+scripts/build-bundle.sh linux-x64            # -> release/nervura-linux-x64.tar.gz
+scripts/build-bundle.sh win32-x64            # -> release/nervura-win32-x64.zip
 ```
 
 The Node runtime is the official nodejs.org release named by the script's
@@ -43,3 +43,24 @@ Because dropping better-sqlite3 left **zero native addons**, building a bundle i
 pure file-packaging — **any** target builds on **any** OS. Cross-compilation isn't a concern; only *run-testing* a
 bundle needs the target platform (or emulation, e.g. `docker run --platform
 linux/amd64`).
+
+## Release the plugin
+
+The plugin in [`plugin/`](plugin) holds no program. Its launcher downloads the archive for the
+user's platform from the GitHub release `v<version>` and runs it only if its SHA-256 matches
+`plugin/runtime.sha256`. While that file is empty, the launcher refuses to run.
+
+1. Set the same version in `package.json`, `plugin/plugin.json`, `plugin/.claude-plugin/plugin.json`
+   and `plugin/.codex-plugin/plugin.json`.
+2. Build `darwin-arm64`, `darwin-x64`, `linux-x64` and `linux-arm64`. The launcher does not support
+   Windows.
+3. Pin the archives:
+
+   ```bash
+   (cd release && shasum -a 256 nervura-*.tar.gz) > plugin/runtime.sha256
+   ```
+
+4. Commit, then create the GitHub release from that commit with exactly those archives. Building
+   again gives a different SHA-256.
+
+To test an unreleased bundle, set `NERVURA_DOWNLOAD_BASE` to a `file://` URL of the `release` folder.

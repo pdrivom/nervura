@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "nervura": {
+      "command": "/bin/sh",
+      "args": [
+        "-c",
+        "exec \"$(ls -td \"${CODEX_HOME:-$HOME/.codex}\"/plugins/cache/*/nervura/*/bin/nervura | head -1)\" serve --mcp"
+      ],
+      "env_vars": ["CODEX_HOME"]
+    }
+  }
+}
