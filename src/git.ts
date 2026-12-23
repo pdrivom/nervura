@@ -22,8 +22,8 @@ type GitOptions = Omit<ExecFileSyncOptions, 'env'> & { timeout: number };
  */
 export function git(args: string[], options: GitOptions): string {
   return execFileSync('git', ['-c', 'core.fsmonitor=', '-c', 'fetch.bundleURI=', ...args], {
-    windowsHide: true,
     ...options,
+    windowsHide: true,
     encoding: 'utf8',
     env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' },
   });

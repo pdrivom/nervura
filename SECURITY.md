@@ -18,6 +18,6 @@ An answer contains source code from the repository. Text in that code can try to
 
 ## Dependencies
 
-Every change, and `main` every day, is scanned for known vulnerabilities in the npm packages, the Rust crates and the bundled Node.js. A security fix is proposed when its advisory appears and merged automatically once the full test suite passes. Other updates wait a week and for a person, because a hijacked release is mostly found within days. A fix to a GitHub Action also waits for a person.
+Every change, and `main` every day, is scanned for known vulnerabilities in the npm packages, the Rust crates and the bundled Node.js. A security fix is proposed when its advisory appears and merged automatically once the full test suite passes. Other updates wait for a person, and all but Node.js also wait a week, because a hijacked release is mostly found within days. A fix to a GitHub Action also waits for a person.
 
 The tree-sitter grammars built into this repository are not covered by a scanner and are updated by hand.

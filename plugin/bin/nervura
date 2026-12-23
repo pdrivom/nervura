@@ -34,7 +34,10 @@ download() {
     exit 1
   fi
   base="${NERVURA_DOWNLOAD_BASE:-https://github.com/pdrivom/nervura/releases/download/v$VERSION}"
+  # Whoever can write to these folders chooses the program this script runs.
+  umask 077
   mkdir -p "$store/$VERSION"
+  chmod go-w "$HOME/.nervura" "$store" "$store/$VERSION"
   tmp="$(mktemp -d "$store/$VERSION/download.XXXXXX")"
   trap 'rm -rf "$tmp"' EXIT
   echo "nervura: downloading $name $VERSION (first run only)" >&2

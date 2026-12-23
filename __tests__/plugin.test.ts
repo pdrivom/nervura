@@ -59,6 +59,17 @@ describe.runIf(process.platform !== 'win32')('plugin launcher', () => {
     expect(again.stdout).toBe('ran status\n');
   });
 
+  it('keeps other accounts out of the folders it runs the program from', () => {
+    pin(realSha());
+    const nervura = path.join(env.HOME!, '.nervura');
+    fs.mkdirSync(nervura);
+    fs.chmodSync(nervura, 0o775);
+    const run = spawnSync('sh', ['-c', 'umask 002; exec "$0" serve', launcher()], { env, encoding: 'utf8' });
+    expect(run.stdout).toBe('ran serve\n');
+    const store = path.join(nervura, 'runtime', json('package.json').version);
+    for (const dir of [nervura, path.dirname(store), store]) expect(fs.statSync(dir).mode & 0o022).toBe(0);
+  });
+
   it('refuses a download that does not match, and one with no pin', () => {
     for (const sha of ['0'.repeat(64), '']) {
       pin(sha);

@@ -1,4 +1,4 @@
-# Groups named `security` and the Node.js update merge themselves once CI passes: merge-security-updates.yml.
+# Security updates, and Node.js security releases, merge themselves once CI passes: merge-security-updates.yml.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -8,7 +8,7 @@ updates:
     cooldown: { default-days: 7 }
     groups:
       security: { applies-to: security-updates, patterns: ['*'] }
-      npm: { patterns: ['*'], update-types: [minor, patch] }
+      routine: { patterns: ['*'], update-types: [minor, patch] }
     ignore:
       # The grammars stay at the revision the Rust parser has: both are updated together, by hand.
       - dependency-name: tree-sitter-wasms
@@ -22,13 +22,15 @@ updates:
     cooldown: { default-days: 7 }
     groups:
       security: { applies-to: security-updates, patterns: ['*'] }
-      cargo: { patterns: ['*'], update-types: [minor, patch] }
+      routine: { patterns: ['*'], update-types: [minor, patch] }
     ignore:
       - dependency-name: 'tree-sitter-*'
         update-types: ['version-update:semver-major', 'version-update:semver-minor', 'version-update:semver-patch']
   - package-ecosystem: docker # the Node.js in the bundle
     directory: /runtime
     schedule: { interval: daily }
+    # Docker has no security updates, so a Node.js security release arrives as an ordinary one.
+    cooldown: { default-days: 7, exclude: [node] }
     ignore:
       - dependency-name: node
         update-types: ['version-update:semver-major']

@@ -1,6 +1,6 @@
 name: Merge security updates
-# Merges a Dependabot security fix, or a new Node.js for the bundle, once the full
-# test suite has passed on it. It never checks out or runs code of the pull request.
+# Merges a Dependabot security fix, or a Node.js security release for the bundle, once
+# the full test suite has passed on it. It never checks out or runs code of the pull request.
 on:
   workflow_run:
     workflows: [CI]
@@ -26,7 +26,18 @@ jobs:
     steps:
       - run: |
           case "$BRANCH" in
-            dependabot/npm_and_yarn/security-* | dependabot/cargo/codegraph-kernel/security-* | dependabot/docker/runtime/node-24.*) ;;
+            dependabot/npm_and_yarn/* | dependabot/cargo/codegraph-kernel/*)
+              # Dependabot names a grouped security branch in one of three ways, always with a hash at the
+              # end. The groups of ordinary updates are called `routine`, and a single update ends in a version.
+              echo "$BRANCH" | grep -Eq '/(security|group-security-(npm_and_yarn|cargo)|npm_and_yarn|cargo)-[0-9a-f]{10}$' ||
+                { echo "$BRANCH is not a security update: waits for a person"; exit 0; } ;;
+            dependabot/docker/runtime/node-24.*)
+              shipped="v$(gh api -H 'Accept: application/vnd.github.raw' "repos/$GH_REPO/contents/runtime/Dockerfile" | sed -n 's/^FROM node://p')"
+              curl -fsSL https://nodejs.org/dist/index.json |
+                jq -e --arg shipped "$shipped" --arg new "v${BRANCH##*/node-}" '
+                  map(select(.version | startswith("v24."))) | (map(.version) | index($shipped)) as $old |
+                  (map(.version) | index($new)) as $at | $old and $at and (.[$at:$old] | any(.security))' ||
+                { echo "not a security release: waits for a person"; exit 0; } ;;
             *) echo "$BRANCH waits for a person"; exit 0 ;;
           esac
           number="$(gh pr list --head "$BRANCH" --state open --json number,author --jq '.[] | select(.author.login == "app/dependabot") | .number')"

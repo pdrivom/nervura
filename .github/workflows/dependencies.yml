@@ -20,11 +20,10 @@ jobs:
         with:
           node-version: 24
       - name: Known vulnerabilities in npm packages and Rust crates
-        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
+        # The published action runs this image by its tag, which can be moved.
+        uses: docker://ghcr.io/google/osv-scanner-action@sha256:126ac5c936e5bb0180f012faec3e6916e57fcf505dc333c6b5024fa9f7c19de9 # v2.8.1
         with:
-          scan-args: |-
-            --lockfile=package-lock.json
-            --lockfile=codegraph-kernel/Cargo.lock
+          args: --lockfile=package-lock.json --lockfile=codegraph-kernel/Cargo.lock
       - name: Security releases of the Node.js that ships in the bundle
         if: always()
         run: node scripts/check-bundled-node.mjs
