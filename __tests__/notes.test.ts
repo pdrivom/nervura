@@ -93,3 +93,17 @@ it('refuses a name with several symbols, a config key, and a long text', async (
   expect(() => addNote(cg, 'other', 'x'.repeat(301))).toThrow('301 characters');
   expect(() => addNote(cg, 'gone', 'x')).toThrow('no symbol');
 });
+
+it.runIf(process.platform !== 'win32')('trusts no notes another account could have written, and deletes none', async () => {
+  const cg = await index(project);
+  addNote(cg, 'parseToken', 'Keep the trim.');
+  const store = path.join(os.homedir(), '.nervura', 'notes');
+  fs.chmodSync(store, 0o777);
+  try {
+    expect(readNotes(cg)).toEqual([]);
+    expect(() => addNote(cg, 'other', 'More.')).toThrow('chmod go-w');
+  } finally {
+    fs.chmodSync(store, 0o700);
+  }
+  expect(readNotes(cg)).toHaveLength(1);
+});

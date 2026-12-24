@@ -9,8 +9,8 @@
  */
 import * as crypto from 'crypto';
 import * as fs from 'fs';
-import * as os from 'os';
 import * as path from 'path';
+import { isPrivateFolder, nervuraHome } from './directory';
 import { readRegularFileSync } from './file-limits';
 import { gitCommonDir } from './sync/worktree';
 import { isRegisteredWorktree } from './sync/worktree-seed';
@@ -60,7 +60,7 @@ function repositoryOf(projectRoot: string): { top: string; repository: string } 
 
 function storeOf(repository: string): string {
   const id = crypto.createHash('sha256').update(repository).digest('hex').slice(0, 16);
-  return path.join(os.homedir(), '.nervura', 'notes', `${path.basename(repository).replace(/[^\w.-]/g, '_')}-${id}.jsonl`);
+  return path.join(nervuraHome(), 'notes', `${path.basename(repository).replace(/[^\w.-]/g, '_')}-${id}.jsonl`);
 }
 
 function readStore(file: string): SymbolNote[] {
@@ -77,6 +77,8 @@ function readStore(file: string): SymbolNote[] {
 function changeStore<T>(projectRoot: string, change: (notes: SymbolNote[]) => { notes: SymbolNote[]; result: T }): T {
   const file = storeOf(repositoryOf(projectRoot).repository);
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  // Refused, never emptied as an index folder is: notes cannot be rebuilt.
+  if (!isPrivateFolder('notes')) throw new Error(`Another account could write to ${path.dirname(file)}. Take that permission away first (chmod go-w).`);
   const lock = new FileLock(`${file}.lock`);
   lock.acquire();
   try {
@@ -146,6 +148,7 @@ export function removeNote(projectRoot: string, id: string): boolean {
 
 /** The repository's notes, or those on the symbols `names` holds. */
 export function readNotes(project: Project, names?: ReadonlySet<string>): ReadNote[] {
+  if (!isPrivateFolder('notes')) return []; // none yet, or another account could have written them
   const root = project.getProjectRoot();
   const { top, repository } = repositoryOf(root);
   return readStore(storeOf(repository)).filter((note) => !names || names.has(note.name)).map((note) => ({
