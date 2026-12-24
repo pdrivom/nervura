@@ -136,9 +136,9 @@ describe.runIf(process.platform !== 'win32')('nervura uninstall', () => {
     }
     expect(await exit).toBe(0);
     for (const child of sessions) child.stdin!.end();
-    await new Promise((resolve) => setTimeout(resolve, 3000));
-    const left = execFileSync('ps', ['-axww', '-o', 'args='], { encoding: 'utf8' }).split('\n').filter((line) => line.includes('--mcp') && line.includes(project));
-    expect(left).toEqual([]);
+    const servers = () => execFileSync('ps', ['-axww', '-o', 'args='], { encoding: 'utf8' }).split('\n').filter((line) => line.includes('--mcp') && line.includes(project));
+    for (let i = 0; i < 100 && servers().length > 0; i++) await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(servers()).toEqual([]);
     expect(tree(home)).toEqual([]);
   });
 
@@ -148,10 +148,10 @@ describe.runIf(process.platform !== 'win32')('nervura uninstall', () => {
     const bin = path.join(base, 'bin');
     fs.mkdirSync(bin);
     fs.writeFileSync(path.join(bin, 'git'), '#!/bin/sh\nsleep 3\n', { mode: 0o755 });
-    const cut = spawn(process.execPath, [BIN, 'uninstall', '--yes'], { env: { ...env, PATH: `${bin}:${env.PATH}` }, stdio: 'ignore' });
+    const cut = spawn(process.execPath, [BIN, 'uninstall', '--yes'], { env: { ...env, PATH: `${bin}:${env.PATH}` }, stdio: 'ignore', detached: true });
     const exit = new Promise((resolve) => cut.on('exit', resolve));
     await new Promise((resolve) => setTimeout(resolve, 1500));
-    cut.kill('SIGKILL');
+    process.kill(-cut.pid!, 'SIGKILL'); // the command runs in a child of its own
     await exit;
     expect(run('uninstall', '--yes').status).toBe(0);
     expect(tree(home)).toEqual([]);
@@ -166,6 +166,16 @@ describe.runIf(process.platform !== 'win32')('nervura uninstall', () => {
     for (let i = 0; i < 3; i++) await ask();
     run('init', '--yes', project);
     expect(await ask()).toContain('function here');
+  });
+
+  it('removes nothing while a project is being indexed', () => {
+    run('init', '--yes', project);
+    const index = path.join(home, '.nervura', 'indexes', fs.readdirSync(path.join(home, '.nervura', 'indexes'))[0]!);
+    fs.writeFileSync(path.join(index, 'rebuild.pid'), JSON.stringify({ pid: process.pid, mode: 'rebuild', startedAt: Date.now(), ready: false }));
+    const refused = run('uninstall', '--yes');
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain('is being indexed');
+    expect(fs.existsSync(path.join(index, 'codegraph.db'))).toBe(true);
   });
 
   it('asks first, and removes nothing without an answer', () => {

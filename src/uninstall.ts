@@ -6,6 +6,7 @@ import { indexedProjects, isPrivateFolder, nervuraHome } from './directory';
 import { decodeLockInfo, getDaemonPidPath, type DaemonLockInfo } from './mcp/daemon-paths';
 import { stopAllDaemons } from './mcp/daemon-registry';
 import { describeProcess, isCodeGraphServerCommandLine } from './mcp/process-identity';
+import { releaseWriterLock, tryAcquireWriterLock } from './mcp/writer-lock';
 import { removeGitSyncHook } from './sync/git-hooks';
 
 export interface UninstallResult {
@@ -56,6 +57,21 @@ async function stopServers(projects: string[]): Promise<number[]> {
 }
 
 export async function uninstall(): Promise<UninstallResult> {
+  const projects = indexedProjects().map(({ project }) => project);
+  try {
+    // While this process holds a project's rebuild lock, no open session can start a server for it.
+    for (const project of projects) {
+      if (tryAcquireWriterLock(project, 'uninstall', 'rebuild.pid').kind === 'taken') {
+        throw new Error(`${project} is being indexed, or another uninstall is running. Run this again when that is done.`);
+      }
+    }
+    return await removeAll(projects);
+  } finally {
+    for (const project of projects) releaseWriterLock(project, 'rebuild.pid');
+  }
+}
+
+async function removeAll(projects: string[]): Promise<UninstallResult> {
   const home = nervuraHome();
   const link = fs.lstatSync(home, { throwIfNoEntry: false });
   const uid = process.getuid?.();
@@ -63,10 +79,9 @@ export async function uninstall(): Promise<UninstallResult> {
 
   const removed: string[] = [];
   const hooksUnknown = fs.existsSync(path.join(home, 'indexes')) && !isPrivateFolder('indexes');
-  const projects = indexedProjects().map(({ project }) => project);
   const sockets = leftoverSockets(recordedServers(projects).map(({ lock }) => lock.socketPath));
   // A session that serves itself is left alone: with its index gone it writes nothing.
-  let running = await stopServers(projects);
+  const running = await stopServers(projects);
   if (running.length > 0) return { removed, running, linkedTo: null, hooksUnknown };
 
   for (const project of projects) {
@@ -81,10 +96,6 @@ export async function uninstall(): Promise<UninstallResult> {
     fs.rmSync(socket, { force: true });
     removed.push(socket);
   }
-
-  // Again: the hooks take a while, and an open session may have started a new server meanwhile.
-  running = await stopServers(projects);
-  if (running.length > 0) return { removed, running, linkedTo: null, hooksUnknown };
 
   // The list of projects goes only now, so an interrupted uninstall can be run
   // again. The program itself can be in here too.
