@@ -130,6 +130,48 @@ export function saveOrder(o: string) { return o; }
     expect(text).toContain('Not shown, for size — chargeCard: src/payment.ts:2');
   });
 
+  it('adds the short functions its bodies call when there is room, and never a long one', async () => {
+    await index({
+      'src/login.ts': `import { sessionFor } from './session';
+export function login(user: string) { return sessionFor(user); }
+export function logout(user: string) { return audit(user); }
+export function audit(total: any) {
+${steps(80)}
+  return total;
+}
+`,
+      'src/session.ts': `export function sessionFor(user: string) { return stored(user); }
+export function stored(user: string) { return user + ':session'; }
+`,
+    });
+    const text = await explore('login logout');
+    const [asked, added] = text.split('\n\nCalled above:\n\n');
+    expect(asked).toContain('login — src/login.ts:2-2');
+    expect(added).toContain('sessionFor — src/session.ts:1-1');
+    expect(added).toContain("return user + ':session'");
+    expect(added).not.toContain('audit — ');
+    expect(text.length).toBeLessThanOrEqual(5000);
+  });
+
+  it('leaves the called functions out when what was asked for fills the answer', async () => {
+    await index({
+      'src/a.ts': `export function small() { return 1; }
+export function first(total: number) {
+${steps(150)}
+  return small() + total;
+}
+export function second(total: number) {
+${steps(150)}
+  return small() + total;
+}
+`,
+    });
+    const text = await explore('first second');
+    expect(text.length).toBeLessThanOrEqual(5000);
+    expect(text).toContain('first — src/a.ts');
+    expect(text).toContain('second — src/a.ts');
+  });
+
   it('marks a call the index guessed', async () => {
     await index({
       'src/bus.ts': `export class Bus {

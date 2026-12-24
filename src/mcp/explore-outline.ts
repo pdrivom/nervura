@@ -39,6 +39,9 @@ const PLACES_PER_NAME = 4;
 /** The longest any one line of places under the source may be. */
 const LIST_CHARS = 1200;
 const MAX_BRIDGES = 3;
+/** A function nobody asked for is added to spare room only whole, and only when it is this short. */
+const HELPER_CHARS = 600;
+const MAX_HELPERS = 6;
 
 export const CALL_KINDS: EdgeKind[] = ['calls', 'instantiates', 'navigates'];
 const CONTAINER_KINDS: ReadonlySet<NodeKind> = new Set<NodeKind>([
@@ -347,7 +350,10 @@ function footer(targets: ExploreTargets, joined: readonly string[], showsSource:
   ].filter(Boolean);
 }
 
-function readSection(ctx: OutlineContext, def: Node, around: Surroundings, codeOf: (path: string, lines: readonly string[]) => boolean[]): Section {
+/** Which lines of a file in `language` are code. */
+type CodeReader = (language: Node['language']) => (path: string, lines: readonly string[]) => boolean[];
+
+function readSection(ctx: OutlineContext, def: Node, around: Surroundings, codeOf: ReturnType<CodeReader>): Section {
   const file = ctx.readFile(def.filePath);
   const section: Section = { def, heading: heading(def, around, ctx.isTest), file, code: [], isCode: [], fullText: '', methods: null };
   if (file.state !== 'current') return section;
@@ -358,6 +364,38 @@ function readSection(ctx: OutlineContext, def: Node, around: Surroundings, codeO
   section.fullText = section.code.map((line) => numbered(file.lines, line)).join('\n');
   if (CONTAINER_KINDS.has(def.kind)) section.methods = methodsOf(ctx.cg, def);
   return section;
+}
+
+/**
+ * The short functions the shown bodies call, then the ones those call, whole,
+ * for as long as they fit in `room`: the next thing an agent opens a file for.
+ */
+function helpersOf(ctx: OutlineContext, kept: readonly Node[], around: Surroundings, room: number, codeIn: CodeReader): Section[] {
+  const seen = new Set(kept.map((node) => node.id));
+  const helpers: Section[] = [];
+  let left = room;
+  let from = kept;
+  let near = around;
+  for (let step = 0; step < 2 && from.length > 0; step++) {
+    if (step > 0) near = readSurroundings(ctx.cg, from);
+    const called = from.flatMap((node) => [...(near.calls.get(node.id) ?? [])].sort((a, b) => (a.line ?? 0) - (b.line ?? 0)))
+      .filter((edge) => edge.kind === 'calls' && edge.provenance !== 'heuristic');
+    const added: Node[] = [];
+    for (const { target } of called) {
+      const def = near.nodes.get(target);
+      if (!def || seen.has(target) || helpers.length >= MAX_HELPERS) continue;
+      seen.add(target);
+      if ((def.kind !== 'function' && def.kind !== 'method') || ctx.isTest(def)) continue;
+      const section = readSection(ctx, def, { ...near, callers: new Map() }, codeIn(def.language));
+      const cost = section.heading.length + section.fullText.length + 3;
+      if (section.file.state !== 'current' || section.fullText.length > HELPER_CHARS || cost > left) continue;
+      left -= cost;
+      helpers.push(section);
+      added.push(def);
+    }
+    from = added;
+  }
+  return helpers;
 }
 
 /** The first `maxFiles` files' definitions, and the rest. */
@@ -371,11 +409,12 @@ export async function renderOutline(ctx: OutlineContext, targets: ExploreTargets
   const { kept, left } = withinFiles(targets.shown, ctx.maxFiles);
   const around = readSurroundings(ctx.cg, kept);
   const codeByFile = new Map<string, boolean[]>();
-  const sections = kept.map((def) => readSection(ctx, def, around, (path, lines) => {
-    if (!codeByFile.has(path)) codeByFile.set(path, codeLines(lines, def.language));
+  const codeIn: CodeReader = (language) => (path, lines) => {
+    if (!codeByFile.has(path)) codeByFile.set(path, codeLines(lines, language));
     return codeByFile.get(path)!;
-  }));
-  const end = footer(targets, bridges(kept, around), sections.some((section) => section.file.state === 'current'));
+  };
+  const sections = kept.map((def) => readSection(ctx, def, around, codeIn(def.language)));
+  let end = footer(targets, bridges(kept, around), sections.some((section) => section.file.state === 'current'));
   const frame = [...sections.map((section) => section.heading), ...end].join('\n\n').length;
   const ceiling = ctx.maxChars - OVERFLOW_RESERVE_CHARS - MOVED_RESERVE_CHARS;
   const shares = shareOut(sections, Math.min(TARGET_CHARS, ceiling) - frame, ceiling - frame);
@@ -399,6 +438,16 @@ export async function renderOutline(ctx: OutlineContext, targets: ExploreTargets
     out.push(fitting);
     if (fitting === text && body.whole) {
       shown.push({ filePath: section.def.filePath, ranges: runsOf(section.code), chars: section.fullText.length });
+    }
+  }
+  if (notShown.length === 0 && ctx.maxFiles === undefined && kept.length > 0) {
+    const label = 'Called above:';
+    const helpers = helpersOf(ctx, kept, around, Math.min(TARGET_CHARS, ceiling) - used - label.length - 2, codeIn);
+    if (helpers.length > 0) {
+      out.push(label, ...helpers.map((helper) => `${helper.heading}\n${helper.fullText}`));
+      for (const helper of helpers) shown.push({ filePath: helper.def.filePath, ranges: runsOf(helper.code), chars: helper.fullText.length });
+      const alsoMatching = targets.alsoMatching.filter((node) => !helpers.some((helper) => helper.def.id === node.id));
+      end = footer({ ...targets, alsoMatching }, bridges(kept, around), true);
     }
   }
   if (notShown.length > 0) out.push(listLine('Not shown, for size', placesByName(notShown), OVERFLOW_RESERVE_CHARS));
