@@ -153,23 +153,43 @@ export function stored(user: string) { return user + ':session'; }
     expect(text.length).toBeLessThanOrEqual(5000);
   });
 
-  it('leaves the called functions out when what was asked for fills the answer', async () => {
+  it('gives the called functions only the room that what was asked for leaves', async () => {
+    const ids = Array.from({ length: 80 }, (_, i) => i);
+    const calls = ids.map((i) => `  helper${i}('the text that helper number ${i} is given');`).join('\n');
     await index({
-      'src/a.ts': `export function small() { return 1; }
-export function first(total: number) {
-${steps(150)}
-  return small() + total;
+      'src/a.ts': `${ids.map((i) => `export function helper${i}(text: string) { return text; }`).join('\n')}
+export function first() {
+${calls}
 }
-export function second(total: number) {
-${steps(150)}
-  return small() + total;
+export function second() {
+${calls}
 }
 `,
     });
+    // One file holds everything, so `maxFiles` changes nothing but the added functions.
+    const asked = (await explore('first second', { maxFiles: 1 })).split('\n\nCurrent source')[0]!;
     const text = await explore('first second');
+    expect(asked).toContain('first — src/a.ts');
+    expect(asked).toContain('second — src/a.ts');
+    expect(text.startsWith(asked)).toBe(true);
     expect(text.length).toBeLessThanOrEqual(5000);
-    expect(text).toContain('first — src/a.ts');
-    expect(text).toContain('second — src/a.ts');
+  });
+
+  it('adds no called function to an answer limited to a number of files, and none from a test', async () => {
+    await index({
+      'src/pay.ts': `import { fakeRate } from '../tests/rate';
+import { round } from './round';
+export function charge(total: number) { return round(total) * fakeRate(); }
+export function refund(total: number) { return round(total); }
+`,
+      'src/round.ts': 'export function round(total: number) { return Math.round(total); }\n',
+      'tests/rate.ts': 'export function fakeRate() { return 2; }\n',
+    });
+    const text = await explore('charge refund');
+    expect(text).toContain('Called above:');
+    expect(text).toContain('round — src/round.ts:1-1');
+    expect(text).not.toContain('fakeRate — ');
+    expect(await explore('charge refund', { maxFiles: 1 })).not.toContain('Called above:');
   });
 
   it('marks a call the index guessed', async () => {
