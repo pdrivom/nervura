@@ -38,6 +38,9 @@ import { attributeSourceBytes } from '../src/mcp/explore-diagnostics';
 import type { ExploreDiagnosticReport, ExploreDiagnosticFile } from '../src/mcp/explore-diagnostics';
 import { getCodeGraphDir } from '../src/directory';
 
+// The allocator, at the tier's ceiling: an answer sized to its names shows no helpers.
+process.env.CODEGRAPH_EXPLORE_NAMED_SIZING = '0';
+
 const FIXTURE_SRC = path.join(__dirname, 'fixtures', 'displacement-ts');
 const FILLER_FILES = 520;
 

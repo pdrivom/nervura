@@ -31,6 +31,9 @@ import CodeGraph from '../src/index';
 import { ToolHandler } from '../src/mcp/tools';
 import type { ExploreDiagnosticReport } from '../src/mcp/explore-diagnostics';
 
+// The allocator, at the tier's ceiling: an answer sized to its names shows no helpers.
+process.env.CODEGRAPH_EXPLORE_NAMED_SIZING = '0';
+
 const TARGET = 'lib/response.ts';
 const NAMED = ['sendBody', 'sendJson', 'renderView', 'redirectTo', 'sendFileStream'];
 const QUERY = NAMED.join(' ');

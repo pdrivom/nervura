@@ -183,7 +183,7 @@ const DEFINITION_KINDS: ReadonlySet<NodeKind> = new Set<NodeKind>([
  * `Big thing50 thing102` in Scala was anchored on the two methods and never
  * showed `object Big`.
  */
-const ANCHOR_KINDS: ReadonlySet<NodeKind> = new Set<NodeKind>([...DEFINITION_KINDS, 'module', 'namespace']);
+export const ANCHOR_KINDS: ReadonlySet<NodeKind> = new Set<NodeKind>([...DEFINITION_KINDS, 'module', 'namespace']);
 
 /** Definitions per answer: more is an overloaded name, which explore's general path ranks. */
 export const MAX_ONE_SYMBOL_DEFINITIONS = 3;

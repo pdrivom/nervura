@@ -679,3 +679,57 @@ describe('a name the answer has no room for', () => {
     }
   });
 });
+
+describe('what an answer to a list of names is spent on', () => {
+  let p: Project;
+  beforeAll(async () => {
+    p = await project({
+      'src/flow.ts': [
+        "import { store } from './store';",
+        filler('helperBefore', 30),
+        'export function firstStep(input: string): string {',
+        ...Array.from({ length: 60 }, (_, i) => `  const first${i} = input + ${i};`),
+        '  return secondStep(input);',
+        '}',
+        filler('helperBetween', 30),
+        'export function secondStep(input: string): string {',
+        ...Array.from({ length: 60 }, (_, i) => `  const second${i} = input + ${i};`),
+        '  return store(input) + helperBefore(input) + helperBetween(input);',
+        '}',
+        filler('helperAfter', 200), // past the size a file is sent whole at
+      ].join('\n'),
+      'src/store.ts': filler('store', 5),
+    });
+  });
+  afterAll(() => { p.cg.destroy(); fs.rmSync(p.dir, { recursive: true, force: true }); });
+
+  it('is the bodies named, whole, and none of the helpers around them', async () => {
+    const previous = process.env.CODEGRAPH_EXPLORE_MAX_CHARS;
+    delete process.env.CODEGRAPH_EXPLORE_MAX_CHARS;
+    try {
+      const text = await explore(p, 'firstStep secondStep');
+      for (const line of ['const first0 ', 'const first59 ', 'const second0 ', 'const second59 ']) expect(text).toContain(line);
+      expect(text).not.toContain("'helperBefore:");
+      expect(text).not.toContain("'helperBetween:");
+      expect(text).not.toContain("'helperAfter:");
+    } finally {
+      if (previous !== undefined) process.env.CODEGRAPH_EXPLORE_MAX_CHARS = previous;
+    }
+  });
+});
+
+describe('a name with too many definitions to show', () => {
+  it('is named in the answer, with a place to start', async () => {
+    const files: Record<string, string> = { 'src/one.ts': filler('parseX', 40) };
+    for (let i = 0; i < 6; i++) files[`src/many${i}.ts`] = filler('runMany', 40);
+    for (let i = 0; i < 3; i++) files[`src/load${i}.ts`] = filler('loadThing', 40);
+    const p = await project(files);
+    try {
+      const text = await explore(p, 'runMany loadThing parseX');
+      expect(text).toMatch(/runMany \(src\/many\d\.ts:1\)/);
+    } finally {
+      p.cg.destroy();
+      fs.rmSync(p.dir, { recursive: true, force: true });
+    }
+  });
+});

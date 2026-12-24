@@ -96,6 +96,7 @@ import {
   symbolsInSpans,
 } from './explore-dedup';
 import {
+  ANCHOR_KINDS,
   namedSymbolAnchors,
   type NamedSymbolAnchors,
   oneSymbolDefinitions,
@@ -4388,9 +4389,11 @@ export class ToolHandler {
      * the agent took that as the tool having found the wrong method.
      */
     leadingIds: Iterable<string> = [],
+    /** Caller files listed per symbol before "+N more". */
+    codeFileCap = 4,
   ): string {
     const ROOT_CAP = 5; // only the symbols the query actually targeted
-    const FILE_CAP = 4; // caller files listed per symbol before "+N more"
+    const FILE_CAP = 4; // view and test files listed per symbol before "+N more"
     const TEMPLATE_VIEW_FILE = /\.(?:cshtml|razor|vue|svelte|astro)$/i;
     const MEANINGFUL = new Set<string>([
       'function', 'method', 'class', 'interface', 'struct', 'union', 'trait', 'protocol',
@@ -4427,8 +4430,8 @@ export class ToolHandler {
       // behind four `.js` files. "Which views use this?" gets its own slot.
       const viewFiles = nonTest.filter((f) => TEMPLATE_VIEW_FILE.test(f));
       const codeFiles = nonTest.filter((f) => !TEMPLATE_VIEW_FILE.test(f));
-      const shown = codeFiles.slice(0, FILE_CAP).map((f) => `\`${f}\``).join(', ');
-      const more = codeFiles.length > FILE_CAP ? ` +${codeFiles.length - FILE_CAP} more` : '';
+      const shown = codeFiles.slice(0, codeFileCap).map((f) => `\`${f}\``).join(', ');
+      const more = codeFiles.length > codeFileCap ? ` +${codeFiles.length - codeFileCap} more` : '';
       const views = viewFiles.length > 0
         ? `${codeFiles.length > 0 ? ';' : ' in'} ${viewFiles.length} view${viewFiles.length === 1 ? '' : 's'}: ${viewFiles.slice(0, FILE_CAP).map((f) => `\`${f}\``).join(', ')}${viewFiles.length > FILE_CAP ? ` +${viewFiles.length - FILE_CAP}` : ''}`
         : '';
@@ -4747,6 +4750,9 @@ export class ToolHandler {
     // anchor's file and printed `spring.datasource.password=sk-live-…` for a
     // query that named the key; `config-secret-redaction.test.ts` caught it.
     const shownDefs = (anchors?.defs ?? []).filter((def) => !isConfigLeafNode(def));
+    // A name with more definitions than an anchor may have is not shown, so the answer has to say so.
+    const askedDefs = [...shownDefs, ...(anchors?.written ?? []).filter((name) => !anchors!.names.includes(name))
+      .flatMap((name) => cg.getNodesByName(name)).filter((def) => ANCHOR_KINDS.has(def.kind) && !isConfigLeafNode(def))];
     const anchorFiles = new Set<string>(shownDefs.map((def) => def.filePath));
     if (anchors && args.maxFiles === undefined) maxFiles = clamp(anchorFiles.size, 1, 20);
 
@@ -5795,7 +5801,7 @@ export class ToolHandler {
     // Blast radius (always-on, compact): for the entry symbols, who depends on
     // them + which tests cover them — locations only, no source — so the agent
     // knows what to update/verify before editing without a separate call.
-    const blastRadius = this.buildBlastRadiusSection(cg, subgraph, exactNodeIds);
+    const blastRadius = this.buildBlastRadiusSection(cg, subgraph, exactNodeIds, anchors ? 1 : 4);
     if (blastRadius) lines.push(blastRadius);
 
     // Relationship map — show how symbols connect
@@ -5844,6 +5850,29 @@ export class ToolHandler {
 
     // The symbols the question is about: exact targets, the named ones, the spine.
     const questionIds = new Set([...exactNodeIds, ...flow.pathNodeIds, ...flow.namedNodeIds]);
+    /**
+     * What an anchored answer shows, and all it shows: the definitions named and
+     * the path between them. The helpers, siblings and namesakes around them took
+     * most of a small answer, and the agent then read the named body from the file.
+     * A name with more definitions than an anchor may have keeps the ones the flow
+     * chose. Null for any other query.
+     */
+    let askedIds: Set<string> | null = null;
+    if (anchors) {
+      const anchored = new Set(anchors.defs.map((def) => def.name));
+      askedIds = new Set([
+        ...anchors.defs.map((def) => def.id), ...exactNodeIds, ...flow.pathNodeIds, ...flow.uniqueNamedNodeIds,
+        ...[...flow.namedNodeIds].filter((id) => !anchored.has(cg.getNode(id)?.name ?? '')),
+      ]);
+      const holding = new Set([...askedIds].map((id) => cg.getNode(id)?.filePath));
+      const kept = sortedFiles.filter(([fp]) => holding.has(fp));
+      if (kept.length > 0) sortedFiles.splice(0, sortedFiles.length, ...kept);
+    }
+    /** Lines a file holds of what was asked for: what its share of an anchored answer is worth. */
+    const askedLines = (fp: string): number => [...askedIds ?? []].reduce((sum, id) => {
+      const n = cg.getNode(id);
+      return n?.filePath === fp && n.kind !== 'file' ? sum + n.endLine - n.startLine + 1 : sum;
+    }, 0);
     /**
      * The lines a WINDOW of an oversize body must reach: an anchored line
      * inside it, the spine's next-hop call, and every call it makes into
@@ -5908,7 +5937,7 @@ export class ToolHandler {
     const allocation = allocateExploreBudget(
       sortedFiles.map(([fp, group]) => ({
         path: fp,
-        score: group.score,
+        score: askedIds ? askedLines(fp) : group.score,
         // A pinned file's bytes are worth full price by definition — the agent
         // asked for the file itself, generated/test or not.
         worth: pinnedSet.has(fp) ? 1 : rankPenalty(fp),
@@ -6753,6 +6782,9 @@ export class ToolHandler {
           && (onSpineGodFile || (!hasSpineNode && isPolymorphicSibling(group.nodes) && !spared))) {
         const syms = group.nodes
           .filter(n => isListedSymbol(n) && n.startLine > 0)
+          // Of an anchored query: what it asked for, and the members of a type it named.
+          .filter((n, _, all) => !askedIds || askedIds.has(n.id) || all.some((type) => askedIds.has(type.id)
+            && !CALLABLE_BODY.has(type.kind) && type.startLine <= n.startLine && n.endLine <= type.endLine))
           .sort((a, b) => a.startLine - b.startLine);
         // Pass 1: choose which symbols get a FULL body, by priority, greedily within
         // a per-file body cap — so one huge family file can't body every named method
@@ -6902,7 +6934,7 @@ export class ToolHandler {
           // spiral (the agent Read the skeletonized file, then kept digging).
           // CLAUDE.md: explore output must never tell the agent to Read.
           const tag = bodyIds.size + bodyWindows.size > 0
-            ? 'focused (the methods you named in full, the rest as signatures — nervura_explore a signature by name for its body; do NOT Read)'
+            ? askedIds ? 'focused (only what you named — nervura_explore another name for its body)' : 'focused (the methods you named in full, the rest as signatures — nervura_explore a signature by name for its body; do NOT Read)'
             : 'skeleton (signatures only — nervura_explore a name for its full body; do NOT Read)';
           // Dedup runs on the per-symbol parts, so a body the agent already has
           // becomes a pointer while the signature map around it survives intact
@@ -7164,6 +7196,8 @@ export class ToolHandler {
         named?: boolean;
         /** A symbol's own range, as opposed to an edge line or an anchored span. */
         definition?: boolean;
+        /** See `askedIds`. */
+        asked?: boolean;
       }> = [...rangeNodes.values()]
         // Drop whole-file envelope nodes (containers covering >50% of the file).
         .filter(n => !(ENVELOPE_KINDS.has(n.kind) && (n.endLine - n.startLine + 1) > fileLines.length * 0.5))
@@ -7182,7 +7216,7 @@ export class ToolHandler {
           return {
             start: n.startLine, end: n.endLine, name: n.name, kind: n.kind, importance,
             spine: flow.pathNodeIds.has(n.id), spineCallLine: flow.spineCallSites.get(n.id), qualifiedName: n.qualifiedName,
-            named: namedSeedIds.has(n.id) || flow.namedNodeIds.has(n.id), definition: true,
+            named: namedSeedIds.has(n.id) || flow.namedNodeIds.has(n.id), definition: true, asked: askedIds?.has(n.id),
           };
         });
 
@@ -7202,7 +7236,7 @@ export class ToolHandler {
           ranges.push({
             start: n.startLine, end: Math.min(n.endLine, n.startLine + NAMED_ENVELOPE_OPENING_LINES - 1),
             name: n.name, kind: n.kind, importance: 9, spine: false, qualifiedName: n.qualifiedName,
-            named: true, definition: false,
+            named: true, definition: false, asked: true,
           });
         }
       }
@@ -7237,6 +7271,8 @@ export class ToolHandler {
         const end = Math.min(span.end, fileLines.length);
         ranges.push({ start: span.start, end, name: `lines ${span.start}-${end}`, kind: 'range', importance: EXACT_IMPORTANCE, spine: false });
       }
+
+      if (askedIds && ranges.some((r) => r.asked)) ranges.splice(0, ranges.length, ...ranges.filter((r) => r.asked));
 
       ranges.sort((a, b) => a.start - b.start);
 
@@ -7299,7 +7335,7 @@ export class ToolHandler {
       // token cost on small projects. We pick clusters in priority order
       // until the per-file char cap is hit. Truly enormous single clusters
       // get tail-trimmed with a marker.
-      const contextPadding = 3;
+      const contextPadding = askedIds ? 1 : 3; // one line still shows a decorator
       // An oversize spine method (the call path runs THROUGH a god-method — n8n's
       // processRunExecutionData is 962 lines) is windowed to its next-hop CALL site
       // plus the signature head, NOT dumped whole. Without this the method is too big
@@ -8235,7 +8271,9 @@ export class ToolHandler {
       const peripheralFiles = [...fileGroups.entries()]
         .filter(([fp, group]) => group.score < scoreFloor && !rankedPaths.has(fp))
         .sort((a, b) => b[1].score - a[1].score);
-      const remainingFiles = [...remainingRelevant, ...peripheralFiles];
+      const remainingFiles = budget.includeAdditionalFiles
+        ? [...remainingRelevant, ...peripheralFiles]
+        : remainingRelevant.filter(([fp]) => cliffedFiles.has(fp));
       for (const [filePath, group] of remainingFiles.slice(0, POINTER_MAX_FILES)) {
         pointerEntries.push(pointerLineFor(filePath, group.nodes));
       }
@@ -8384,7 +8422,7 @@ export class ToolHandler {
     }
     summaryLine += setAsideNote;
     finalText = finalText.replace(SUMMARY_SENTINEL, summaryLine);
-    finalText += unmentionedNamesNote(shownDefs, finalText);
+    finalText += unmentionedNamesNote(askedDefs, finalText);
 
     // Emit the allocation diagnostic from the FINAL text, so per-file bytes and
     // shares account for the hard-ceiling truncation above (CG-4).
@@ -8427,10 +8465,9 @@ export class ToolHandler {
       if (mine.size < new Set(shownDefs.map((def) => def.name)).size) {
         const general = await this.handleExplore(args, false);
         const theirs = namedSymbolsShown(shownDefs, [...(general[EXPLORE_EMISSION_KEY]?.files ?? []), ...held]);
-        const generalShowsMore = [...theirs].some((name) => !mine.has(name));
-        if (generalShowsMore) {
+        if (theirs.size > mine.size) {
           const block = general.content[0];
-          if (block?.type === 'text') block.text += unmentionedNamesNote(shownDefs, block.text);
+          if (block?.type === 'text') block.text += unmentionedNamesNote(askedDefs, block.text);
           return general;
         }
       }
