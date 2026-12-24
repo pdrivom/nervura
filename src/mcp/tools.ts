@@ -104,6 +104,8 @@ import {
   renderOneSymbolAnswer,
   type OneSymbolAnswer,
 } from './explore-one-symbol';
+import { readSourceFile, renderOutline, type SourceFile } from './explore-outline';
+import { exploreTargets } from './explore-targets';
 
 /**
  * An expected, recoverable "codegraph can't serve this" condition — most
@@ -412,6 +414,12 @@ export function unmentionedNamesNote(defs: readonly Node[], text: string): strin
 
 /** Lines shown of a container an anchored query named, whose whole range is not rendered. */
 const NAMED_ENVELOPE_OPENING_LINES = 3;
+
+/**
+ * The cap when the host sets none. At or below it an answer is an outline
+ * (`explore-outline.ts`); a host that sets more asked for the source around it.
+ */
+export const DEFAULT_EXPLORE_CAP_CHARS = 8000;
 
 /** The least a capped answer may be: its frame, and a function or two of source. */
 export const MIN_EXPLORE_CAP_CHARS = 6000;
@@ -1997,7 +2005,7 @@ export const tools: ToolDefinition[] = [
   },
   {
     name: 'nervura_explore',
-    description: 'Code graph lookup. Give it symbol or file names (best) or a short question. Returns the call path between the names with the line of each call, who calls them, and their current line-numbered source. Use it for how code connects: flows, callers, what a change affects. For one literal string or setting, grep is cheaper.',
+    description: 'Code graph lookup. Give it symbol or file names (best) or a short question. Returns their current line-numbered source, who calls them, and where each call inside leads. A long body comes as its calls, conditions and returns only. Use it for how code connects: flows, callers, what a change affects. For one literal string or setting, grep is cheaper.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -4654,7 +4662,7 @@ export class ToolHandler {
     } catch {
       budget = getExploreOutputBudget(Infinity);
     }
-    budget = cappedExploreBudget(budget, process.env.CODEGRAPH_EXPLORE_MAX_CHARS ?? '8000');
+    budget = cappedExploreBudget(budget, process.env.CODEGRAPH_EXPLORE_MAX_CHARS ?? String(DEFAULT_EXPLORE_CAP_CHARS));
     let maxFiles = clamp((args.maxFiles as number) || budget.defaultMaxFiles, 1, 20);
 
     // File paths named in the query become PINNED files: guaranteed admission,
@@ -4714,6 +4722,10 @@ export class ToolHandler {
     if (pinnedFiles.length === 0 && unresolvedPathSpans.length === 0 && lineAnchors.length === 0) {
       const oneSymbol = this.exploreOneSymbol(cg, matchQuery, query, projectRoot, budget, maxFiles, indexedFileCount);
       if (oneSymbol) return oneSymbol;
+      if (budget.maxOutputChars <= DEFAULT_EXPLORE_CAP_CHARS) {
+        const outline = await this.exploreOutline(cg, matchQuery, query, projectRoot, budget, args.maxFiles === undefined ? undefined : maxFiles, indexedFileCount);
+        if (outline) return outline;
+      }
     }
 
     // A query that names two or more symbols the index defines —
@@ -8577,6 +8589,64 @@ export class ToolHandler {
       files,
       sourceBytes: files.reduce((sum, f) => sum + f.bytes, 0),
       responseBytes: answer.text.length,
+    };
+    return result;
+  }
+
+  /**
+   * The default answer to a query that names several symbols or asks a question
+   * (see `explore-outline.ts`). Null hands the query to the general path: one
+   * name, no match, or a named definition whose file changed since it was
+   * indexed, which that path knows how to show.
+   */
+  private async exploreOutline(
+    cg: CodeGraph,
+    matchQuery: string,
+    query: string,
+    projectRoot: string,
+    budget: ExploreOutputBudget,
+    maxFiles: number | undefined,
+    indexedFileCount: number,
+  ): Promise<ToolResult | null> {
+    const oneName = oneSymbolQueryName(matchQuery);
+    if (oneName && cg.getNodesByName(oneName).length > 0) return null;
+    const isTest = this.testCodeReading(cg);
+    const targets = exploreTargets(cg, matchQuery, isTest);
+    if (!targets) return null;
+
+    const read = new Map<string, SourceFile>();
+    const readFile = (filePath: string): SourceFile => {
+      let file = read.get(filePath);
+      if (!file) read.set(filePath, (file = readSourceFile(cg, projectRoot, filePath)));
+      return file;
+    };
+    if (targets.named.some((def) => readFile(def.filePath).state === 'changed')) return null;
+
+    const unseen = cg.getUnseenNames(targets.undefinedNames);
+    const note = unseen.length > 0 ? `${notInIndexNote(unseen, true)}\n\n` : '';
+    const answer = await renderOutline(
+      { cg, maxChars: budget.maxOutputChars - note.length, maxFiles, readFile, isTest },
+      { ...targets, undefinedNames: targets.undefinedNames.filter((name) => !unseen.includes(name)) },
+    );
+    const text = note + answer.text;
+    ExploreDiagnostics.start(query, projectRoot, budget, maxFiles ?? budget.defaultMaxFiles, indexedFileCount)
+      ?.finishDirect('outline', text, budget.maxOutputChars);
+    const result = this.answerResult(cg, text, answer.files);
+    const files: ExploreFileEmission[] = answer.shown.map(({ filePath, ranges, chars }) => {
+      const file = readFile(filePath);
+      return {
+        path: filePath,
+        ranges,
+        bytes: chars,
+        fingerprint: file.state === 'current' ? fileFingerprint(file.content) : undefined,
+      };
+    });
+    result[EXPLORE_EMISSION_KEY] = {
+      projectRoot,
+      query,
+      files,
+      sourceBytes: files.reduce((sum, f) => sum + f.bytes, 0),
+      responseBytes: text.length,
     };
     return result;
   }

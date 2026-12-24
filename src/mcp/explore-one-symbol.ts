@@ -34,7 +34,7 @@ import type { UnresolvedReference } from '../types';
  * it, and the question's own scaffolding. Lowercase only: `User` or `Value`
  * written by the agent is a name, never one of these.
  */
-const QUESTION_WORDS: ReadonlySet<string> = new Set([
+export const QUESTION_WORDS: ReadonlySet<string> = new Set([
   // the relation asked for
   'caller', 'callers', 'callee', 'callees', 'call', 'calls', 'called', 'calling',
   'use', 'uses', 'used', 'usage', 'usages', 'using', 'user', 'users',

@@ -21,8 +21,9 @@ export const SERVER_INSTRUCTIONS = `# Nervura: an index of this project's symbol
 
 Use \`nervura_explore\` when the question is how code connects: a flow from X to Y, who calls X, what a change to X affects, or where a feature lives. Name the symbols you know; name both ends of a flow. One call usually answers it. Use grep for one literal string, config or docs.
 
-- The source it returns is the current file with line numbers. Edit from it; do not read or grep the same lines again.
-- "Not shown above" or a gap marker means the text was cut to save space. Ask again with those names.
+- The source it returns is the current file with line numbers; a gap in the numbers is a comment left out. Edit from it; do not read or grep the same lines again.
+- A long function comes as its calls, conditions and returns, each with its line; that is enough to follow a flow. For more of it, ask for that name alone.
+- "Not shown" names what was left out to save space. Ask again with those names.
 - If the answer says a file changed after indexing, read that file.
 - If it says the project is not indexed, use your other tools for the rest of the session. Indexing (\`nervura init\`) is the user's choice.
 `;
@@ -42,9 +43,8 @@ Use \`nervura_explore\` when the question is how code connects: a flow from X to
 export const SERVER_INSTRUCTIONS_NO_ROOT_INDEX = `# Nervura — available (per-project; pass projectPath)
 
 Nervura is a SQLite knowledge graph of a codebase's symbols, edges, and
-files (30+ languages): one \`nervura_explore\` call returns the verbatim, line-numbered source
-of the relevant symbols PLUS the call paths between them and a blast-radius
-summary — replacing a grep + Read loop with one round-trip.
+files (30+ languages): one \`nervura_explore\` call returns the current, line-numbered source
+of the relevant symbols, who calls them and where each call inside leads — replacing a grep + Read loop with one round-trip.
 
 The project this server started in is not indexed, so there is no
 default project — but the tools are available and work **per project**:

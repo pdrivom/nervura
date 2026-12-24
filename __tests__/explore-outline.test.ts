@@ -1,0 +1,346 @@
+/**
+ * The default answer to several names or a question: an outline of the
+ * definitions asked about. The test setup raises the cap, which asks for full
+ * source, so every test here runs with no cap configured.
+ */
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import CodeGraph from '../src/index';
+import { codeLines } from '../src/mcp/code-lines';
+import { DEFAULT_EXPLORE_CAP_CHARS, ToolHandler } from '../src/mcp/tools';
+
+const LEGEND = '→ is where a call leads';
+const configured = process.env.CODEGRAPH_EXPLORE_MAX_CHARS;
+let dir: string;
+let cg: CodeGraph;
+
+beforeAll(() => { delete process.env.CODEGRAPH_EXPLORE_MAX_CHARS; });
+afterAll(() => { process.env.CODEGRAPH_EXPLORE_MAX_CHARS = configured; });
+beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-outline-')); });
+afterEach(() => {
+  cg?.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+async function index(files: Record<string, string>): Promise<void> {
+  for (const [name, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    fs.writeFileSync(path.join(dir, name), text);
+  }
+  cg = await CodeGraph.init(dir, { index: true });
+}
+
+async function explore(query: string, args: Record<string, unknown> = {}): Promise<string> {
+  const result = await new ToolHandler(cg).execute('nervura_explore', { query, ...args });
+  expect(result.isError).toBeFalsy();
+  return result.content[0]!.text!;
+}
+
+const steps = (n: number) => Array.from({ length: n }, (_, i) => `  total += ${i} * total; // step ${i}`).join('\n');
+
+const SHOP = {
+  'src/order.ts': `import { chargeCard } from './payment';
+/** Places an order. */
+export function placeOrder(total: number, paid: boolean) {
+  // the card is charged once
+  if (!paid) {
+    chargeCard(total);
+  }
+  return total;
+}
+export function longOrder(total: number, paid: boolean) {
+${steps(150)}
+  if (!paid) {
+    chargeCard(total);
+  }
+  if (total < 0) throw new Error('negative');
+  return total;
+}
+`,
+  'src/payment.ts': `/** Takes the money for an order from the customer's bank. */
+export function chargeCard(total: number) {
+  return total * 2;
+}
+export class RefundDesk {
+  open() { return 1; }
+  giveMoneyBack(total: number) {
+${steps(40)}
+    return total;
+  }
+}
+`,
+};
+
+describe('several names', () => {
+  it('shows each body with its file, lines and callers, and leaves comments out', async () => {
+    await index(SHOP);
+    const text = await explore('placeOrder chargeCard');
+    expect(text).toContain('placeOrder — src/order.ts:3-9');
+    expect(text).toContain('3\texport function placeOrder(total: number, paid: boolean) {');
+    expect(text).toContain('6\t    chargeCard(total);');
+    expect(text).not.toContain('the card is charged once');
+    expect(text).toContain('chargeCard — src/payment.ts:2-4  (called from placeOrder src/order.ts:6; longOrder src/order.ts:162)');
+    expect(text).toContain(LEGEND);
+  });
+
+  it('cuts a long body to its calls, conditions and raises, and says that it did', async () => {
+    await index({ ...SHOP, 'src/order.ts': SHOP['src/order.ts'].replace(steps(150), steps(400)) });
+    const text = await explore('longOrder RefundDesk');
+    expect(text).toMatch(/^\d+\tchargeCard\(total\);  → chargeCard src\/payment\.ts:2  \[if !paid\]$/m);
+    expect(text).toMatch(/^\d+\tif \(total < 0\) throw new Error\('negative'\);/m);
+    expect(text).toMatch(/^… cut: \d+ of 407 lines shown/m);
+    expect(text).toContain('methods: open:6 giveMoneyBack:7');
+    expect(text.length).toBeLessThan(DEFAULT_EXPLORE_CAP_CHARS);
+  });
+
+  it('names every definition and stays under the cap, however many are asked for', async () => {
+    const names = Array.from({ length: 90 }, (_, i) => `stepNumber${i}`);
+    await index({ 'src/steps.ts': names.map((name) => `export function ${name}(total: number) {\n${steps(30)}\n  return total;\n}`).join('\n') });
+    const text = await explore(names.join(' '));
+    expect(text.length).toBeLessThanOrEqual(DEFAULT_EXPLORE_CAP_CHARS);
+    expect(text).toMatch(/^Not shown, for size — stepNumber\d+: src\/steps\.ts:\d+ .*\| \+\d+ more$/m);
+    const few = await explore(names.slice(0, 8).join(' '));
+    for (const name of names.slice(0, 8)) expect(few).toMatch(new RegExp(`^\\d+\\texport function ${name}\\(`, 'm'));
+  });
+
+  it('names the step between two functions that the query did not name', async () => {
+    await index({
+      'src/orders.ts': `export function receiveOrder(o: string) { return checkOrder(o); }
+export function checkOrder(o: string) { return saveOrder(o); }
+export function saveOrder(o: string) { return o; }
+`,
+    });
+    expect(await explore('receiveOrder saveOrder')).toContain('Joined by — receiveOrder → checkOrder src/orders.ts:2 → saveOrder');
+    expect(await explore('receiveOrder checkOrder saveOrder')).not.toContain('Joined by');
+  });
+
+  it('says which names the index does not have', async () => {
+    await index(SHOP);
+    const text = await explore('placeOrder chargeCard shipParcel');
+    expect(text).toContain('**Not in the index:** `shipParcel`');
+    expect(text).toContain('placeOrder — src/order.ts');
+  });
+
+  it('shows source from no more files than asked, and lists the rest', async () => {
+    await index(SHOP);
+    const text = await explore('placeOrder chargeCard', { maxFiles: 1 });
+    expect(text).toContain('placeOrder — src/order.ts:3-9');
+    expect(text).toContain('Not shown, for size — chargeCard: src/payment.ts:2');
+  });
+
+  it('marks a call the index guessed', async () => {
+    await index({
+      'src/bus.ts': `export class Bus {
+  private callbacks: Array<() => void> = [];
+  onUpdate(cb: () => void) { this.callbacks.push(cb); }
+  triggerUpdate() { for (const cb of this.callbacks) cb(); }
+}
+`,
+      'src/app.ts': `import { Bus } from './bus';
+export class App {
+  bus = new Bus();
+  start() { this.bus.onUpdate(this.repaint); }
+  repaint() { return 1; }
+}
+`,
+    });
+    const guessed = cg.getNodesByName('triggerUpdate').flatMap((n) => cg.getOutgoingEdges(n.id)).filter((e) => e.provenance === 'heuristic');
+    expect(guessed.length).toBeGreaterThan(0);
+    expect(await explore('triggerUpdate onUpdate')).toContain('→ ~repaint src/app.ts:5');
+    expect(await explore('repaint onUpdate')).toContain('called from ~Bus.triggerUpdate src/bus.ts:');
+  });
+});
+
+describe('a question in words', () => {
+  it('finds the definition by its words and lists the runners-up in one line', async () => {
+    const shops = Object.fromEntries(Array.from({ length: 12 }, (_, i) =>
+      [`src/shop${i}.ts`, `export function moneyShop${i}(a: number) { return a; }\n`]));
+    await index({ ...SHOP, ...shops });
+    const text = await explore('where do we take the money from the bank of a customer');
+    expect(text.split('\n')[0]).toContain('chargeCard — src/payment.ts:2-4');
+    expect(text.split('\n').filter((line) => line.startsWith('Also matching — '))).toHaveLength(1);
+  });
+
+  it('starts with the definition a name in it means, tests after the code they test', async () => {
+    await index({ ...SHOP, '__tests__/payment.test.ts': 'export function moneyFromBank() { return 1; }\n' });
+    const text = await explore('how does placeOrder get the money from the bank');
+    expect(text.split('\n')[0]).toContain('placeOrder — src/order.ts');
+    expect(text.indexOf('chargeCard — ')).toBeLessThan(text.indexOf('moneyFromBank — '));
+  });
+
+  it('shows test code when nothing else is called that', async () => {
+    await index({ ...SHOP, '__tests__/payment.test.ts': 'export function makeFakeBank() { return 1; }\n' });
+    expect(await explore('what is makeFakeBank there to help with')).toContain('1\texport function makeFakeBank()');
+  });
+
+  it('ranks hand-written code before generated code', async () => {
+    await index({
+      'src/bank.pb.ts': 'export function moneyFromBankCustomer() { return 1; }\n',
+      'src/payment.ts': SHOP['src/payment.ts'],
+    });
+    const text = await explore('take the money from the bank of a customer');
+    expect(text.indexOf('chargeCard — ')).toBe(0);
+    expect(text).toContain('moneyFromBankCustomer');
+  });
+
+  it('finds a constant, and lists a settings field that has no definition of its own', async () => {
+    await index({
+      'src/settings.ts': `export const RETRY_LIMIT = 3;\nexport const settings = {\n${Array.from({ length: 60 }, (_, i) => `  option${i}: ${i},`).join('\n')}\n  sessionIdleMinutes: 30,\n};\n`,
+      'src/session.ts': 'export function resetIdleTimer() { return 1; }\n',
+    });
+    expect(await explore('what is the retry limit')).toContain('1\texport const RETRY_LIMIT = 3;');
+    expect(await explore('how long may a session sit idle')).toContain('Also matching — sessionIdleMinutes src/settings.ts:63');
+  });
+
+  it('reads names and words in any script', async () => {
+    await index({
+      'src/a.py': 'def calculer_créance(montant):\n    return montant\n\n\ndef 計算する(x):\n    return calculer_créance(x)\n',
+      'src/b.py': 'def autre(x):\n    return x\n',
+    });
+    expect(await explore('calculer_créance 計算する')).toContain('5\tdef 計算する(x):');
+    expect(await explore('comment calculer une créance')).toContain('1\tdef calculer_créance(montant):');
+  });
+
+  it('takes regular expression and search syntax as plain text', async () => {
+    await index(SHOP);
+    for (const query of [
+      'placeOrder" OR name:* chargeCard', 'money (bank* AND [a-z]+ NEAR "', "customer's {docstring} : \"bank\"* ^money", '((( ***', '\\ $& chargeCard.* placeOrder()',
+    ]) await explore(query);
+    expect(await explore('placeOrder" OR name:* chargeCard')).toContain('chargeCard — src/payment.ts');
+  });
+});
+
+describe('queries that keep their own answers', () => {
+  it('one name, with or without the question around it', async () => {
+    await index(SHOP);
+    for (const query of ['chargeCard', 'chargeCard callers', 'who calls chargeCard?']) {
+      const text = await explore(query);
+      expect(text).toContain('defined at `src/payment.ts:2`');
+      expect(text).not.toContain(LEGEND);
+    }
+  });
+
+  it('a pinned file', async () => {
+    await index(SHOP);
+    expect(await explore('src/payment.ts chargeCard placeOrder')).not.toContain(LEGEND);
+  });
+
+  it('nothing in the index matches', async () => {
+    await index(SHOP);
+    expect(await explore('zebra quagmire')).toContain('No relevant code found');
+  });
+
+  it('a host that raised the cap', async () => {
+    await index(SHOP);
+    process.env.CODEGRAPH_EXPLORE_MAX_CHARS = '20000';
+    try {
+      const text = await explore('placeOrder chargeCard');
+      expect(text).not.toContain(LEGEND);
+      expect(text).toContain('the card is charged once');
+    } finally {
+      delete process.env.CODEGRAPH_EXPLORE_MAX_CHARS;
+    }
+  });
+});
+
+describe('files that moved on since they were indexed', () => {
+  it('shows no source from a changed file found by the words of a question', async () => {
+    await index(SHOP);
+    fs.writeFileSync(path.join(dir, 'src/payment.ts'), `${'export const pad = 1;\n'.repeat(3)}${SHOP['src/payment.ts']}`);
+    const text = await explore('where do we take the money from the bank of a customer');
+    expect(text).toContain('chargeCard — src/payment.ts');
+    expect(text).toContain('changed after it was indexed');
+    expect(text).not.toContain('export const pad');
+  });
+
+  it('answers names in a changed file from the file as it is now', async () => {
+    await index(SHOP);
+    fs.writeFileSync(path.join(dir, 'src/payment.ts'), `${'export const pad = 1;\n'.repeat(3)}${SHOP['src/payment.ts']}`);
+    const text = await explore('placeOrder chargeCard');
+    expect(text).toContain('5\texport function chargeCard(');
+    expect(text).not.toMatch(/^2\texport function chargeCard/m);
+  });
+
+  it('says that a file is gone', async () => {
+    await index(SHOP);
+    fs.rmSync(path.join(dir, 'src/payment.ts'));
+    const text = await explore('placeOrder chargeCard');
+    expect(text).toContain('no longer on disk');
+    expect(text).toContain('placeOrder — src/order.ts:3-9');
+  });
+});
+
+describe('config keys (#383)', () => {
+  const SECRET = 'sk-live-DO-NOT-LEAK-2f9a4c7e1b';
+
+  it('names the key asked for and never its file or value', async () => {
+    await index({
+      'pom.xml': '<project><dependencies><dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter</artifactId></dependency></dependencies></project>\n',
+      'src/main/resources/application.properties': `spring.datasource.password=${SECRET}\n`,
+      'src/main/resources/application.yml': `app:\n  api:\n    key: "${SECRET}"\n`,
+      'src/main/java/com/example/DataConfig.java': `package com.example;
+import org.springframework.beans.factory.annotation.Value;
+public class DataConfig {
+  @Value("\${spring.datasource.password}") private String dbPass;
+  @Value("\${app.api.key}") private String apiKey;
+  public String readPassword() { return dbPass; }
+}
+`,
+    });
+    expect(cg.getNodesByKind('constant').some((n) => n.language === 'properties')).toBe(true);
+    for (const query of [
+      'DataConfig dbPass apiKey spring.datasource.password app.api.key',
+      'DataConfig readPassword spring.datasource.password',
+      'where is the datasource password of the api read',
+      'how is spring.datasource.password used by readPassword',
+    ]) {
+      const text = await explore(query);
+      expect(text).toContain(LEGEND);
+      expect(text).not.toContain(SECRET);
+      expect(text).not.toMatch(/application\.(properties|yml)/);
+    }
+    expect(await explore('DataConfig readPassword spring.datasource.password')).toContain('values are never shown — spring.datasource.password');
+  });
+});
+
+describe('codeLines', () => {
+  const kept = (source: string, language: Parameters<typeof codeLines>[1]) => {
+    const lines = source.split('\n');
+    const code = codeLines(lines, language);
+    return lines.filter((_, i) => code[i]);
+  };
+
+  it('drops Python comments and docstrings, and keeps strings that are data', () => {
+    expect(kept('def f(\n    a,\n):\n    """Doc\n    more.\n    """\n    # note\n    sql = """\n    # not a comment\n    """\n    return sql', 'python'))
+      .toEqual(['def f(', '    a,', '):', '    sql = """', '    # not a comment', '    """', '    return sql']);
+    expect(kept("class A:\n    '''One line.'''\n    x = 1", 'python')).toEqual(['class A:', '    x = 1']);
+    expect(kept('def f(): return """a"""\n"""b"""', 'python')).toHaveLength(2);
+  });
+
+  it('keeps what only looks like a comment', () => {
+    expect(kept('#include <a.h>\n// note\nint a;', 'c')).toEqual(['#include <a.h>', 'int a;']);
+    expect(kept('#[derive(Debug)]\nstruct A;', 'rust')).toHaveLength(2);
+    expect(kept('const a = `\n// text\n`;\n/* note\n * more\n */\n#x = 1;', 'typescript')).toEqual(['const a = `', '// text', '`;', '#x = 1;']);
+    expect(kept('val a = """\n// text\n"""', 'kotlin')).toHaveLength(3);
+    expect(kept('#[Route("/")]\n# note\nfunction a() {}', 'php')).toEqual(['#[Route("/")]', 'function a() {}']);
+    expect(kept('-- note\nlocal a = 1', 'lua')).toHaveLength(2);
+  });
+
+  it('never drops a line of code, whatever stands around it', () => {
+    let seed = 7;
+    const next = (n: number) => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n;
+    const pieces: Record<'python' | 'typescript', string[]> = {
+      python: ['# note', '"""doc"""', 'def f():', 'class A:', 's = "#"', "t = '''a''' ", '    return 1', ''],
+      typescript: ['// note', '/* a */', '/* a', ' * b', ' */', 'const s = "//";', 'const t = `/*`;', 'return 1;', ''],
+    };
+    for (const language of ['python', 'typescript'] as const) {
+      for (let round = 0; round < 300; round++) {
+        const lines = Array.from({ length: 12 }, (_, i) => (i % 3 === 2 ? `code${i}()` : pieces[language][next(pieces[language].length)]!));
+        const code = codeLines(lines, language);
+        lines.forEach((line, i) => { if (line.startsWith('code')) expect(code[i], lines.join('\n')).toBe(true); });
+      }
+    }
+  });
+});
