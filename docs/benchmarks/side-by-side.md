@@ -40,4 +40,21 @@ As billed, the main tasks cost: Nervura $0.090, CodeGraph $0.059, CRG $0.117, Gr
 - Six runs are few, and single tasks vary by up to a factor of two. One task gives most of Nervura's gain.
 - Agents never called CRG or Graphicle in any run, so those columns show the overhead of having them installed.
 - They called Nervura on the flow questions only, and used text search for callers and settings.
-- The tasks are short questions. Long coding sessions were not measured.
+- These tasks are short questions. The next section measures a long session.
+- They ran before answers about named symbols were made shorter, so they do not show the current version exactly.
+
+## Long session: 12 questions, five sessions each
+
+24 December 2026. One Claude Sonnet 5.5 session asks 12 questions about Django, the last four returning to code from
+the first four. Compaction was set to 100,000 tokens. The questions and checks were fixed before the first run. Median, with the lowest and highest:
+
+| | Tokens | Cost | Tool calls | Sessions compacted |
+|---|---|---|---|---|
+| Plain search | **1,211,097** (775,566–1,364,014) | **$0.508** (0.389–0.549) | 28 | 0 of 5 |
+| Nervura | 1,404,719 (1,369,752–1,446,466) | $0.543 (0.523–0.639) | **26** | 2 of 5 |
+
+- Both found the functions the questions expect, so the check does not separate them.
+- Nervura's answers averaged about 9,500 characters and a plain search call about 2,700. Everything returned is paid for again on each later turn.
+- The cost ranges overlap. The token ranges do not.
+- Nervura's shorter answers were tuned on queries recorded from an earlier round of these questions, so this favours Nervura if anything.
+- One model and one project, and Django is code the model already knows. No session edited code.

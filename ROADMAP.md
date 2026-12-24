@@ -19,10 +19,9 @@
    transcripts hold private text that must not reach a repository.
 2. **Agents that search first.** On short tasks agents often use text search and never ask the graph.
    Ordering them to use a tool makes sessions dearer, so the answer has to be worth asking for.
-3. **Long sessions.** Our published comparison uses short tasks. Run the multi-turn one
-   ([residual context occupancy](docs/benchmarks/residual-context-occupancy.md)), extended until the agent's host compacts the
-   conversation, in Claude Code and Codex. Then test one change: do not send the same source twice, and start over when the
-   host reports a compaction. That is off today because the server cannot see when the agent has lost the earlier text.
+3. **Long sessions.** Plain search is still about 7% cheaper over 12 questions in one session
+   ([measured](docs/benchmarks/side-by-side.md)). Nervura's answers there average 9,500 characters and a search call 2,700, so
+   shorter answers come first. Then measure sessions that edit code, a second model, and Codex.
 4. **Windows.** The engine has Windows code from CodeGraph, but the plugin's launcher is macOS and Linux only. <!-- rebrand-keep -->
 
 ## Before the first release

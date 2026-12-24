@@ -36,7 +36,9 @@ Four questions about public repositories, six runs each with Claude Sonnet 5.5. 
 | code-review-graph 2.4.0 | 159,686 | $0.118 | 12 |
 | Graphicle 0.1.27 | 166,067 | $0.113 | 10 |
 
-It does not win everywhere. Most of the gain comes from one question about a flow through React. On simple lookups agents used text search and Nervura only added a little overhead, and on a Django call path it cost more than plain search. Long coding sessions were not measured. [Method, every task and the limits](docs/benchmarks/side-by-side.md).
+It does not win everywhere. Most of the gain comes from one question about a flow through React. On simple lookups agents used text search and Nervura only added a little overhead, and on a Django call path it cost more than plain search. 
+
+**In long sessions plain search is still cheaper.** Over 12 questions about Django in one session, five sessions each, Nervura cost $0.543 and plain search $0.508 by median. It needed slightly fewer tool calls, but its answers are longer and stay in the conversation. [Method, every task and the limits](docs/benchmarks/side-by-side.md).
 
 ## Install
 
