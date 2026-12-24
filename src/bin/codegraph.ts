@@ -957,7 +957,7 @@ program
       }
       const { removed, running, linkedTo, hooksUnknown } = await uninstall();
       if (running.length > 0) {
-        error(`Nothing was removed: Nervura's server is still running (process ${running.join(', ')}). Close the sessions that use it, then run this again.`);
+        error(`Nothing was removed: Nervura's server is still running (process ${running.join(', ')}). Close the sessions that use it, or end that process, then run this again.`);
         process.exit(1);
       }
       for (const item of removed) console.log(`Removed ${item}`);

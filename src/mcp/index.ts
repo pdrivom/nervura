@@ -123,6 +123,8 @@ function readOnlyFallback(holder: string): MCPEngine {
  * prove that a process owns the legacy writer slot.
  */
 function makeFallbackEngine(root: string): MCPEngine {
+  // No folder to hold a lock in: tool calls answer that the project isn't indexed.
+  if (!fs.existsSync(getCodeGraphDir(root))) return readOnlyFallback('the project\'s index was removed');
   assertNoRebuild(root);
   let existing: ReturnType<typeof decodeLockInfo> = null;
   try {

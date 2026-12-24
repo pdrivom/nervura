@@ -82,7 +82,11 @@ describe.runIf(process.platform !== 'win32')('nervura uninstall', () => {
       expect(done.status, done.stderr).toBe(0);
       expect(done.stdout).toContain('claude plugin uninstall nervura');
       // The session is still open, and must not bring anything back.
-      await ask();
+      const after = await ask();
+      if (!('CODEGRAPH_NO_DAEMON' in extra)) {
+        expect(after).toContain('No Nervura project is loaded');
+        expect(after).not.toContain('"error"');
+      }
       await new Promise((resolve) => setTimeout(resolve, 10_000));
       expect([tree(home), tree(temp), tree(project)]).toEqual(before);
       for (const child of sessions) child.stdin!.end(); // the host closes
@@ -91,6 +95,47 @@ describe.runIf(process.platform !== 'win32')('nervura uninstall', () => {
       expect([tree(home), tree(temp), tree(project)]).toEqual(before);
     },
   );
+
+  it('removes nothing while a server is stuck, and names it', async () => {
+    run('init', '--yes', project);
+    await (await session())();
+    const index = path.join(home, '.nervura', 'indexes', fs.readdirSync(path.join(home, '.nervura', 'indexes'))[0]!);
+    const { pid } = JSON.parse(fs.readFileSync(path.join(index, 'daemon.pid'), 'utf8')) as { pid: number };
+    process.kill(pid, 'SIGSTOP');
+    try {
+      const refused = run('uninstall', '--yes');
+      expect(refused.status).toBe(1);
+      expect(refused.stderr).toContain(String(pid));
+      expect(fs.existsSync(path.join(index, 'codegraph.db'))).toBe(true);
+    } finally {
+      process.kill(pid, 'SIGKILL');
+    }
+    expect(run('uninstall', '--yes').status).toBe(0);
+    expect(tree(home)).toEqual([]);
+  });
+
+  it('leaves no server running when it takes so long that the session starts another', async () => {
+    run('init', '--yes', project);
+    const ask = await session();
+    await ask();
+    // A git that takes longer than a session waits before it tries again.
+    const bin = path.join(base, 'bin');
+    fs.mkdirSync(bin);
+    const git = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
+    fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\nsleep 7\nexec ${git} "$@"\n`, { mode: 0o755 });
+    const slow = spawn(process.execPath, [BIN, 'uninstall', '--yes'], { env: { ...env, PATH: `${bin}:${env.PATH}` }, stdio: 'ignore' });
+    const exit = new Promise((resolve) => slow.on('exit', resolve));
+    while (slow.exitCode === null) {
+      await ask();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+    expect(await exit).toBe(0);
+    for (const child of sessions) child.stdin!.end();
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    const left = execFileSync('ps', ['-axww', '-o', 'args='], { encoding: 'utf8' }).split('\n').filter((line) => line.includes('--mcp') && line.includes(project));
+    expect(left).toEqual([]);
+    expect(tree(home)).toEqual([]);
+  });
 
   it('asks first, and removes nothing without an answer', () => {
     run('init', '--yes', project);
