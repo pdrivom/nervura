@@ -233,6 +233,11 @@ export class DatabaseConnection {
 
     if (currentVersion < CURRENT_SCHEMA_VERSION) {
       runMigrations(db, currentVersion);
+      // A project that is only read never reaches runMaintenance. Whoever holds
+      // the lock now leaves the free pages to the next open or sync.
+      try {
+        if (conn.isQuarterFree()) db.exec('VACUUM');
+      } catch { /* the index is complete, only larger */ }
     }
 
     // Self-heal a bulk-load window that never closed (crash between
@@ -886,6 +891,12 @@ export class DatabaseConnection {
    *     unboundedly between automatic checkpoints (auto-fires at 1000
    *     pages by default; large indexAll runs blow past that).
    *
+   * And before both, `VACUUM`, after a full index (`fullIndex`) or once a
+   * quarter of the file is free pages. A full index deletes the references it
+   * resolved from among the ones it keeps, which leaves the file about a twentieth
+   * larger than its rows need; a migration that copies tables leaves the
+   * originals' pages. A sync frees too little to be worth rewriting the file.
+   *
    * Runs on a WORKER THREAD with its own connection: on a multi-GB index
    * these pragmas are minutes of synchronous IO (a 95k-file kernel index
    * left a 593MB WAL whose checkpoint alone blew the #850 watchdog's 60s
@@ -901,7 +912,7 @@ export class DatabaseConnection {
    * and SKIPS the checkpoint (the final close() checkpoints after the
    * CLI has already disarmed its watchdog).
    */
-  async runMaintenance(): Promise<void> {
+  async runMaintenance(fullIndex = false): Promise<void> {
     // In-memory / test databases: nothing worth a worker round-trip.
     if (!this.dbPath || this.dbPath === ':memory:') {
       try { this.db.exec('PRAGMA optimize'); } catch { /* ignore */ }
@@ -909,10 +920,16 @@ export class DatabaseConnection {
       return;
     }
     await this.runPragmasOffThread(
-      ['PRAGMA analysis_limit=1000', 'PRAGMA optimize', 'PRAGMA wal_checkpoint(PASSIVE)'],
+      [...(fullIndex || this.isQuarterFree() ? ['VACUUM'] : []), 'PRAGMA analysis_limit=1000', 'PRAGMA optimize', 'PRAGMA wal_checkpoint(PASSIVE)'],
       // Worker threads unavailable — bounded in-line fallback, no checkpoint.
       ['PRAGMA analysis_limit=1000', 'PRAGMA optimize']
     );
+  }
+
+  /** False too on a closed connection, which has nothing to maintain. */
+  private isQuarterFree(): boolean {
+    const pages = (name: string): number => Number(this.db.pragma(name, { simple: true }));
+    return this.db.open && pages('freelist_count') * 4 > pages('page_count');
   }
 
   /**

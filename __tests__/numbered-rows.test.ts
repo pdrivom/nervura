@@ -115,6 +115,17 @@ describe('converting an index to numbered rows', () => {
       conn.close();
     }
   });
+
+  it('gives back the pages the old tables used', async () => {
+    const { dbPath } = await oldIndex();
+    const conn = DatabaseConnection.open(dbPath);
+    try {
+      const pages = (name: string) => Number(conn.getDb().pragma(name, { simple: true }));
+      expect(pages('freelist_count') * 4).toBeLessThanOrEqual(pages('page_count'));
+    } finally {
+      conn.close();
+    }
+  });
 });
 
 describe('the edges and unresolved_refs views', () => {
