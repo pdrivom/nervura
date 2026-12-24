@@ -414,6 +414,8 @@ export function unmentionedNamesNote(defs: readonly Node[], text: string): strin
 
 /** Lines shown of a container an anchored query named, whose whole range is not rendered. */
 const NAMED_ENVELOPE_OPENING_LINES = 3;
+/** Kinds that hold other definitions. */
+const ENVELOPE_KINDS = new Set(['file', 'module', 'class', 'struct', 'union', 'interface', 'enum', 'namespace', 'protocol', 'trait', 'component']);
 
 /**
  * The cap when the host sets none. At or below it an answer is an outline
@@ -5883,7 +5885,10 @@ export class ToolHandler {
     /** Lines a file holds of what was asked for: what its share of an anchored answer is worth. */
     const askedLines = (fp: string): number => [...askedIds ?? []].reduce((sum, id) => {
       const n = cg.getNode(id);
-      return n?.filePath === fp && n.kind !== 'file' ? sum + n.endLine - n.startLine + 1 : sum;
+      if (n?.filePath !== fp || n.kind === 'file') return sum;
+      const lines = n.endLine - n.startLine + 1;
+      // A container shows its opening lines; its whole length would take the share of the files holding the rest.
+      return sum + (ENVELOPE_KINDS.has(n.kind) ? Math.min(lines, NAMED_ENVELOPE_OPENING_LINES) : lines);
     }, 0);
     /**
      * The lines a WINDOW of an oversize body must reach: an anchored line
@@ -7084,7 +7089,9 @@ export class ToolHandler {
       // renders something. Skipping outright was the trade the funding pool
       // exists to refuse: a clustered section traded for no section at all.
       let renderedWhole = false;
-      if (fileLines.length <= WHOLE_FILE_MAX_LINES && buysWhole) {
+      // An anchored answer shows what was asked for: a file comes whole only when that is most of it.
+      const mostlyAsked = !askedIds || askedLines(filePath) * 2 >= fileLines.length;
+      if (fileLines.length <= WHOLE_FILE_MAX_LINES && buysWhole && mostlyAsked) {
         const body = fileContent.replace(/\n+$/, '');
         const wholeRange: ExploreLineRange = { start: 1, end: body.split('\n').length };
         const fullSection = withLineNumbers ? numberSourceLines(body, 1) : body;
@@ -7181,7 +7188,6 @@ export class ToolHandler {
       // query actually asked about (#185 follow-up — Session.swift in
       // Alamofire is the canonical case: the `Session` class spans ~1,400
       // lines). We want the granular symbols inside, not the envelope.
-      const ENVELOPE_KINDS = new Set(['file', 'module', 'class', 'struct', 'union', 'interface', 'enum', 'namespace', 'protocol', 'trait', 'component']);
       // Cluster from this file's gathered nodes PLUS any callable the agent NAMED that
       // lives here. Explore's relevance gather can miss a named method def in a huge
       // non-sibling file — Django's query.py is 3,040 lines and `_fetch_all` (L2237)
@@ -8628,7 +8634,7 @@ export class ToolHandler {
       { cg, maxChars: budget.maxOutputChars - note.length, maxFiles, readFile, isTest },
       { ...targets, undefinedNames: targets.undefinedNames.filter((name) => !unseen.includes(name)) },
     );
-    const text = note + answer.text;
+    const text = (note + answer.text).slice(0, budget.maxOutputChars);
     ExploreDiagnostics.start(query, projectRoot, budget, maxFiles ?? budget.defaultMaxFiles, indexedFileCount)
       ?.finishDirect('outline', text, budget.maxOutputChars);
     const result = this.answerResult(cg, text, answer.files);

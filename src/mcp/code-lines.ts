@@ -32,7 +32,8 @@ export function codeLines(lines: readonly string[], language: Language): boolean
   return lines.map((line, i) => stripped[i]!.trim() !== '' || (line.trim() !== '' && !opensComment.test(line)));
 }
 
-const PYTHON_STRING_OR_COMMENT = /"""|'''|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|#.*/g;
+/** A string left open runs to the end of its line: looking for its end from each quote after it takes quadratic time. */
+const PYTHON_STRING_OR_COMMENT = /"""|'''|"(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|#.*/g;
 
 /** The triple quote left open at the end of `line`, given the one open at its start. */
 function openQuoteAfter(line: string, open: string | null): string | null {
@@ -75,7 +76,7 @@ function pythonCodeLines(lines: readonly string[]): boolean[] {
       }
     }
     if (/^(async\s+def|def|class)\b/.test(text)) header = 'open';
-    if (header === 'open' && /:\s*(#.*)?$/.test(text)) header = 'ended';
+    if (header === 'open' && /:\s*(#[^]*)?$/.test(text)) header = 'ended';
     open = openQuoteAfter(line, null);
     return true;
   });

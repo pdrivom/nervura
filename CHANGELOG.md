@@ -26,6 +26,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixes
 
+- A long class asked for together with other names no longer pushes those names out of the answer.
+- A file with one extremely long line, or one extremely long name, no longer slows an answer down or makes it longer than its limit.
 - A git hook you already had survives when the disk fills up while Nervura adds or removes its lines. Before, the hook could be left cut short.
 
 ### Security

@@ -304,9 +304,9 @@ function shareOut(sections: readonly Section[], room: number, ceiling: number): 
 
 /** `label — a | b | c`, as many as fit in `max`, and how many did not. */
 function listLine(label: string, entries: readonly string[], max = LIST_CHARS): string {
-  let line = `${label} — ${entries[0]}`;
+  // 12 characters for ` | +N more`. A name can be as long as its author likes, so the first is cut to fit too.
+  let line = clip(`${label} — ${entries[0]}`, max - 12);
   let count = 1;
-  // 12 characters for ` | +N more`.
   while (count < entries.length && line.length + entries[count]!.length + 3 <= max - 12) line += ` | ${entries[count++]}`;
   return count < entries.length ? `${line} | +${entries.length - count} more` : line;
 }

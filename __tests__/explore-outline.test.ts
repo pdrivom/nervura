@@ -346,6 +346,27 @@ public class DataConfig {
   });
 });
 
+describe('hostile input', () => {
+  it('stays within the cap when a name is longer than an answer', async () => {
+    await index({ 'src/a.ts': `export function hugeName${'x'.repeat(50_000)}() {}\nexport function smallOne() {}\nexport function smallTwo() {}\n` });
+    for (const query of ['where is the huge name smallOne', `smallOne smallTwo ${'aB'.repeat(4500)}`]) {
+      const text = await explore(query);
+      expect(text.length).toBeLessThanOrEqual(DEFAULT_EXPLORE_CAP_CHARS);
+      expect(text).toContain('src/a.ts');
+    }
+  });
+
+  it.each([
+    ['colons and comment signs', `def f(): ${':#'.repeat(500_000)}\u2028x`],
+    ['an open string of escaped quotes', `x = "${'\\"'.repeat(500_000)}`],
+    ['open strings of the other quote', `x = ${`"'`.repeat(500_000)}`],
+  ])('reads a long Python line in one pass: %s', (_, line) => {
+    const start = performance.now();
+    expect(codeLines([line, 'y = 1'], 'python')).toEqual([true, true]);
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+});
+
 describe('codeLines', () => {
   const kept = (source: string, language: Parameters<typeof codeLines>[1]) => {
     const lines = source.split('\n');

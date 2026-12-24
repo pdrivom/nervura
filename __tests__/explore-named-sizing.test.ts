@@ -733,3 +733,25 @@ describe('a name with too many definitions to show', () => {
     }
   });
 });
+
+describe('a long class named with what it stands beside', () => {
+  const methods = Array.from({ length: 140 }, (_, i) => `  method${i}() { return ${i}; }`).join('\n');
+  const specs = (prefix: string) => Array.from({ length: 140 }, (_, i) => `export function ${prefix}${i}(name) { return name; }`).join('\n');
+
+  it('takes no room from the other names, and comes as its opening lines', async () => {
+    const p = await project({
+      'src/big.js': `export class BigPanel {\n${methods}\n}\n`,
+      'src/spec.js': specs('spec'),
+    });
+    try {
+      const text = await explore(p, 'how does BigPanel use spec18 and spec98');
+      expect(text).toContain('function spec18(');
+      expect(text).toContain('function spec98(');
+      expect(text).toContain('class BigPanel');
+      expect(text).not.toContain('method100()');
+    } finally {
+      p.cg.destroy();
+      fs.rmSync(p.dir, { recursive: true, force: true });
+    }
+  });
+});
