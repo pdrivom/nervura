@@ -19,7 +19,7 @@ Nervura indexes a repository into a small SQLite graph of symbols, calls and fil
 
 ## What it changes
 
-- **Short answers.** An answer is built to about 8,000 characters and shows the call path, the line of each call and the source you named.
+- **Short answers.** An answer is built to about 5,000 characters. It shows the source you named without its comments, who calls it and where each of its calls leads; a long function comes as its calls, conditions and returns.
 - **No stale answers after an edit.** A question asked right after an edit waits for that file to be indexed.
 - **Cheap worktrees.** A new git worktree starts from a copy of another worktree's index. On Django that took about 5 seconds and 40 MB, against about 21 seconds and 186 MB for a full build.
 - **Nothing in the way.** No hooks, no blocked tools, no telemetry, no background model calls.

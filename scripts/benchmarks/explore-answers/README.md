@@ -31,6 +31,9 @@ BENCH_WRITE=/tmp/sweep/proj/other node scripts/benchmarks/large-files/other-lang
 node scripts/benchmarks/explore-answers/prepare.mjs ../baseline/dist /tmp/sweep/proj /tmp/sweep/work
 
 # 4. Ask each build. An arm is a name for one build under one setting.
+#    The cap is raised for the first three, which compare the full-source answers. The default
+#    answer, an outline, is the `-cap` arm.
+export CODEGRAPH_EXPLORE_MAX_CHARS=100000
 node scripts/benchmarks/explore-answers/ask.mjs ../baseline/dist /tmp/sweep/work old
 node scripts/benchmarks/explore-answers/ask.mjs dist /tmp/sweep/work new
 CODEGRAPH_EXPLORE_NAMED_SIZING=0 node scripts/benchmarks/explore-answers/ask.mjs dist /tmp/sweep/work new-off
