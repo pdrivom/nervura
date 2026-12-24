@@ -18,7 +18,7 @@
 # --target x86_64-apple-darwin --platform darwin-x64 on a macos-arm runner).
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 CRATE="$ROOT/codegraph-kernel"
 
 TARGET=""
@@ -59,12 +59,17 @@ fi
 
 echo "[kernel] building codegraph-kernel for ${PLATFORM}${TARGET:+ (target $TARGET)}"
 cd "$CRATE"
+# The binary names its source files in panics and asserts: keep the builder's
+# own folders out of what ships.
+CARGO_DIR="$(cd "${CARGO_HOME:-$HOME/.cargo}" && pwd -P)"
+SEP=$'\x1f' # separates flags whose values hold spaces
+export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$CRATE=/kernel${SEP}--remap-path-prefix=$CARGO_DIR=/cargo"
 if [ -n "$TARGET" ]; then
   rustup target add "$TARGET" >/dev/null 2>&1 || true
-  cargo build --release --target "$TARGET"
+  cargo build --locked --release --target "$TARGET"
   OUTDIR="$CRATE/target/$TARGET/release"
 else
-  cargo build --release
+  cargo build --locked --release
   OUTDIR="$CRATE/target/release"
 fi
 
@@ -84,4 +89,12 @@ mkdir -p "$DEST"
 # signature still verifies, which makes it maddening to diagnose).
 rm -f "$DEST/codegraph-kernel.node"
 cp "$LIB" "$DEST/codegraph-kernel.node"
+case "$PLATFORM" in
+  darwin-*) install_name_tool -id codegraph-kernel.node "$DEST/codegraph-kernel.node" ;; # else the build folder's path
+esac
+if grep -aqF -e "$CRATE" -e "$CARGO_DIR" "$DEST/codegraph-kernel.node"; then
+  rm -f "$DEST/codegraph-kernel.node"
+  echo "[kernel] error: the built library names a folder of this computer" >&2
+  exit 1
+fi
 echo "[kernel] staged $DEST/codegraph-kernel.node ($(du -h "$DEST/codegraph-kernel.node" | cut -f1))"
