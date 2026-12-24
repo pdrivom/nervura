@@ -88,7 +88,7 @@ describe('who calls a method whose name others share', () => {
     const text = await explore('Cart reset callers');
     expect(text).toContain('src/plugin.ts — ~plug:2');
     expect(text).toContain('~ = a guess');
-    expect(text).toMatch(/the index cannot tell \(1\) — host\.deep\.stack\.reset src\/plugin\.ts:5/);
+    expect(text).toMatch(/the index cannot tell, tests left out \(1\) — host\.deep\.stack\.reset src\/plugin\.ts:5/);
   });
 
   it('goes one level further up while that is short', async () => {

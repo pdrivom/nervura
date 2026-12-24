@@ -257,7 +257,7 @@ export function renderCallers(ctx: OutlineContext, targets: CallerTargets): { te
     definitions.length > MAX_DEFINITIONS ? `Incomplete: ${definitions.length - MAX_DEFINITIONS} more definitions were not read.` : '',
     leftOut.length > 0 ? listLine(`Incomplete: ${plural(leftOut.length, 'place')} not listed, for size`,
       [...groupBy(leftOut, (site) => site.filePath)].map(([file, all]) => `${file} (${all.length})`), 300) : '',
-    loose.length + unread > 0 ? listLine(`May or may not be it, the index cannot tell (${loose.length}${unread > 0 ? ` of the first ${MAX_UNLINKED} read, ${unread} more` : ''})`,
+    loose.length + unread > 0 ? listLine(`May or may not be it, the index cannot tell, tests left out (${loose.length}${unread > 0 ? ` of the first ${MAX_UNLINKED} read, ${unread} more` : ''})`,
       [...groupBy(loose, ([, written]) => (/^[\p{L}\p{N}_$.:?!>-]+$/u.test(written) ? `${clip(written, 60)} ` : ''))]
         .map(([written, all]) => `${written}${all[0]![0].filePath}:${all[0]![0].line}${all.length > 1 ? ` +${all.length - 1}` : ''}`), 400) : '',
     legend(everySite),
