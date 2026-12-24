@@ -58,7 +58,12 @@ export async function offerWatchFallback(
     return;
   }
 
-  const result = installGitSyncHook(projectPath);
+  let result: ReturnType<typeof installGitSyncHook>;
+  try {
+    result = installGitSyncHook(projectPath);
+  } catch (err) {
+    result = { installed: [], hooksDir: null, skipped: err instanceof Error ? err.message : String(err) };
+  }
   if (result.installed.length > 0) {
     clack.log.success(
       `Installed git ${result.installed.join(', ')} hook${result.installed.length > 1 ? 's' : ''} — ` +

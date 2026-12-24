@@ -344,6 +344,11 @@ function info(message: string): void {
 /**
  * Print warning message
  */
+/** A path as text for the terminal: a folder's name can hold control characters. */
+function printable(file: string): string {
+  return file.replace(/[\x00-\x1f\x7f-\x9f]/g, '?');
+}
+
 function warn(message: string): void {
   console.log(chalk.yellow(getGlyphs().warn) + ' ' + message);
 }
@@ -918,7 +923,9 @@ program
         if (removed.installed.length > 0) {
           info(`Removed git ${removed.installed.join(', ')} sync hook${removed.installed.length > 1 ? 's' : ''}`);
         }
-      } catch { /* non-fatal */ }
+      } catch {
+        warn('The git hooks could not be checked or changed. Delete the block marked "nervura" in them, if there is one.');
+      }
 
       success(`Removed Nervura from ${projectPath}`);
     } catch (err) {
@@ -941,7 +948,7 @@ program
       if (!options.yes) {
         const projects = indexedProjects();
         console.log(`This stops Nervura's servers and permanently deletes ${nervuraHome()}, with ${projects.length} project index${projects.length === 1 ? '' : 'es'}:`);
-        for (const { project } of projects) console.log(`  ${project}`);
+        for (const { project } of projects) console.log(`  ${printable(project)}`);
         if (!process.stdin.isTTY) {
           error('Nothing was removed. Run it again with --yes to confirm.');
           process.exit(1);
@@ -962,7 +969,7 @@ program
       }
       for (const item of removed) console.log(`Removed ${item}`);
       if (hooksUnknown) warn('Another account could write to the list of projects, so git hooks were not looked for. Delete the block marked "nervura" in .git/hooks if you installed them.');
-      for (const project of hooksLeft) warn(`The git hooks of ${project} could not be changed. Delete the block marked "nervura" in them.`);
+      for (const project of hooksLeft) warn(`The git hooks of ${printable(project)} could not be checked or changed. Delete the block marked "nervura" in them, if there is one.`);
       if (linkedTo) warn(`${nervuraHome()} was a link you made. The folder it led to is still there: ${linkedTo}`);
       success(removed.length > 0 ? 'Nervura is removed.' : 'There was nothing to remove.');
       console.log('If you installed the plugin, remove it too, or the next session sets Nervura up again:');

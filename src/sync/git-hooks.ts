@@ -17,6 +17,7 @@
  * and removal preserves any user-authored hook content.
  */
 
+import { randomBytes } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { git } from '../git';
@@ -237,11 +238,41 @@ function isEffectivelyEmpty(content: string): boolean {
     .every((l) => l.length === 0 || l.startsWith('#!'));
 }
 
-function chmodExecutable(file: string): void {
+/**
+ * Write a hook whole or not at all: a full disk must not cost the user their own lines.
+ * Owner and mode are set on the open file, never by path, which another process could
+ * point at a file of its choice while this runs under sudo.
+ */
+function writeHook(file: string, content: string, mode?: number): void {
+  const old = fs.existsSync(file) ? fs.statSync(file) : null;
+  const target = old ? fs.realpathSync(file) : file; // a linked hook stays a link
+  if (old) fs.accessSync(target, fs.constants.W_OK); // renaming would get past a read-only file
+  const temp = `${target}.nervura-${randomBytes(6).toString('hex')}`;
   try {
-    fs.chmodSync(file, 0o755);
-  } catch {
-    /* chmod is a no-op / unsupported on some platforms (e.g. Windows) */
+    const fd = fs.openSync(temp, 'wx', 0o600);
+    try {
+      fs.writeFileSync(fd, content);
+      let bits = mode ?? old!.mode & 0o777;
+      const now = fs.fstatSync(fd);
+      if (old && old.uid !== now.uid) fs.fchownSync(fd, old.uid, old.gid); // run with sudo
+      else if (old && old.gid !== now.gid) {
+        try {
+          fs.fchownSync(fd, old.uid, old.gid);
+        } catch {
+          bits &= 0o707; // not the group these permissions were given to
+        }
+      }
+      try {
+        fs.fchmodSync(fd, bits);
+      } catch { /* a disk without file permissions */ }
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    fs.renameSync(temp, target);
+  } catch (err) {
+    fs.rmSync(temp, { force: true });
+    throw err;
   }
 }
 
@@ -298,18 +329,26 @@ export function installGitSyncHook(
       }
     }
 
-    fs.writeFileSync(file, content);
-    chmodExecutable(file);
+    writeHook(file, content, 0o755);
     installed.push(hook);
   }
 
   return unsupported.length > 0 ? { installed, hooksDir, unsupported } : { installed, hooksDir };
 }
 
+/** Whether a `.git` sits at or above `projectRoot`, found without git. */
+function hasGitFolder(projectRoot: string): boolean {
+  for (let dir = path.resolve(projectRoot); ; dir = path.dirname(dir)) {
+    if (fs.existsSync(path.join(dir, '.git'))) return true;
+    if (dir === path.dirname(dir)) return false;
+  }
+}
+
 /**
  * Remove the CodeGraph sync hooks. Strips only our marker block; deletes the
  * hook file entirely when nothing but a shebang remains, otherwise rewrites
- * the user's content untouched.
+ * the user's content untouched. Throws when git can't say where the hooks of a
+ * repository are (it is missing, stuck, or refuses), so nobody reports them gone.
  */
 export function removeGitSyncHook(
   projectRoot: string,
@@ -318,6 +357,7 @@ export function removeGitSyncHook(
 ): GitHookResult {
   const hooksDir = gitHooksDir(projectRoot);
   if (!hooksDir) {
+    if (fs.existsSync(projectRoot) && hasGitFolder(projectRoot)) throw new Error(`git could not name the hooks folder of ${projectRoot}`);
     return { installed: [], hooksDir: null, skipped: 'not a git repository' };
   }
 
@@ -334,7 +374,7 @@ export function removeGitSyncHook(
     if (isEffectivelyEmpty(stripped)) {
       fs.unlinkSync(file);
     } else {
-      fs.writeFileSync(file, `${stripped.replace(/\s*$/, '')}\n`);
+      writeHook(file, `${stripped.replace(/\s*$/, '')}\n`);
     }
     removed.push(hook);
   }

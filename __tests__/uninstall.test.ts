@@ -204,7 +204,27 @@ describe.runIf(process.platform !== 'win32')('nervura uninstall', () => {
     installGitSyncHook(project);
     fs.chmodSync(hook, 0o444);
     const done = run('uninstall', '--yes');
-    expect(done.stdout + done.stderr).toContain(`The git hooks of ${project} could not be changed`);
+    expect(done.stdout + done.stderr).toContain(`The git hooks of ${project} could not be checked or changed`);
+    expect(tree(home)).toEqual([]);
+  });
+
+  it('names a project whose git hooks it could not look for, because git is missing', () => {
+    run('init', '--yes', project);
+    installGitSyncHook(project);
+    const done = spawnSync(process.execPath, [BIN, 'uninstall', '--yes'], { env: { ...env, PATH: base }, encoding: 'utf8', timeout: 60_000 });
+    expect(done.stdout + done.stderr).toContain(`The git hooks of ${project} could not be checked or changed`);
+    expect(tree(home)).toEqual([]);
+  });
+
+  it('names a project that is gone, and prints no control character from its name', () => {
+    const odd = path.join(base, 'odd\u001b[2K');
+    fs.mkdirSync(odd);
+    fs.writeFileSync(path.join(odd, 'a.ts'), 'export function a() {}\n');
+    run('init', '--yes', odd);
+    fs.renameSync(odd, path.join(base, 'elsewhere'));
+    const done = run('uninstall', '--yes');
+    expect(done.stdout + done.stderr).toContain(`The git hooks of ${fs.realpathSync(base)}/odd?[2K could not be checked or changed`);
+    expect(done.stdout + done.stderr).not.toContain('odd\u001b');
     expect(tree(home)).toEqual([]);
   });
 

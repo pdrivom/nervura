@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { execFileSync } from 'child_process';
+import { execFileSync, spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
@@ -104,6 +104,50 @@ describe('git sync hooks', () => {
     expect(left).toContain('echo mine');
     expect(left).not.toContain('command -v nervura');
     if (process.platform !== 'win32') expect(fs.statSync(file).mode & 0o777).toBe(0o700);
+  });
+
+  it.runIf(process.platform !== 'win32')('a disk that fills up costs the user none of their hook', () => {
+    gitInit(repo);
+    const hooks = path.join(repo, '.git', 'hooks');
+    const file = path.join(hooks, 'post-commit');
+    fs.writeFileSync(file, `#!/bin/sh\n${'echo mine\n'.repeat(500)}`);
+    installGitSyncHook(repo, ['post-commit']);
+    const before = fs.readFileSync(file, 'utf8');
+    const listed = fs.readdirSync(hooks);
+    // A file-size limit stops the write part way, as a full disk does.
+    const script = `process.on('SIGXFSZ', () => {}); require(${JSON.stringify(path.resolve('dist/sync/git-hooks.js'))}).removeGitSyncHook(process.argv[1], ['post-commit'])`;
+    const done = spawnSync('sh', ['-c', 'ulimit -f 2; exec "$0" -e "$1" "$2"', process.execPath, script, repo], { encoding: 'utf8' });
+    expect(done.status, done.stderr).not.toBe(0);
+    expect(done.stderr).toContain('EFBIG');
+    expect(fs.readFileSync(file, 'utf8')).toBe(before);
+    expect(fs.readdirSync(hooks)).toEqual(listed);
+  });
+
+  it.runIf(process.platform !== 'win32')('a hook keeps its group and its permissions', (ctx) => {
+    gitInit(repo);
+    const file = path.join(repo, '.git', 'hooks', 'post-commit');
+    fs.writeFileSync(file, '#!/bin/sh\necho mine\n');
+    const other = process.getgroups!().find((gid) => gid !== fs.statSync(file).gid);
+    if (other === undefined) return ctx.skip();
+    installGitSyncHook(repo, ['post-commit']);
+    fs.chownSync(file, process.getuid!(), other);
+    fs.chmodSync(file, 0o770);
+    removeGitSyncHook(repo, ['post-commit']);
+    expect(fs.statSync(file).gid).toBe(other);
+    expect(fs.statSync(file).mode & 0o777).toBe(0o770);
+  });
+
+  it.runIf(process.platform !== 'win32')('a hook that is a link stays one', () => {
+    gitInit(repo);
+    const real = path.join(repo, 'my-hook.sh');
+    const file = path.join(repo, '.git', 'hooks', 'post-commit');
+    fs.writeFileSync(real, '#!/bin/sh\necho mine\n', { mode: 0o755 });
+    fs.symlinkSync(real, file);
+    installGitSyncHook(repo, ['post-commit']);
+    expect(fs.readFileSync(real, 'utf8')).toContain('nervura sync');
+    removeGitSyncHook(repo, ['post-commit']);
+    expect(fs.lstatSync(file).isSymbolicLink()).toBe(true);
+    expect(fs.readFileSync(real, 'utf8')).toBe('#!/bin/sh\necho mine\n');
   });
 
   it('remove keeps user content when the hook is shared', () => {

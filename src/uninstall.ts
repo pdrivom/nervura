@@ -18,7 +18,7 @@ export interface UninstallResult {
   linkedTo: string | null;
   /** Another account could have written the list of projects, so no git hook was looked for. */
   hooksUnknown: boolean;
-  /** Projects whose git hooks could not be changed. */
+  /** Projects whose git hooks could not be looked at or changed. */
   hooksLeft: string[];
 }
 
@@ -97,12 +97,16 @@ async function removeAll(projects: Project[]): Promise<UninstallResult> {
   if (running.length > 0) return { removed, running, linkedTo: null, hooksUnknown, hooksLeft };
 
   for (const { project } of projects) {
+    if (!fs.existsSync(project)) {
+      hooksLeft.push(project); // moved or deleted: a moved one still has its hooks
+      continue;
+    }
     try {
       // Every block of ours, also one that names the project by an older path.
       const { installed, hooksDir } = removeGitSyncHook(project, undefined, () => true);
       removed.push(...installed.map((hook) => `the sync lines in ${path.join(hooksDir!, hook)}`));
     } catch {
-      hooksLeft.push(project); // a read-only hook or a full disk; the index still goes
+      hooksLeft.push(project); // a read-only hook, a full disk, or no git; the index still goes
     }
   }
   for (const socket of sockets) {
