@@ -89,6 +89,8 @@ export function tryAcquireWriterLock(
   mode: string,
   lockName: 'writer.pid' | 'rebuild.pid' = 'writer.pid',
 ): WriterAcquireResult {
+  const held = heldLocks.get(heldKey(projectRoot, lockName));
+  if (held && held !== getWriterPidPath(projectRoot, lockName)) return { kind: 'taken', existing: null, pidPath: held };
   const result = acquire(projectRoot, mode, lockName);
   if (result.kind === 'acquired') heldLocks.set(heldKey(projectRoot, lockName), result.pidPath);
   return result;
@@ -96,7 +98,6 @@ export function tryAcquireWriterLock(
 
 function acquire(projectRoot: string, mode: string, lockName: 'writer.pid' | 'rebuild.pid'): WriterAcquireResult {
   const pidPath = getWriterPidPath(projectRoot, lockName);
-  fs.mkdirSync(path.dirname(pidPath), { recursive: true, mode: 0o700 });
 
   const info: WriterLockInfo = {
     pid: process.pid,

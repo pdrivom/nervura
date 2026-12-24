@@ -56,12 +56,14 @@ describe('writer lock (#1740)', () => {
     const [project, other] = ['project', 'other'].map((name) => path.join(root, name)) as [string, string];
     for (const folder of [project, other]) {
       fs.mkdirSync(folder);
+      fs.mkdirSync(getCodeGraphDir(folder), { recursive: true });
       expect(tryAcquireWriterLock(folder, 'direct').kind).toBe('acquired');
     }
     const [own, others] = [getWriterPidPath(project), getWriterPidPath(other)];
     fs.rmdirSync(project);
     fs.symlinkSync(other, project, 'junction');
 
+    expect(tryAcquireWriterLock(project, 'fallback').kind).toBe('taken');
     markWriterReady(project);
     expect(readWriterLock(other)?.ready).toBe(false);
     releaseWriterLock(project);

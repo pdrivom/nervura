@@ -29,6 +29,7 @@ function fakeGraph(fail: (call: number) => Error | null) {
     watch: () => false,
     isWatching: () => false,
     isIndexing: () => false,
+    isMoved: () => false,
     hasPendingIndexRecovery: () => false,
     close: () => {},
     sync: async () => {

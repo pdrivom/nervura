@@ -39,7 +39,6 @@ import {
   isInitialized,
   isPrivateFolder,
   createDirectory,
-  removeDirectory,
   validateDirectory,
 } from './directory';
 import type { ExtractionOrchestrator, IndexProgress, IndexResult, SyncResult } from './extraction';
@@ -236,6 +235,15 @@ export class CodeGraph {
     }
   }
 
+  private tryLock(): boolean {
+    try {
+      this.fileLock.acquire();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /** Run something that writes to the index, one at a time, for the folder that was opened. */
   private indexing<T>(run: () => Promise<T>): Promise<T> {
     return this.indexMutex.withLock(async () => {
@@ -246,10 +254,18 @@ export class CodeGraph {
         if (this.isMoved()) {
           // The link came while files were being read, so any of them may be the
           // other folder's. Left empty and unfinished, the next sync fills it again.
-          this.queries.clear();
-          this.queries.clearNameSegmentVocab();
-          this.queries.setMetadata(engine().INDEXED_AT_COMMIT_KEY, '');
-          this.queries.setMetadata('index_state', 'indexing');
+          // Without the lock, this run stored nothing and another process may be writing.
+          if (this.tryLock()) {
+            this.pendingFullReconcile = true;
+            try {
+              this.queries.clear();
+              this.queries.clearNameSegmentVocab();
+              this.queries.setMetadata(engine().INDEXED_AT_COMMIT_KEY, '');
+              this.queries.setMetadata('index_state', 'indexing');
+            } finally {
+              this.fileLock.release();
+            }
+          }
           this.refuseMovedProject();
         }
       }
@@ -3513,9 +3529,9 @@ export class CodeGraph {
    * WARNING: This permanently deletes all CodeGraph data for the project.
    */
   uninitialize(): void {
-    this.refuseMovedProject();
     this.close();
-    removeDirectory(this.projectRoot);
+    // Not looked up again: the project's path may lead to another one's index by now.
+    fs.rmSync(this.indexDir, { recursive: true, force: true });
   }
 }
 

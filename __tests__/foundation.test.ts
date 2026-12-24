@@ -543,13 +543,18 @@ describe('where an index lives', () => {
       fs.appendFileSync(path.join(project!, 'a.ts'), '// changed\n');
       await expect(run()).rejects.toThrow('another folder');
       expect(cg.getFiles()).toEqual([]);
-      expect(() => cg.uninitialize()).toThrow('another folder');
       restore();
-      await cg.sync();
+      await cg.sync({ paths: ['b.ts'] }); // fills the whole index, not only this file
       expect(cg.getNodesByName('here')).toHaveLength(1);
       expect(cg.getNodesByName('elsewhere')).toEqual([]);
     }
-    cg.close();
+
+    const own = getCodeGraphDir(project!);
+    CodeGraph.initSync(other!).close();
+    swap();
+    cg.uninitialize();
+    expect(fs.existsSync(own)).toBe(false);
+    expect(CodeGraph.isInitialized(other!)).toBe(true);
   });
 
   it('is never source, whichever version left one in the project', () => {

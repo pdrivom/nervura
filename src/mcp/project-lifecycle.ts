@@ -154,7 +154,8 @@ function ready(root: string, project: Project): Promise<void> {
 }
 
 async function activate(root: string, project: Project): Promise<void> {
-  if (!isInitialized(root)) return;
+  // Moved: the writer lock and the sync would be the other folder's.
+  if (!isInitialized(root) || project.cg.isMoved()) return;
   // Rebuild what an interrupted bulk load dropped (off this thread, #1887)
   // before writing: a sync's writes would wait out the rebuild's write lock
   // with this thread blocked.
