@@ -130,13 +130,17 @@ export class DatabaseConnection {
     }
 
     const { db, backend } = createDatabase(dbPath);
-    return withOpenFailures(db, dbPath, () => DatabaseConnection.initializeOn(db, backend, dbPath));
+    return withOpenFailures(db, dbPath, () => {
+      configureConnection(db);
+      // One transaction, so a process killed in here, or another one opening the
+      // file meanwhile, never finds the current tables under an older version
+      // number: the migrations between the two would run against them.
+      return db.transaction(() => DatabaseConnection.initializeOn(db, backend, dbPath), { immediate: true })();
+    });
   }
 
-  /** The rest of {@link initialize}: configure the connection and create the schema. */
+  /** The rest of {@link initialize}: create the schema. */
   private static initializeOn(db: SqliteDatabase, backend: SqliteBackend, dbPath: string): DatabaseConnection {
-    configureConnection(db);
-
     // Run schema initialization, splitting FTS5 from the rest so
     // codegraph still works when Node.js was built without FTS5 (#1532).
     const schemaPath = path.join(__dirname, 'schema.sql');
