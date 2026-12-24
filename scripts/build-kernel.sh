@@ -64,6 +64,12 @@ cd "$CRATE"
 CARGO_DIR="$(cd "${CARGO_HOME:-$HOME/.cargo}" && pwd -P)"
 SEP=$'\x1f' # separates flags whose values hold spaces
 export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$CRATE=/kernel${SEP}--remap-path-prefix=$CARGO_DIR=/cargo"
+case "$PLATFORM" in
+  win32-*) ;; # MSVC has no such flag
+  *) # the C sources' asserts name their files too, by full path on Linux
+    export CC_SHELL_ESCAPED_FLAGS=1 # the folders may hold spaces
+    export CFLAGS="${CFLAGS:-} '-ffile-prefix-map=$CRATE=/kernel' '-ffile-prefix-map=$CARGO_DIR=/cargo'" ;;
+esac
 if [ -n "$TARGET" ]; then
   rustup target add "$TARGET" >/dev/null 2>&1 || true
   cargo build --locked --release --target "$TARGET"
@@ -93,8 +99,9 @@ case "$PLATFORM" in
   darwin-*) install_name_tool -id codegraph-kernel.node "$DEST/codegraph-kernel.node" ;; # else the build folder's path
 esac
 if grep -aqF -e "$CRATE" -e "$CARGO_DIR" "$DEST/codegraph-kernel.node"; then
+  echo "[kernel] error: the built library names a folder of this computer:" >&2
+  grep -aoF -e "$CRATE" -e "$CARGO_DIR" "$DEST/codegraph-kernel.node" | sort | uniq -c >&2
   rm -f "$DEST/codegraph-kernel.node"
-  echo "[kernel] error: the built library names a folder of this computer" >&2
   exit 1
 fi
 echo "[kernel] staged $DEST/codegraph-kernel.node ($(du -h "$DEST/codegraph-kernel.node" | cut -f1))"
