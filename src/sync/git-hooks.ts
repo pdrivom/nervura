@@ -202,6 +202,10 @@ function stripMarkerBlocks(content: string, owns: BlockOwner): string {
     }
     let end = i;
     while (end < lines.length && lines[end]!.trim() !== MARKER_END) end++;
+    if (end === lines.length) { // never closed: what follows may be the user's
+      kept.push(...lines.slice(i));
+      break;
+    }
     const block = lines.slice(i, end + 1);
     const rootLine = block.find((l) => l.trim().startsWith(ROOT_PREFIX));
     const blockRoot = rootLine ? rootLine.trim().slice(ROOT_PREFIX.length) : null;
@@ -310,13 +314,13 @@ export function installGitSyncHook(
 export function removeGitSyncHook(
   projectRoot: string,
   hooks: GitHookName[] = DEFAULT_SYNC_HOOKS,
+  owns: BlockOwner = ownerFor(projectRoot),
 ): GitHookResult {
   const hooksDir = gitHooksDir(projectRoot);
   if (!hooksDir) {
     return { installed: [], hooksDir: null, skipped: 'not a git repository' };
   }
 
-  const owns = ownerFor(projectRoot);
   const removed: GitHookName[] = [];
 
   for (const hook of hooks) {
@@ -331,7 +335,6 @@ export function removeGitSyncHook(
       fs.unlinkSync(file);
     } else {
       fs.writeFileSync(file, `${stripped.replace(/\s*$/, '')}\n`);
-      chmodExecutable(file);
     }
     removed.push(hook);
   }

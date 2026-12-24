@@ -46,7 +46,7 @@ import {
   clearStaleDaemonLock,
   tryAcquireDaemonLock,
 } from '../src/mcp/daemon';
-import { getCodeGraphDir } from '../src/directory';
+import { getCodeGraphDir, makeIndexFolder } from '../src/directory';
 
 const POSIX = process.platform !== 'win32';
 
@@ -208,6 +208,7 @@ describe('lock acquisition without hard links (#997)', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cg-lock-'));
     tmpDirs.push(root);
 
+    makeIndexFolder(root);
     const first = tryAcquireDaemonLock(root);
     expect(first.kind).toBe('acquired');
     const pidPath = getDaemonPidPath(root);

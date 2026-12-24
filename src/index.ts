@@ -255,8 +255,8 @@ export class CodeGraph {
           // The link came while files were being read, so any of them may be the
           // other folder's. Left empty and unfinished, the next sync fills it again.
           // Without the lock, this run stored nothing and another process may be writing.
+          this.pendingFullReconcile = true;
           if (this.tryLock()) {
-            this.pendingFullReconcile = true;
             try {
               this.queries.clear();
               this.queries.clearNameSegmentVocab();

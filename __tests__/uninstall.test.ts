@@ -64,8 +64,15 @@ describe.runIf(process.platform !== 'win32')('nervura uninstall', () => {
       const before = [tree(home), tree(temp), tree(project)];
       expect(run('init', '--yes', project).status).toBe(0);
       installGitSyncHook(project);
+      // A project renamed since: its block names the old path.
+      const hook = path.join(project, '.git', 'hooks', 'post-commit');
+      fs.writeFileSync(hook, fs.readFileSync(hook, 'utf8').replaceAll(project, `${project}-old`));
       const ask = await session(extra);
       expect(await ask()).toContain('function here');
+      const servers = () => execFileSync('ps', ['-axww', '-o', 'args='], { encoding: 'utf8' })
+        .split('\n').filter((line) => line.includes('--mcp') && line.includes(project));
+      const index = path.join(home, '.nervura', 'indexes', fs.readdirSync(path.join(home, '.nervura', 'indexes'))[0]!);
+      expect(fs.existsSync(path.join(index, 'daemon.pid'))).toBe(!('CODEGRAPH_NO_DAEMON' in extra));
       // What a killed server leaves.
       const socket = path.join(temp, 'nervura-0123456789abcdef.sock');
       spawnSync(process.execPath, ['-e', `require('net').createServer().listen(${JSON.stringify(socket)}, () => process.kill(process.pid, 'SIGKILL'))`]);
@@ -75,10 +82,12 @@ describe.runIf(process.platform !== 'win32')('nervura uninstall', () => {
       expect(done.status, done.stderr).toBe(0);
       expect(done.stdout).toContain('claude plugin uninstall nervura');
       // The session is still open, and must not bring anything back.
-      expect(await ask()).not.toContain('function here');
-      await new Promise((resolve) => setTimeout(resolve, 3000));
-      for (const child of sessions) child.kill();
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await ask();
+      await new Promise((resolve) => setTimeout(resolve, 10_000));
+      expect([tree(home), tree(temp), tree(project)]).toEqual(before);
+      for (const child of sessions) child.stdin!.end(); // the host closes
+      for (let i = 0; i < 100 && servers().length > 0; i++) await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(servers()).toEqual([]);
       expect([tree(home), tree(temp), tree(project)]).toEqual(before);
     },
   );
@@ -100,6 +109,13 @@ describe.runIf(process.platform !== 'win32')('nervura uninstall', () => {
     expect(done.stdout + done.stderr).toContain(elsewhere);
     expect(tree(home)).toEqual([]);
     expect(fs.existsSync(elsewhere)).toBe(true);
+  });
+
+  it('works without a temp folder', () => {
+    run('init', '--yes', project);
+    fs.rmSync(temp, { recursive: true });
+    expect(run('uninstall', '--yes').status).toBe(0);
+    expect(tree(home)).toEqual([]);
   });
 
   it('has nothing to do twice', () => {

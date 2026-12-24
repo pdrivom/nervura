@@ -772,6 +772,9 @@ export class MCPServer {
       // before #2278 named their pipe after the root as typed). Either way it
       // makes way for one from this install (#2335).
       const answered = probe === 'older-version';
+      // Nervura was uninstalled, or the project's index removed: a new server
+      // would only bring the folder back.
+      if (!fs.existsSync(getCodeGraphDir(root))) return null;
       const older = await replaceOlderDaemon(root, answered);
       if (older === 'kept' && answered) return null;
       // None reachable — spawn one (detached) and poll for its bind. After a

@@ -857,9 +857,6 @@ export type AcquireResult =
  */
 export function tryAcquireDaemonLock(projectRoot: string): AcquireResult {
   const pidPath = getDaemonPidPath(projectRoot);
-  // Make sure the .codegraph/ directory exists — the daemon may be the first
-  // thing to touch it on a fresh-clone-but-already-initialized checkout.
-  fs.mkdirSync(path.dirname(pidPath), { recursive: true, mode: 0o700 });
 
   const info: DaemonLockInfo = {
     pid: process.pid,

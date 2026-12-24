@@ -19,6 +19,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { Daemon, tryAcquireDaemonLock, finalizeDaemonExit } from '../src/mcp/daemon';
 import { getDaemonPidPath, getDaemonSocketPath } from '../src/mcp/daemon-paths';
+import { makeIndexFolder } from '../src/directory';
 
 const tmpRoots: string[] = [];
 afterEach(() => {
@@ -34,6 +35,7 @@ describe('Daemon.start() bind failure (#974)', () => {
     tmpRoots.push(root);
 
     // Acquire the lock exactly as the detached-daemon startup does.
+    makeIndexFolder(root);
     const lock = tryAcquireDaemonLock(root);
     expect(lock.kind).toBe('acquired');
     const pidPath = getDaemonPidPath(root);

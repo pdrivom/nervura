@@ -92,6 +92,20 @@ describe('git sync hooks', () => {
     expect(isSyncHookInstalled(repo)).toBe(false);
   });
 
+  it('remove keeps the mode of the hook, and what follows a block that was never closed', () => {
+    gitInit(repo);
+    installGitSyncHook(repo);
+    const file = path.join(repo, '.git', 'hooks', 'post-commit');
+    const open = fs.readFileSync(file, 'utf8').split('\n').find((line) => line.includes('>>>'))!;
+    fs.appendFileSync(file, `${open}\necho mine\n`);
+    fs.chmodSync(file, 0o700);
+    removeGitSyncHook(repo);
+    const left = fs.readFileSync(file, 'utf8');
+    expect(left).toContain('echo mine');
+    expect(left).not.toContain('command -v nervura');
+    if (process.platform !== 'win32') expect(fs.statSync(file).mode & 0o777).toBe(0o700);
+  });
+
   it('remove keeps user content when the hook is shared', () => {
     gitInit(repo);
     const file = path.join(repo, '.git', 'hooks', 'post-commit');

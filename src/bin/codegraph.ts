@@ -904,7 +904,8 @@ program
 
       // A server of this project would go on without its index.
       const { stopDaemonAt } = await import('../mcp/daemon-registry');
-      await stopDaemonAt(fs.realpathSync(projectPath));
+      const stop = await stopDaemonAt(fs.realpathSync(projectPath));
+      if (stop.outcome === 'still-running') throw new Error(`its server is still running (process ${stop.pid})`);
 
       const { default: CodeGraph } = await loadCodeGraph();
       const cg = CodeGraph.openSync(projectPath);
@@ -954,12 +955,13 @@ program
           return;
         }
       }
-      const { removed, running, linkedTo } = await uninstall();
+      const { removed, running, linkedTo, hooksUnknown } = await uninstall();
       if (running.length > 0) {
         error(`Nothing was removed: Nervura's server is still running (process ${running.join(', ')}). Close the sessions that use it, then run this again.`);
         process.exit(1);
       }
       for (const item of removed) console.log(`Removed ${item}`);
+      if (hooksUnknown) warn('Another account could write to the list of projects, so git hooks were not looked for. Delete the block marked "nervura" in .git/hooks if you installed them.');
       if (linkedTo) warn(`${nervuraHome()} was a link you made. The folder it led to is still there: ${linkedTo}`);
       success(removed.length > 0 ? 'Nervura is removed.' : 'There was nothing to remove.');
       console.log('If you installed the plugin, remove it too, or the next session sets Nervura up again:');
