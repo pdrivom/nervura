@@ -175,7 +175,20 @@ describe.runIf(process.platform !== 'win32')('nervura uninstall', () => {
     const refused = run('uninstall', '--yes');
     expect(refused.status).toBe(1);
     expect(refused.stderr).toContain('is being indexed');
+    expect(refused.stderr).toContain(`process ${process.pid}`);
     expect(fs.existsSync(path.join(index, 'codegraph.db'))).toBe(true);
+  });
+
+  it('removes the index of a project that was moved, with a link left in its place', () => {
+    run('init', '--yes', project);
+    installGitSyncHook(project);
+    const moved = path.join(base, 'moved');
+    fs.renameSync(project, moved);
+    fs.symlinkSync(moved, project);
+    const done = run('uninstall', '--yes');
+    expect(done.status, done.stderr).toBe(0);
+    expect(tree(home)).toEqual([]);
+    expect(fs.readdirSync(path.join(moved, '.git', 'hooks')).filter((hook) => !hook.endsWith('.sample'))).toEqual([]);
   });
 
   it('asks first, and removes nothing without an answer', () => {

@@ -61,8 +61,14 @@ export async function uninstall(): Promise<UninstallResult> {
   try {
     // While this process holds a project's rebuild lock, no open session can start a server for it.
     for (const project of projects) {
-      if (tryAcquireWriterLock(project, 'uninstall', 'rebuild.pid').kind === 'taken') {
-        throw new Error(`${project} is being indexed, or another uninstall is running. Run this again when that is done.`);
+      let lock;
+      try {
+        lock = tryAcquireWriterLock(project, 'uninstall', 'rebuild.pid');
+      } catch {
+        continue; // the project moved or the disk is full: that must not keep Nervura on the computer
+      }
+      if (lock.kind === 'taken') {
+        throw new Error(`${project} is being indexed, or another uninstall is running (process ${lock.existing?.pid}). Run this again when that is done, or delete ${lock.pidPath} if that process is not Nervura.`);
       }
     }
     return await removeAll(projects);
