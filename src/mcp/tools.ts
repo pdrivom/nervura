@@ -1822,7 +1822,7 @@ export const NOT_STARTED: ToolResult = Object.freeze({
  */
 const projectPathProperty: PropertySchema = {
   type: 'string',
-  description: 'Absolute path to the project to query (or any directory inside it) — nervura uses the nearest indexed project at or above that path. Omit to use this session\'s default project. Pass it to query a second codebase, or when the server root has no index of its own (e.g. a monorepo where only sub-projects are indexed, so there is no default project).',
+  description: 'Absolute path of the project to query, or of a folder in it. Omit for this session\'s own project.',
 };
 
 /**
@@ -2015,10 +2015,6 @@ export const tools: ToolDefinition[] = [
         query: {
           type: 'string',
           description: 'Symbol or file names, e.g. "mutateElement renderScene". Name both ends of a flow.',
-        },
-        maxFiles: {
-          type: 'number',
-          description: 'Most files to show source from (1-20). Usually omit.',
         },
         projectPath: projectPathProperty,
       },
@@ -2525,10 +2521,12 @@ export class ToolHandler {
   }
 
   /**
-   * Get tool definitions with dynamic descriptions based on project size.
-   * The codegraph_explore tool description includes a budget recommendation
-   * scaled to the number of indexed files. Honors the CODEGRAPH_MCP_TOOLS
+   * Get the tool definitions to list. Honors the CODEGRAPH_MCP_TOOLS
    * allowlist so a trimmed surface is reflected in ListTools.
+   *
+   * Every word of a definition is paid for on every turn of a session, so
+   * what does not change how an agent calls the tool is left out: `maxFiles`
+   * is accepted by nervura_explore and not listed.
    */
   getTools(): ToolDefinition[] {
     const allow = this.toolAllowlist();
@@ -2552,7 +2550,6 @@ export class ToolHandler {
 
     try {
       const stats = this.cg.getStats();
-      const budget = getExploreBudget(stats.fileCount);
 
       // Tiny-repo tool gating: on projects under TINY_REPO_FILE_THRESHOLD
       // files, only expose the core trio (search, node, explore) — one
@@ -2590,15 +2587,7 @@ export class ToolHandler {
         visible = visible.filter(t => TINY_REPO_CORE_TOOLS.has(t.name));
       }
 
-      return visible.map(tool => {
-        if (tool.name === 'nervura_explore') {
-          return {
-            ...tool,
-            description: `${tool.description} Exploration guidance — advisory only, NOT a quota: ~${budget} focused calls usually cover this project (${stats.fileCount.toLocaleString()} files indexed), and extra calls are never rejected or rate-limited.`,
-          };
-        }
-        return tool;
-      });
+      return visible;
     } catch {
       return visible;
     }

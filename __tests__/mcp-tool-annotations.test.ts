@@ -102,19 +102,14 @@ describe('Live tool surface keeps annotations with a project open (#1018)', () =
     else process.env[ENV] = original;
   });
 
-  it('getTools() keeps annotations, incl. nervura_explore whose description is rebuilt', () => {
+  it('getTools() keeps annotations, and lists nervura_explore in few words', () => {
     process.env[ENV] = ALL_TOOLS;
     const got = new ToolHandler(cg).getTools();
     expect(got.length).toBeGreaterThan(0);
     for (const tool of got) expectReadOnly(tool);
 
-    // explore's description is regenerated with a per-repo advisory-guidance
-    // suffix via object spread; the annotation must survive that rewrite.
-    const explore = got.find((t) => t.name === 'nervura_explore');
-    expect(explore).toBeDefined();
-    expect(explore!.description).toMatch(/advisory only, NOT a quota/);
-    expect(explore!.description).not.toMatch(/make at most/);
-    expectReadOnly(explore!);
     expectExploreAlwaysLoad(got);
+    // An agent pays for this on every turn.
+    expect(JSON.stringify(got.find((t) => t.name === 'nervura_explore')).length).toBeLessThan(950);
   });
 });
