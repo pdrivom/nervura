@@ -151,6 +151,31 @@ export class App {
     expect(await explore('triggerUpdate onUpdate')).toContain('→ ~repaint src/app.ts:5');
     expect(await explore('repaint onUpdate')).toContain('called from ~Bus.triggerUpdate src/bus.ts:');
   });
+
+  it('keeps a guessed call of a body it cuts', async () => {
+    await index({
+      'src/bus.ts': `export class Bus {
+  private callbacks: Array<() => void> = [];
+  onUpdate(cb: () => void) { this.callbacks.push(cb); }
+  triggerUpdate() {
+    let total = 1;
+${steps(300)}
+    for (const cb of this.callbacks) cb();
+  }
+}
+`,
+      'src/app.ts': `import { Bus } from './bus';
+export class App {
+  bus = new Bus();
+  start() { this.bus.onUpdate(this.repaint); }
+  repaint() { return 1; }
+}
+`,
+    });
+    const text = await explore('triggerUpdate onUpdate');
+    expect(text).toMatch(/^… cut: /m);
+    expect(text).toContain('→ ~repaint src/app.ts:5');
+  });
 });
 
 describe('a question in words', () => {
@@ -192,6 +217,14 @@ describe('a question in words', () => {
     });
     expect(await explore('what is the retry limit')).toContain('1\texport const RETRY_LIMIT = 3;');
     expect(await explore('how long may a session sit idle')).toContain('Also matching — sessionIdleMinutes src/settings.ts:63');
+  });
+
+  it('still finds a definition by its rare words when another word is everywhere', async () => {
+    const crowd = Array.from({ length: 2100 }, (_, i) => `/** Handles the order. */\nexport function crowd${i}() { return ${i}; }`).join('\n');
+    await index({ 'src/crowd.ts': crowd, 'src/payment.ts': SHOP['src/payment.ts'] });
+    const text = await explore('which order takes money from the bank');
+    expect(text).toContain('chargeCard — src/payment.ts');
+    expect(text).not.toContain('crowd');
   });
 
   it('reads names and words in any script', async () => {
@@ -261,6 +294,14 @@ describe('files that moved on since they were indexed', () => {
     const text = await explore('placeOrder chargeCard');
     expect(text).toContain('5\texport function chargeCard(');
     expect(text).not.toMatch(/^2\texport function chargeCard/m);
+  });
+
+  it('warns when a line it gives is in a changed file it does not show', async () => {
+    await index(SHOP);
+    fs.writeFileSync(path.join(dir, 'src/order.ts'), `export const pad = 1;\n${SHOP['src/order.ts']}`);
+    const text = await explore('chargeCard RefundDesk');
+    expect(text).toContain('called from placeOrder src/order.ts:6');
+    expect(text).toContain('lines given in them may have moved — src/order.ts');
   });
 
   it('says that a file is gone', async () => {

@@ -21,7 +21,7 @@ export const SERVER_INSTRUCTIONS = `# Nervura: an index of this project's symbol
 
 Use \`nervura_explore\` when the question is how code connects: a flow from X to Y, who calls X, what a change to X affects, or where a feature lives. Name the symbols you know; name both ends of a flow. One call usually answers it. Use grep for one literal string, config or docs.
 
-- The source it returns is the current file with line numbers; a gap in the numbers is a comment left out. Edit from it; do not read or grep the same lines again.
+- The source it returns is the current file with line numbers, comments left out. Edit from it; do not read or grep the same lines again.
 - A long function comes as its calls, conditions and returns, each with its line; that is enough to follow a flow. For more of it, ask for that name alone.
 - "Not shown" names what was left out to save space. Ask again with those names.
 - If the answer says a file changed after indexing, read that file.

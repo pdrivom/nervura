@@ -12,7 +12,7 @@ import { readFileSync } from 'fs';
 import type CodeGraph from '../index';
 import type { Edge, EdgeKind, Node, NodeKind } from '../types';
 import { guardLabel, guardsForFile, siteKey } from '../graph/branch-guards';
-import { fileDrift } from '../graph/file-drift';
+import { fileDrift, filesChangedSinceIndexed } from '../graph/file-drift';
 import { validatePathWithinRoot } from '../utils';
 import { codeLines } from './code-lines';
 import type { ExploreLineRange } from './explore-session-state';
@@ -26,8 +26,9 @@ import { isConfigNode, type ExploreTargets } from './explore-targets';
 const TARGET_CHARS = 5000;
 /** A definition's least share of the source, while the cap allows it. */
 const MIN_SHARE_CHARS = 700;
-/** Kept free for the line naming the definitions that did not fit. */
+/** Kept free for the line naming the definitions that did not fit, and for the one naming files that changed. */
 const OVERFLOW_RESERVE_CHARS = 400;
+const MOVED_RESERVE_CHARS = 300;
 const MAX_SITES = 14;
 /** What one line of a cut body takes, with where its call leads. */
 const SITE_CHARS = 105;
@@ -208,15 +209,17 @@ async function cutBody(def: Node, file: SourceFile & { state: 'current' }, isCod
       : condition === conditions[i - 1] ? '  [same]' : `  [if ${clip(condition, 80)}]`;
     out.push(`${site.line}\t${clip(text, 100)}${leadsTo.length > 0 ? `  → ${leadsTo.slice(0, 3).join(', ')}` : ''}${when}`);
   });
+  out.push(...guessedCalls(def, around, new Set(kept.map((site) => site.line))));
   const calls = (sites: readonly Site[]) => sites.filter((site) => site.edges.length > 0).length;
   const callsLeft = calls(all) - calls(kept);
   out.push(`… cut: ${kept.length + 1} of ${def.endLine - def.startLine + 1} lines shown${callsLeft > 0 ? `, ${callsLeft} more with calls` : ''}`);
   return out;
 }
 
-/** The dynamic-dispatch calls of a body shown in full, which its text does not name. */
-function guessedCalls(def: Node, around: Surroundings): string[] {
-  const guessed = (around.calls.get(def.id) ?? []).filter((edge) => edge.provenance === 'heuristic');
+/** The dynamic-dispatch calls of a body that its text does not name: all but those on `annotated` lines, which say it there. */
+function guessedCalls(def: Node, around: Surroundings, annotated: ReadonlySet<number> = new Set()): string[] {
+  const guessed = (around.calls.get(def.id) ?? [])
+    .filter((edge) => edge.provenance === 'heuristic' && !(edge.line !== undefined && annotated.has(edge.line)));
   const places = [...new Set(guessed.map((edge) => destination(edge, def, around)).filter((d) => d !== null))];
   if (places.length === 0) return [];
   return [`→ ${places.slice(0, 3).join(', ')}${places.length > 3 ? ` +${places.length - 3}` : ''}`];
@@ -374,7 +377,7 @@ export async function renderOutline(ctx: OutlineContext, targets: ExploreTargets
   }));
   const end = footer(targets, bridges(kept, around), sections.some((section) => section.file.state === 'current'));
   const frame = [...sections.map((section) => section.heading), ...end].join('\n\n').length;
-  const ceiling = ctx.maxChars - OVERFLOW_RESERVE_CHARS;
+  const ceiling = ctx.maxChars - OVERFLOW_RESERVE_CHARS - MOVED_RESERVE_CHARS;
   const shares = shareOut(sections, Math.min(TARGET_CHARS, ceiling) - frame, ceiling - frame);
 
   const out: string[] = [];
@@ -399,6 +402,10 @@ export async function renderOutline(ctx: OutlineContext, targets: ExploreTargets
     }
   }
   if (notShown.length > 0) out.push(listLine('Not shown, for size', placesByName(notShown), OVERFLOW_RESERVE_CHARS));
-  const cited = [...kept, ...around.nodes.values()].map((node) => node.filePath);
-  return { text: [...out, ...end].join('\n\n'), shown, files: [...new Set(cited)] };
+  const text = [...out, ...end].join('\n\n');
+  const nodes = [...targets.shown, ...targets.alsoMatching, ...targets.elsewhere, ...around.nodes.values()];
+  const cited = [...new Set(nodes.map((node) => node.filePath))].filter((file) => text.includes(file));
+  const moved = filesChangedSinceIndexed(ctx.cg, cited);
+  const warning = moved.length > 0 ? `\n\n${listLine('Changed since they were indexed, so lines given in them may have moved', moved, MOVED_RESERVE_CHARS)}` : '';
+  return { text: text + warning, shown, files: cited };
 }
