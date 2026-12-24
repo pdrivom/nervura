@@ -13,6 +13,17 @@ updates:
       # The grammars stay at the revision the Rust parser has: both are updated together, by hand.
       - dependency-name: tree-sitter-wasms
         update-types: ['version-update:semver-major', 'version-update:semver-minor', 'version-update:semver-patch']
+      # The parser that loads those grammars: a newer one cannot read them.
+      - dependency-name: web-tree-sitter
+        update-types: ['version-update:semver-major', 'version-update:semver-minor', 'version-update:semver-patch']
+      # TypeScript 7 does not compile this project yet, and @sveltejs/package 3 needs TypeScript 6.
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@sveltejs/package'
+        update-types: ['version-update:semver-major']
+      # commander 15 needs Node.js 22, and the engine supports 20.
+      - dependency-name: commander
+        update-types: ['version-update:semver-major']
       # The oldest Node.js the engine supports.
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
@@ -24,7 +35,7 @@ updates:
       security: { applies-to: security-updates, patterns: ['*'] }
       routine: { patterns: ['*'], update-types: [minor, patch] }
     ignore:
-      - dependency-name: 'tree-sitter-*'
+      - dependency-name: 'tree-sitter*'
         update-types: ['version-update:semver-major', 'version-update:semver-minor', 'version-update:semver-patch']
   - package-ecosystem: docker # the Node.js in the bundle
     directory: /runtime
