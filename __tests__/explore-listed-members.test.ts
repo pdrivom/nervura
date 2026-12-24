@@ -18,6 +18,7 @@ import { ToolHandler } from '../src/mcp/tools';
 import { DatabaseConnection } from '../src/db';
 import { CURRENT_SCHEMA_VERSION, getCurrentVersion, runMigrations } from '../src/db/migrations';
 import { getCodeGraphDir } from '../src/directory';
+import { toSchema17 } from './schema-17';
 
 // Long enough that an answer is the lines around a field: a file of a few
 // hundred lines is shown whole, whatever was asked of it.
@@ -196,6 +197,7 @@ describe('an index made before the lists (#3408)', () => {
   /** Take the lists out of an index and set it back a schema version, as one an older release made. */
   function makeOlder(): void {
     const db = DatabaseConnection.open(path.join(getCodeGraphDir(dir), 'codegraph.db'));
+    toSchema17(db.getDb());
     db.getDb().exec(`DROP TRIGGER object_members_ai; DROP TRIGGER object_members_ad;
       DROP TABLE object_members_fts; DROP TABLE object_members;
       DELETE FROM schema_versions WHERE version >= 17;
@@ -228,6 +230,7 @@ describe('an index made before the lists (#3408)', () => {
     expect(tables(db)).toEqual(['object_members', 'object_members_ad', 'object_members_ai', 'object_members_fts']);
     expect(db.getDb().prepare('SELECT count(*) AS c FROM object_members').get()).toEqual({ c: 0 });
     // The migration again changes nothing.
+    toSchema17(db.getDb());
     db.getDb().exec('DELETE FROM schema_versions WHERE version >= 17');
     runMigrations(db.getDb(), 16);
     expect(tables(db)).toHaveLength(4);

@@ -44,6 +44,7 @@ import { createDatabase } from '../src/db/sqlite-adapter';
 import { QueryBuilder } from '../src/db/queries';
 import { ToolHandler } from '../src/mcp/tools';
 import { getCodeGraphDir } from '../src/directory';
+import { toSchema17 } from './schema-17';
 
 /**
  * Every case here builds a real index, and most rebuild it from scratch to
@@ -208,7 +209,7 @@ describe('Incremental sync converges to a full rebuild (CG-33)', INDEXING_TIMEOU
         .get() as { source: string; target: string; kind: string };
       db.exec(
         `CREATE TRIGGER interrupt_pct_requeue
-         BEFORE INSERT ON unresolved_refs
+         BEFORE INSERT ON unresolved_ref_rows
          WHEN NEW.reference_name = 'pct'
          BEGIN
            SELECT RAISE(ABORT, 'forced rebind interruption');
@@ -713,7 +714,7 @@ export function onPing(): void {}
     const ordinary = readEdges(false).filter(e => e.provenance !== 'heuristic');
     const { db } = createDatabase(path.join(getCodeGraphDir(dir), 'codegraph.db'));
     try {
-      db.exec(`CREATE TRIGGER fail_synthesis BEFORE INSERT ON edges
+      db.exec(`CREATE TRIGGER fail_synthesis BEFORE INSERT ON edge_rows
         WHEN NEW.provenance = 'heuristic' BEGIN SELECT RAISE(FAIL, 'publish failed'); END`);
       write('wiring.ts', wiring + '// changed registration file\n');
       await expect(cg.sync({ paths: ['wiring.ts'] })).rejects.toThrow('publish failed');
@@ -733,6 +734,7 @@ export function onPing(): void {}
     cg.close();
     const { db } = createDatabase(path.join(getCodeGraphDir(dir), 'codegraph.db'));
     try {
+      toSchema17(db);
       db.exec(`DELETE FROM schema_versions WHERE version >= 10;
         INSERT OR IGNORE INTO schema_versions(version, applied_at, description) VALUES (9, 0, 'legacy fixture');
         DROP TABLE synthesis_inputs;
@@ -800,6 +802,7 @@ export function onPing(): void {}
     cg.close();
     const { db } = createDatabase(path.join(getCodeGraphDir(dir), 'codegraph.db'));
     try {
+      toSchema17(db);
       db.exec(`DELETE FROM schema_versions WHERE version >= 10;
         INSERT OR IGNORE INTO schema_versions(version, applied_at, description) VALUES (9, 0, 'legacy fixture');
         DROP TABLE synthesis_inputs;

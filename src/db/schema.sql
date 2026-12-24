@@ -17,8 +17,12 @@ VALUES (1, strftime('%s', 'now') * 1000, 'Initial schema');
 -- =============================================================================
 
 -- Nodes: Code symbols (functions, classes, variables, etc.)
+-- `pk` is the row's number and what edge_rows and unresolved_ref_rows hold in
+-- place of the id, which is some forty characters. Declaring it also keeps
+-- VACUUM from renumbering the rows nodes_fts points at.
 CREATE TABLE IF NOT EXISTS nodes (
-    id TEXT PRIMARY KEY,
+    pk INTEGER PRIMARY KEY,
+    id TEXT NOT NULL UNIQUE,
     kind TEXT NOT NULL,
     name TEXT NOT NULL,
     qualified_name TEXT NOT NULL,
@@ -41,19 +45,44 @@ CREATE TABLE IF NOT EXISTS nodes (
     updated_at INTEGER NOT NULL
 );
 
--- Edges: Relationships between nodes
-CREATE TABLE IF NOT EXISTS edges (
+-- Edges: Relationships between nodes. Stored as edge_rows, whose ends are node
+-- numbers, and read as the view `edges`, whose ends are node ids. An INSERT
+-- goes through the view too, and costs no more than one into the table. A
+-- DELETE or UPDATE whose number of changes is read must name edge_rows, since
+-- SQLite counts none for a view; so must a count or another aggregate over
+-- every edge, which through the view looks up both ends of each.
+CREATE TABLE IF NOT EXISTS edge_rows (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    source TEXT NOT NULL,
-    target TEXT NOT NULL,
+    source INTEGER NOT NULL REFERENCES nodes(pk) ON DELETE CASCADE,
+    target INTEGER NOT NULL REFERENCES nodes(pk) ON DELETE CASCADE,
     kind TEXT NOT NULL,
     metadata TEXT, -- JSON object
     line INTEGER,
     col INTEGER,
-    provenance TEXT DEFAULT NULL,
-    FOREIGN KEY (source) REFERENCES nodes(id) ON DELETE CASCADE,
-    FOREIGN KEY (target) REFERENCES nodes(id) ON DELETE CASCADE
+    provenance TEXT DEFAULT NULL
 );
+
+CREATE VIEW IF NOT EXISTS edges AS
+    SELECT e.id, s.id AS source, t.id AS target, e.kind, e.metadata, e.line, e.col, e.provenance
+    FROM edge_rows e JOIN nodes s ON s.pk = e.source JOIN nodes t ON t.pk = e.target;
+
+-- An id no node has becomes 0, which no node is numbered: the foreign key then
+-- refuses the row, where a NULL would be passed over by INSERT OR IGNORE.
+CREATE TRIGGER IF NOT EXISTS edges_insert INSTEAD OF INSERT ON edges BEGIN
+    INSERT INTO edge_rows (id, source, target, kind, metadata, line, col, provenance)
+    VALUES (NEW.id, IFNULL((SELECT pk FROM nodes WHERE id = NEW.source), 0), IFNULL((SELECT pk FROM nodes WHERE id = NEW.target), 0),
+        NEW.kind, NEW.metadata, NEW.line, NEW.col, NEW.provenance);
+END;
+
+CREATE TRIGGER IF NOT EXISTS edges_update INSTEAD OF UPDATE ON edges BEGIN
+    UPDATE edge_rows SET kind = NEW.kind, metadata = NEW.metadata, line = NEW.line, col = NEW.col, provenance = NEW.provenance,
+        source = IFNULL((SELECT pk FROM nodes WHERE id = NEW.source), 0), target = IFNULL((SELECT pk FROM nodes WHERE id = NEW.target), 0)
+    WHERE id = OLD.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS edges_delete INSTEAD OF DELETE ON edges BEGIN
+    DELETE FROM edge_rows WHERE id = OLD.id;
+END;
 
 -- Files: Tracked source files.
 -- `generated` is the index-time verdict from extraction/generated-detection.ts:
@@ -85,20 +114,45 @@ CREATE TABLE IF NOT EXISTS files (
 -- row is marked failed, so the retry lookup matches new node names against
 -- dotted refs too. Rows follow their from_node via ON DELETE CASCADE, so
 -- re-extracting or deleting a file clears its stale rows in any status.
-CREATE TABLE IF NOT EXISTS unresolved_refs (
+-- Stored as unresolved_ref_rows and read as the view `unresolved_refs`, as
+-- edges are. A reference's file is its node's, and so is its language, but for
+-- one in another language's code inside the file: the script of a Razor view.
+CREATE TABLE IF NOT EXISTS unresolved_ref_rows (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    from_node_id TEXT NOT NULL,
+    from_node INTEGER NOT NULL REFERENCES nodes(pk) ON DELETE CASCADE,
     reference_name TEXT NOT NULL,
     reference_kind TEXT NOT NULL,
     line INTEGER NOT NULL,
     col INTEGER NOT NULL,
     candidates TEXT, -- JSON array
-    file_path TEXT NOT NULL DEFAULT '',
-    language TEXT NOT NULL DEFAULT 'unknown',
+    language TEXT, -- NULL when it is the node's
     status TEXT NOT NULL DEFAULT 'pending',
-    name_tail TEXT NOT NULL DEFAULT '',
-    FOREIGN KEY (from_node_id) REFERENCES nodes(id) ON DELETE CASCADE
+    name_tail TEXT NOT NULL DEFAULT ''
 );
+
+CREATE VIEW IF NOT EXISTS unresolved_refs AS
+    SELECT r.id, n.id AS from_node_id, r.reference_name, r.reference_kind, r.line, r.col, r.candidates,
+        n.file_path, IFNULL(r.language, n.language) AS language, r.status, r.name_tail
+    FROM unresolved_ref_rows r JOIN nodes n ON n.pk = r.from_node;
+
+CREATE TRIGGER IF NOT EXISTS unresolved_refs_insert INSTEAD OF INSERT ON unresolved_refs BEGIN
+    INSERT INTO unresolved_ref_rows (id, from_node, reference_name, reference_kind, line, col, candidates, language, status, name_tail)
+    VALUES (NEW.id, IFNULL((SELECT pk FROM nodes WHERE id = NEW.from_node_id), 0), NEW.reference_name, NEW.reference_kind,
+        NEW.line, NEW.col, NEW.candidates, NULLIF(NEW.language, (SELECT language FROM nodes WHERE id = NEW.from_node_id)),
+        IFNULL(NEW.status, 'pending'), IFNULL(NEW.name_tail, ''));
+END;
+
+CREATE TRIGGER IF NOT EXISTS unresolved_refs_update INSTEAD OF UPDATE ON unresolved_refs BEGIN
+    UPDATE unresolved_ref_rows SET from_node = IFNULL((SELECT pk FROM nodes WHERE id = NEW.from_node_id), 0),
+        reference_name = NEW.reference_name, reference_kind = NEW.reference_kind, line = NEW.line, col = NEW.col,
+        candidates = NEW.candidates, language = NULLIF(NEW.language, (SELECT language FROM nodes WHERE id = NEW.from_node_id)),
+        status = NEW.status, name_tail = NEW.name_tail
+    WHERE id = OLD.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS unresolved_refs_delete INSTEAD OF DELETE ON unresolved_refs BEGIN
+    DELETE FROM unresolved_ref_rows WHERE id = OLD.id;
+END;
 
 -- Object members: the members of a named object literal that have no node of
 -- their own, by name (#3408). One row for each declaration that lists any, in
@@ -123,7 +177,6 @@ CREATE TABLE IF NOT EXISTS object_members (
 CREATE INDEX IF NOT EXISTS idx_nodes_kind ON nodes(kind, file_path, start_line, id);
 CREATE INDEX IF NOT EXISTS idx_nodes_name ON nodes(name);
 CREATE INDEX IF NOT EXISTS idx_nodes_qualified_name ON nodes(qualified_name);
-CREATE INDEX IF NOT EXISTS idx_nodes_file_path ON nodes(file_path);
 CREATE INDEX IF NOT EXISTS idx_nodes_language ON nodes(language);
 CREATE INDEX IF NOT EXISTS idx_nodes_file_line ON nodes(file_path, start_line);
 CREATE INDEX IF NOT EXISTS idx_nodes_lower_name ON nodes(lower(name));
@@ -199,14 +252,10 @@ CREATE TABLE IF NOT EXISTS name_segment_vocab (
 ) WITHOUT ROWID;
 
 -- Edge indexes.
--- idx_edges_source / idx_edges_target are intentionally omitted —
--- the (source, kind) and (target, kind) composites below cover the
--- corresponding source-only / target-only lookups via SQLite's
--- left-prefix scan, so the narrow indexes are dead weight on writes.
--- Migration v4 drops them on existing databases.
-CREATE INDEX IF NOT EXISTS idx_edges_kind ON edges(kind);
-CREATE INDEX IF NOT EXISTS idx_edges_source_kind ON edges(source, kind);
-CREATE INDEX IF NOT EXISTS idx_edges_target_kind ON edges(target, kind);
+-- A lookup by source, or by source and kind, uses the front of
+-- idx_edges_identity, so it has no index of its own.
+CREATE INDEX IF NOT EXISTS idx_edges_kind ON edge_rows(kind);
+CREATE INDEX IF NOT EXISTS idx_edges_target_kind ON edge_rows(target, kind);
 
 -- Edge identity uniqueness. An edge IS uniquely (source, target, kind, line,
 -- col); insertEdge uses `INSERT OR IGNORE`, but without something UNIQUE to
@@ -217,7 +266,7 @@ CREATE INDEX IF NOT EXISTS idx_edges_target_kind ON edges(target, kind);
 -- each NULL as distinct otherwise. Migration v6 dedups existing rows + adds
 -- this on older databases.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_edges_identity
-  ON edges(source, target, kind, IFNULL(line, -1), IFNULL(col, -1));
+  ON edge_rows(source, kind, target, IFNULL(line, -1), IFNULL(col, -1));
 
 -- File indexes.
 -- idx_files_generated is PARTIAL: the generated set is a small minority of any
@@ -228,32 +277,31 @@ CREATE INDEX IF NOT EXISTS idx_files_modified_at ON files(modified_at);
 CREATE INDEX IF NOT EXISTS idx_files_generated ON files(path) WHERE generated = 1;
 
 -- Unresolved refs indexes
-CREATE INDEX IF NOT EXISTS idx_unresolved_from_node ON unresolved_refs(from_node_id);
-CREATE INDEX IF NOT EXISTS idx_unresolved_name ON unresolved_refs(reference_name);
-CREATE INDEX IF NOT EXISTS idx_unresolved_file_path ON unresolved_refs(file_path);
-CREATE INDEX IF NOT EXISTS idx_unresolved_from_name ON unresolved_refs(from_node_id, reference_name);
-CREATE INDEX IF NOT EXISTS idx_unresolved_status ON unresolved_refs(status);
-CREATE INDEX IF NOT EXISTS idx_unresolved_failed_tail ON unresolved_refs(name_tail) WHERE status = 'failed';
+CREATE INDEX IF NOT EXISTS idx_unresolved_name ON unresolved_ref_rows(reference_name);
+CREATE INDEX IF NOT EXISTS idx_unresolved_from_name ON unresolved_ref_rows(from_node, reference_name);
+-- Nearly every row of a finished index is 'failed', and no lookup starts from that.
+CREATE INDEX IF NOT EXISTS idx_unresolved_status ON unresolved_ref_rows(status) WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS idx_unresolved_failed_tail ON unresolved_ref_rows(name_tail) WHERE status = 'failed';
 -- Sync's failed-import retry looks failed imports up by tail and by whole
 -- name. The leading reference_kind is what makes the planner pick these over
 -- idx_unresolved_failed_tail / idx_unresolved_name, whose per-key averages
 -- hide how many failed calls a common tail (`index`, `types`) has.
-CREATE INDEX IF NOT EXISTS idx_unresolved_failed_import_tail ON unresolved_refs(reference_kind, name_tail) WHERE status = 'failed' AND reference_kind = 'imports';
-CREATE INDEX IF NOT EXISTS idx_unresolved_failed_import_name ON unresolved_refs(reference_kind, reference_name) WHERE status = 'failed' AND reference_kind = 'imports';
+CREATE INDEX IF NOT EXISTS idx_unresolved_failed_import_tail ON unresolved_ref_rows(reference_kind, name_tail) WHERE status = 'failed' AND reference_kind = 'imports';
+CREATE INDEX IF NOT EXISTS idx_unresolved_failed_import_name ON unresolved_ref_rows(reference_kind, reference_name) WHERE status = 'failed' AND reference_kind = 'imports';
 -- A failed ref through an import binding is parked under its module
 -- (`module:tag`) and looked up by its whole name as well. The leading status
 -- is the equality term that keeps the planner on this small index.
-CREATE INDEX IF NOT EXISTS idx_unresolved_failed_module_name ON unresolved_refs(status, reference_name) WHERE status = 'failed' AND name_tail GLOB 'module:*';
+CREATE INDEX IF NOT EXISTS idx_unresolved_failed_module_name ON unresolved_ref_rows(status, reference_name) WHERE status = 'failed' AND name_tail GLOB 'module:*';
 -- A member reference through an import binding (`store.get`) is parked under
 -- its module too, and still looked up by its member: the tail its name gives,
 -- what follows its last dot. Spell the expression exactly as MEMBER_TAIL_SQL
 -- (reference-tail.ts) does, or SQLite will not use this index.
-CREATE INDEX IF NOT EXISTS idx_unresolved_failed_module_member ON unresolved_refs(status, substr(reference_name, length(rtrim(reference_name, replace(reference_name, '.', ''))) + 1)) WHERE status = 'failed' AND name_tail GLOB 'module:*';
-CREATE INDEX IF NOT EXISTS idx_edges_provenance ON edges(provenance);
+CREATE INDEX IF NOT EXISTS idx_unresolved_failed_module_member ON unresolved_ref_rows(status, substr(reference_name, length(rtrim(reference_name, replace(reference_name, '.', ''))) + 1)) WHERE status = 'failed' AND name_tail GLOB 'module:*';
+CREATE INDEX IF NOT EXISTS idx_edges_provenance ON edge_rows(provenance) WHERE provenance IS NOT NULL;
 -- Sync's third-file wiring lookup must not scan every synthesized edge.
 -- CASE short-circuits malformed metadata; keep these expressions identical
 -- in migrations and synthesis queries so SQLite can use the partial index.
-CREATE INDEX IF NOT EXISTS idx_edges_synthesis_site ON edges(CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.registeredAt') END)
+CREATE INDEX IF NOT EXISTS idx_edges_synthesis_site ON edge_rows(CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.registeredAt') END)
     WHERE CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.synthesizedBy') END IS NOT NULL;
 
 -- Retain the cheap source-gate verdict when a later sync deletes the source.

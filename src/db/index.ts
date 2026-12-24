@@ -299,13 +299,10 @@ export class DatabaseConnection {
     'idx_nodes_kind',
     'idx_nodes_name',
     'idx_nodes_qualified_name',
-    'idx_nodes_file_path',
     'idx_nodes_language',
     'idx_nodes_file_line',
     'idx_nodes_lower_name',
-    'idx_unresolved_from_node',
     'idx_unresolved_name',
-    'idx_unresolved_file_path',
     'idx_unresolved_from_name',
     'idx_unresolved_status',
     'idx_unresolved_failed_tail',
@@ -365,9 +362,7 @@ export class DatabaseConnection {
    * the recreate near-free.
    */
   private static readonly BULK_REF_INDEX_NAMES = [
-    'idx_unresolved_from_node',
     'idx_unresolved_name',
-    'idx_unresolved_file_path',
     'idx_unresolved_from_name',
     'idx_unresolved_failed_tail',
   ] as const;
@@ -407,7 +402,6 @@ export class DatabaseConnection {
    */
   private static readonly BULK_EDGE_INDEX_NAMES = [
     'idx_edges_kind',
-    'idx_edges_source_kind',
     'idx_edges_target_kind',
     'idx_edges_provenance',
     'idx_edges_synthesis_site',
@@ -416,7 +410,7 @@ export class DatabaseConnection {
   /**
    * Enter bulk-edge-load mode: drop the non-unique edge indexes so the mass
    * INSERT OR IGNORE stream pays one B-tree (the identity index) instead of
-   * five — measured 2.8s → 1.1s inserting a 224k-edge resolution set, with
+   * all of them — measured 2.8s → 1.1s inserting a 224k-edge resolution set, with
    * recreation costing ~0.3s. MUST be paired with endBulkEdgeLoad(); a crash
    * inside the window is healed on the next DatabaseConnection open (schema.sql
    * re-applies CREATE INDEX IF NOT EXISTS).

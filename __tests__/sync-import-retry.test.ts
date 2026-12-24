@@ -20,6 +20,7 @@ import { CURRENT_SCHEMA_VERSION, getCurrentVersion, runMigrations } from '../src
 import { QueryBuilder } from '../src/db/queries';
 import { importPathKeys } from '../src/db/reference-tail';
 import type { Node } from '../src/types';
+import { toSchema17 } from './schema-17';
 
 interface Case {
   name: string;
@@ -419,6 +420,7 @@ describe('schema v12', () => {
 
   it('rewrites the tail of a path import parked by an older version, and replays cleanly', () => {
     fixture();
+    toSchema17(db!.getDb());
     db!.getDb().exec(`DROP INDEX idx_unresolved_failed_import_tail;
       DROP INDEX idx_unresolved_failed_import_name;
       DELETE FROM schema_versions WHERE version >= 12;
@@ -435,6 +437,7 @@ describe('schema v12', () => {
       { name: 'lists::map/2', tail: 'map' },
     ]);
 
+    toSchema17(db.getDb());
     db.getDb().exec('DELETE FROM schema_versions WHERE version >= 12');
     runMigrations(db.getDb(), 11);
     expect(tails()).toEqual(migrated);

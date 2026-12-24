@@ -33,6 +33,7 @@ import { DatabaseConnection, getDatabasePath } from '../src/db';
 import { CURRENT_SCHEMA_VERSION, getCurrentVersion, runMigrations } from '../src/db/migrations';
 import { QueryBuilder } from '../src/db/queries';
 import { MEMBER_TAIL_SQL, MODULE_PARKED_SQL, moduleReferenceKeys, moduleTail, referenceNameTail } from '../src/db/reference-tail';
+import { toSchema17 } from './schema-17';
 
 type Files = Record<string, string>;
 
@@ -462,6 +463,7 @@ describe('schema v16', () => {
   it('adds the member index to an older index, and replays cleanly', () => {
     fixture();
     const indexes = () => db!.getDb().prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_unresolved_failed_module_member'").all();
+    toSchema17(db!.getDb());
     db!.getDb().exec(`DROP INDEX idx_unresolved_failed_module_member;
       DELETE FROM schema_versions WHERE version >= 16;
       INSERT OR IGNORE INTO schema_versions(version, applied_at, description) VALUES (15, 0, 'legacy fixture');`);
@@ -469,6 +471,7 @@ describe('schema v16', () => {
     runMigrations(db!.getDb(), 15);
     expect(getCurrentVersion(db!.getDb())).toBe(CURRENT_SCHEMA_VERSION);
     expect(indexes()).toHaveLength(1);
+    toSchema17(db!.getDb());
     db!.getDb().exec('DELETE FROM schema_versions WHERE version >= 16');
     runMigrations(db!.getDb(), 15);
     expect(indexes()).toHaveLength(1);
@@ -477,6 +480,6 @@ describe('schema v16', () => {
   it('defines the member index in schema.sql with the expression the queries spell', () => {
     const schema = fs.readFileSync(path.join(__dirname, '..', 'src', 'db', 'schema.sql'), 'utf8');
     const definition = /CREATE INDEX IF NOT EXISTS idx_unresolved_failed_module_member[^;]*;/.exec(schema)?.[0];
-    expect(definition).toBe(`CREATE INDEX IF NOT EXISTS idx_unresolved_failed_module_member ON unresolved_refs(status, ${MEMBER_TAIL_SQL}) WHERE ${MODULE_PARKED_SQL};`);
+    expect(definition).toBe(`CREATE INDEX IF NOT EXISTS idx_unresolved_failed_module_member ON unresolved_ref_rows(status, ${MEMBER_TAIL_SQL}) WHERE ${MODULE_PARKED_SQL};`);
   });
 });

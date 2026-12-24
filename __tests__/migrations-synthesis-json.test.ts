@@ -6,6 +6,7 @@ import { DatabaseConnection } from '../src/db';
 import { CURRENT_SCHEMA_VERSION, getCurrentVersion, runMigrations } from '../src/db/migrations';
 import { QueryBuilder } from '../src/db/queries';
 import { SynthesisStage } from '../src/db/synthesis-stage';
+import { toSchema17 } from './schema-17';
 
 describe('synthesis metadata JSON boundaries and migration', () => {
   let dir: string;
@@ -81,6 +82,7 @@ describe('synthesis metadata JSON boundaries and migration', () => {
 
   it('upgrades pre-v10 malformed metadata, including legacy Go containment', () => {
     const raw = connection.getDb();
+    toSchema17(raw);
     raw.exec(`DROP INDEX idx_edges_synthesis_site;
       DROP TABLE synthesis_inputs;
       DELETE FROM schema_versions WHERE version >= 10;
@@ -98,6 +100,7 @@ describe('synthesis metadata JSON boundaries and migration', () => {
 
   it('replaces the v10 index on open and safely replays the replacement', () => {
     const raw = connection.getDb();
+    toSchema17(raw);
     raw.exec(`DROP INDEX idx_edges_synthesis_site;
       CREATE INDEX idx_edges_synthesis_site ON edges(json_extract(metadata, '$.registeredAt'))
         WHERE json_extract(metadata, '$.synthesizedBy') IS NOT NULL;
@@ -112,6 +115,7 @@ describe('synthesis metadata JSON boundaries and migration', () => {
     insertRaw('broken json {{{');
     const before = connection.getDb().prepare('SELECT * FROM edges ORDER BY id').all();
     // Replay the DDL over its own output with bad JSON already present.
+    toSchema17(connection.getDb());
     connection.getDb().exec('DELETE FROM schema_versions WHERE version >= 11');
     runMigrations(connection.getDb(), 10);
     runMigrations(connection.getDb(), getCurrentVersion(connection.getDb()));

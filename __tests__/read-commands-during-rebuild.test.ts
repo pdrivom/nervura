@@ -20,6 +20,7 @@ import { CodeGraph } from '../src';
 import { DatabaseConnection } from '../src/db';
 import { QueryBuilder } from '../src/db/queries';
 import { getCodeGraphDir } from '../src/directory';
+import { toSchema17 } from './schema-17';
 
 const BIN = path.resolve(__dirname, '../dist/bin/codegraph.js');
 
@@ -96,10 +97,10 @@ function writeProject(dir: string): void {
 
 const dbOf = (dir: string): string => path.join(getCodeGraphDir(dir), 'codegraph.db');
 
-/** The secondary indexes on `edges`, the ones a bulk load drops. */
+/** The secondary indexes on `edge_rows`, the ones a bulk load drops. */
 function edgeIndexes(conn: DatabaseConnection): string[] {
   return (conn.getDb().prepare(
-    "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'edges' AND sql IS NOT NULL"
+    "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'edge_rows' AND sql IS NOT NULL"
   ).all() as Array<{ name: string }>).map((r) => r.name).sort();
 }
 
@@ -127,6 +128,7 @@ function downgradeTo(dir: string, version: 4 | 7): void {
       ).all(table) as Array<{ name: string; sql: string }>;
       for (const { name, sql } of indexes) if (columns.test(sql)) db.exec(`DROP INDEX ${name}`);
     };
+    toSchema17(db);
     db.exec('DROP TABLE synthesis_inputs; DROP INDEX idx_edges_synthesis_site'); // v10
     dropIndexesOn('files', /generated/);
     db.exec('ALTER TABLE files DROP COLUMN generated'); // v9

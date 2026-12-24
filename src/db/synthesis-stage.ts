@@ -57,8 +57,8 @@ export class SynthesisStage {
     // cannot be folded). Pass execution/staging above never writes the main WAL.
     this.db.exec('BEGIN IMMEDIATE');
     try {
-      const remove = this.db.prepare(`DELETE FROM main.edges WHERE id IN (
-        SELECT id FROM main.edges WHERE ${SYNTHESIZED_EDGE} LIMIT 2000
+      const remove = this.db.prepare(`DELETE FROM main.edge_rows WHERE id IN (
+        SELECT id FROM main.edge_rows WHERE ${SYNTHESIZED_EDGE} LIMIT 2000
       )`);
       while (remove.run().changes > 0) await yieldToLoop();
       const insert = this.db.prepare(`INSERT OR IGNORE INTO main.edges

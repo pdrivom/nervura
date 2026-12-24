@@ -18,6 +18,7 @@ import { DatabaseConnection, getDatabasePath } from '../src/db';
 import { CURRENT_SCHEMA_VERSION, getCurrentVersion, runMigrations } from '../src/db/migrations';
 import { QueryBuilder } from '../src/db/queries';
 import { referenceNameTail } from '../src/db/reference-tail';
+import { toSchema17 } from './schema-17';
 
 let root: string | undefined;
 let cg: CodeGraph | undefined;
@@ -74,6 +75,7 @@ describe('sync links a path reference whose file appears later', () => {
 
     // What a version before 13 left: the extension as the tail.
     db = DatabaseConnection.open(getDatabasePath(root));
+    toSchema17(db.getDb());
     db.getDb().exec(`UPDATE unresolved_refs SET name_tail = 'liquid' WHERE reference_kind = 'references';
       DELETE FROM schema_versions WHERE version >= 13;
       INSERT OR IGNORE INTO schema_versions(version, applied_at, description) VALUES (12, 0, 'legacy fixture');`);
@@ -114,6 +116,7 @@ describe('schema v13', () => {
 
   it('rewrites the tail of a path reference parked by an older version, and replays cleanly', () => {
     fixture();
+    toSchema17(db!.getDb());
     db!.getDb().exec(`DELETE FROM schema_versions WHERE version >= 13;
       INSERT OR IGNORE INTO schema_versions(version, applied_at, description) VALUES (12, 0, 'legacy fixture');`);
     db!.close();
@@ -132,6 +135,7 @@ describe('schema v13', () => {
     const queries = new QueryBuilder(db.getDb());
     expect(queries.getRetryableFailedReferences(['price.liquid', 'liquid']).map((ref) => ref.referenceName)).toEqual(['snippets/price.liquid']);
 
+    toSchema17(db.getDb());
     db.getDb().exec('DELETE FROM schema_versions WHERE version >= 13');
     runMigrations(db.getDb(), 12);
     expect(tails()).toEqual(migrated);

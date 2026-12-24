@@ -18,6 +18,7 @@ import { CodeGraph } from '../src';
 import { DatabaseConnection } from '../src/db';
 import { QueryBuilder } from '../src/db/queries';
 import { getCodeGraphDir } from '../src/directory';
+import { toSchema17 } from './schema-17';
 
 const BIN = path.resolve(__dirname, '../dist/bin/codegraph.js');
 
@@ -35,10 +36,10 @@ function statusJson(cwd: string): Record<string, unknown> {
   return JSON.parse(line);
 }
 
-/** The secondary indexes on `edges`, the ones a bulk edge load drops. */
+/** The secondary indexes on `edge_rows`, the ones a bulk edge load drops. */
 function edgeIndexes(conn: DatabaseConnection): string[] {
   return (conn.getDb().prepare(
-    "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'edges' AND sql IS NOT NULL"
+    "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'edge_rows' AND sql IS NOT NULL"
   ).all() as Array<{ name: string }>).map((r) => r.name).sort();
 }
 
@@ -210,6 +211,7 @@ describe('nervura status on an index an older release built (#2913)', () => {
     const conn = DatabaseConnection.open(dbPath);
     try {
       const db = conn.getDb();
+      toSchema17(db);
       const from = (db.prepare("SELECT id FROM nodes WHERE kind = 'function' LIMIT 1").get() as { id: string }).id;
       const onStatus = db.prepare(
         "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'unresolved_refs' AND (sql LIKE '%status%' OR sql LIKE '%name_tail%')"

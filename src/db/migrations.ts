@@ -10,7 +10,7 @@ import { referenceNameTail, MEMBER_TAIL_SQL, MODULE_PARKED_SQL } from './referen
 /**
  * Current schema version
  */
-export const CURRENT_SCHEMA_VERSION = 17;
+export const CURRENT_SCHEMA_VERSION = 18;
 
 /**
  * Migration definition
@@ -354,6 +354,164 @@ const migrations: Migration[] = [
       } catch {
         // No FTS5 in this build.
       }
+    },
+  },
+  {
+    version: 18,
+    description: 'Store edges and unresolved references by node number instead of node id, for an index less than half the size',
+    up: (db) => {
+      // Copies the three big tables, so it takes about as long as SQLite needs
+      // to write them, in one transaction: a process killed part-way leaves
+      // the old index. An edge or reference whose node is gone, which only a
+      // connection without foreign keys could leave, is not copied. Keep the
+      // definitions in lockstep with schema.sql.
+      //
+      // The triggers on nodes and object_members are put back as they were
+      // found: an open that finds nodes' triggers missing knows a bulk load was
+      // cut short, and a Node.js without FTS5 has none.
+      const triggers = db
+        .prepare("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name IN ('nodes', 'object_members')")
+        .all() as Array<{ name: string; sql: string }>;
+      for (const { name } of triggers) db.exec(`DROP TRIGGER ${name}`);
+      db.exec(`
+        ALTER TABLE nodes RENAME TO nodes_v17;
+        CREATE TABLE nodes (
+            pk INTEGER PRIMARY KEY,
+            id TEXT NOT NULL UNIQUE,
+            kind TEXT NOT NULL,
+            name TEXT NOT NULL,
+            qualified_name TEXT NOT NULL,
+            file_path TEXT NOT NULL,
+            language TEXT NOT NULL,
+            start_line INTEGER NOT NULL,
+            end_line INTEGER NOT NULL,
+            start_column INTEGER NOT NULL,
+            end_column INTEGER NOT NULL,
+            docstring TEXT,
+            signature TEXT,
+            visibility TEXT,
+            is_exported INTEGER DEFAULT 0,
+            is_async INTEGER DEFAULT 0,
+            is_static INTEGER DEFAULT 0,
+            is_abstract INTEGER DEFAULT 0,
+            decorators TEXT,
+            type_parameters TEXT,
+            return_type TEXT,
+            updated_at INTEGER NOT NULL
+        );
+        INSERT INTO nodes (pk, id, kind, name, qualified_name, file_path, language, start_line, end_line, start_column, end_column,
+          docstring, signature, visibility, is_exported, is_async, is_static, is_abstract, decorators, type_parameters,
+          return_type, updated_at)
+        SELECT rowid, id, kind, name, qualified_name, file_path, language, start_line, end_line, start_column, end_column,
+          docstring, signature, visibility, is_exported, is_async, is_static, is_abstract, decorators, type_parameters,
+          return_type, updated_at
+        FROM nodes_v17 ORDER BY rowid;
+
+        CREATE TABLE edge_rows (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            source INTEGER NOT NULL REFERENCES nodes(pk) ON DELETE CASCADE,
+            target INTEGER NOT NULL REFERENCES nodes(pk) ON DELETE CASCADE,
+            kind TEXT NOT NULL,
+            metadata TEXT,
+            line INTEGER,
+            col INTEGER,
+            provenance TEXT DEFAULT NULL
+        );
+        INSERT INTO edge_rows (id, source, target, kind, metadata, line, col, provenance)
+        SELECT e.id, s.pk, t.pk, e.kind, e.metadata, e.line, e.col, e.provenance
+        FROM edges e CROSS JOIN nodes s ON s.id = e.source CROSS JOIN nodes t ON t.id = e.target ORDER BY e.id;
+        DROP TABLE edges;
+        CREATE VIEW edges AS
+            SELECT e.id, s.id AS source, t.id AS target, e.kind, e.metadata, e.line, e.col, e.provenance
+            FROM edge_rows e JOIN nodes s ON s.pk = e.source JOIN nodes t ON t.pk = e.target;
+        CREATE TRIGGER edges_insert INSTEAD OF INSERT ON edges BEGIN
+            INSERT INTO edge_rows (id, source, target, kind, metadata, line, col, provenance)
+            VALUES (NEW.id, IFNULL((SELECT pk FROM nodes WHERE id = NEW.source), 0), IFNULL((SELECT pk FROM nodes WHERE id = NEW.target), 0),
+                NEW.kind, NEW.metadata, NEW.line, NEW.col, NEW.provenance);
+        END;
+        CREATE TRIGGER edges_update INSTEAD OF UPDATE ON edges BEGIN
+            UPDATE edge_rows SET kind = NEW.kind, metadata = NEW.metadata, line = NEW.line, col = NEW.col, provenance = NEW.provenance,
+                source = IFNULL((SELECT pk FROM nodes WHERE id = NEW.source), 0), target = IFNULL((SELECT pk FROM nodes WHERE id = NEW.target), 0)
+            WHERE id = OLD.id;
+        END;
+        CREATE TRIGGER edges_delete INSTEAD OF DELETE ON edges BEGIN
+            DELETE FROM edge_rows WHERE id = OLD.id;
+        END;
+
+        CREATE TABLE unresolved_ref_rows (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            from_node INTEGER NOT NULL REFERENCES nodes(pk) ON DELETE CASCADE,
+            reference_name TEXT NOT NULL,
+            reference_kind TEXT NOT NULL,
+            line INTEGER NOT NULL,
+            col INTEGER NOT NULL,
+            candidates TEXT,
+            language TEXT,
+            status TEXT NOT NULL DEFAULT 'pending',
+            name_tail TEXT NOT NULL DEFAULT ''
+        );
+        INSERT INTO unresolved_ref_rows (id, from_node, reference_name, reference_kind, line, col, candidates, language, status, name_tail)
+        SELECT r.id, n.pk, r.reference_name, r.reference_kind, r.line, r.col, r.candidates, NULLIF(r.language, n.language), r.status, r.name_tail
+        FROM unresolved_refs r CROSS JOIN nodes n ON n.id = r.from_node_id ORDER BY r.id;
+        DROP TABLE unresolved_refs;
+        CREATE VIEW unresolved_refs AS
+            SELECT r.id, n.id AS from_node_id, r.reference_name, r.reference_kind, r.line, r.col, r.candidates,
+                n.file_path, IFNULL(r.language, n.language) AS language, r.status, r.name_tail
+            FROM unresolved_ref_rows r JOIN nodes n ON n.pk = r.from_node;
+        CREATE TRIGGER unresolved_refs_insert INSTEAD OF INSERT ON unresolved_refs BEGIN
+            INSERT INTO unresolved_ref_rows (id, from_node, reference_name, reference_kind, line, col, candidates, language, status, name_tail)
+            VALUES (NEW.id, IFNULL((SELECT pk FROM nodes WHERE id = NEW.from_node_id), 0), NEW.reference_name, NEW.reference_kind,
+                NEW.line, NEW.col, NEW.candidates, NULLIF(NEW.language, (SELECT language FROM nodes WHERE id = NEW.from_node_id)),
+                IFNULL(NEW.status, 'pending'), IFNULL(NEW.name_tail, ''));
+        END;
+        CREATE TRIGGER unresolved_refs_update INSTEAD OF UPDATE ON unresolved_refs BEGIN
+            UPDATE unresolved_ref_rows SET from_node = IFNULL((SELECT pk FROM nodes WHERE id = NEW.from_node_id), 0),
+                reference_name = NEW.reference_name, reference_kind = NEW.reference_kind, line = NEW.line, col = NEW.col,
+                candidates = NEW.candidates, language = NULLIF(NEW.language, (SELECT language FROM nodes WHERE id = NEW.from_node_id)),
+                status = NEW.status, name_tail = NEW.name_tail
+            WHERE id = OLD.id;
+        END;
+        CREATE TRIGGER unresolved_refs_delete INSTEAD OF DELETE ON unresolved_refs BEGIN
+            DELETE FROM unresolved_ref_rows WHERE id = OLD.id;
+        END;
+
+        CREATE TABLE object_members_v18 (
+            id INTEGER PRIMARY KEY,
+            owner TEXT NOT NULL UNIQUE,
+            lines TEXT NOT NULL,
+            names TEXT NOT NULL,
+            FOREIGN KEY (owner) REFERENCES nodes(id) ON DELETE CASCADE
+        );
+        INSERT INTO object_members_v18 SELECT id, owner, lines, names FROM object_members;
+        DROP TABLE object_members;
+        ALTER TABLE object_members_v18 RENAME TO object_members;
+
+        DROP TABLE nodes_v17;
+        CREATE INDEX idx_nodes_kind ON nodes(kind, file_path, start_line, id);
+        CREATE INDEX idx_nodes_name ON nodes(name);
+        CREATE INDEX idx_nodes_qualified_name ON nodes(qualified_name);
+        CREATE INDEX idx_nodes_language ON nodes(language);
+        CREATE INDEX idx_nodes_file_line ON nodes(file_path, start_line);
+        CREATE INDEX idx_nodes_lower_name ON nodes(lower(name));
+        CREATE INDEX idx_edges_kind ON edge_rows(kind);
+        CREATE INDEX idx_edges_target_kind ON edge_rows(target, kind);
+        CREATE UNIQUE INDEX idx_edges_identity
+          ON edge_rows(source, kind, target, IFNULL(line, -1), IFNULL(col, -1));
+        CREATE INDEX idx_unresolved_name ON unresolved_ref_rows(reference_name);
+        CREATE INDEX idx_unresolved_from_name ON unresolved_ref_rows(from_node, reference_name);
+        CREATE INDEX idx_unresolved_status ON unresolved_ref_rows(status) WHERE status = 'pending';
+        CREATE INDEX idx_unresolved_failed_tail ON unresolved_ref_rows(name_tail) WHERE status = 'failed';
+        CREATE INDEX idx_unresolved_failed_import_tail ON unresolved_ref_rows(reference_kind, name_tail) WHERE status = 'failed' AND reference_kind = 'imports';
+        CREATE INDEX idx_unresolved_failed_import_name ON unresolved_ref_rows(reference_kind, reference_name) WHERE status = 'failed' AND reference_kind = 'imports';
+        CREATE INDEX idx_unresolved_failed_module_name ON unresolved_ref_rows(status, reference_name) WHERE ${MODULE_PARKED_SQL};
+        CREATE INDEX idx_unresolved_failed_module_member ON unresolved_ref_rows(status, ${MEMBER_TAIL_SQL}) WHERE ${MODULE_PARKED_SQL};
+        CREATE INDEX idx_edges_provenance ON edge_rows(provenance) WHERE provenance IS NOT NULL;
+        CREATE INDEX idx_edges_synthesis_site ON edge_rows(CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.registeredAt') END)
+            WHERE CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.synthesizedBy') END IS NOT NULL;
+      `);
+      for (const { sql } of triggers) db.exec(sql);
+      // The planner's statistics went with the old tables.
+      db.exec('PRAGMA analysis_limit = 1000; ANALYZE;');
     },
   },
 ];

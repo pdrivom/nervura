@@ -23,6 +23,7 @@ import { DatabaseConnection, getDatabasePath } from '../src/db';
 import { CURRENT_SCHEMA_VERSION, getCurrentVersion, runMigrations } from '../src/db/migrations';
 import { QueryBuilder } from '../src/db/queries';
 import { moduleReferenceKeys, referenceNameTail } from '../src/db/reference-tail';
+import { toSchema17 } from './schema-17';
 
 type Files = Record<string, string>;
 /** Each route's links: `<edge kind>[ layout] <target file>::<target name>`. */
@@ -322,6 +323,7 @@ describe('sync links a route to the module it lazily loads', () => {
       const legacy = ref.name.slice(Math.max(ref.name.lastIndexOf('.'), ref.name.lastIndexOf(':')) + 1);
       db.getDb().prepare('UPDATE unresolved_refs SET name_tail = ? WHERE id = ?').run(legacy, ref.id);
     }
+    toSchema17(db.getDb());
     db.getDb().exec(`DELETE FROM schema_versions WHERE version >= 14;
       INSERT OR IGNORE INTO schema_versions(version, applied_at, description) VALUES (13, 0, 'legacy fixture');`);
     db.close();
@@ -407,6 +409,7 @@ describe('schema v14', () => {
 
   it('rewrites the tail of a module reference parked by an older version, and replays cleanly', () => {
     fixture();
+    toSchema17(db!.getDb());
     db!.getDb().exec(`DELETE FROM schema_versions WHERE version >= 14;
       INSERT OR IGNORE INTO schema_versions(version, applied_at, description) VALUES (13, 0, 'legacy fixture');`);
     db!.close();
@@ -435,6 +438,7 @@ describe('schema v14', () => {
     expect(retried(moduleReferenceKeys('src/app/home/home.component.ts'))).toEqual(['import:./home/home.component#HomeComponent']);
     expect(retried(['Team', 'home', 'index'])).toEqual(['./pages/Team', 'Team']);
 
+    toSchema17(db.getDb());
     db.getDb().exec('DELETE FROM schema_versions WHERE version >= 14');
     runMigrations(db.getDb(), 13);
     expect(tails()).toEqual(migrated);
@@ -443,10 +447,12 @@ describe('schema v14', () => {
   it('reads only the references its prefixes name, not every failed one', () => {
     fixture();
     const prepare = vi.spyOn(db!.getDb(), 'prepare');
+    toSchema17(db!.getDb());
     db!.getDb().exec('DELETE FROM schema_versions WHERE version >= 14');
     runMigrations(db!.getDb(), 13);
     const select = prepare.mock.calls.map(([sql]) => sql as string).find((sql) => sql.includes("GLOB 'lazy-import:*'"));
     prepare.mockRestore();
+    toSchema17(db!.getDb());
     const plan = db!.getDb().prepare(`EXPLAIN QUERY PLAN ${select}`).all().map((row) => (row as { detail: string }).detail).join('; ');
     expect(plan).toMatch(/USING (COVERING )?INDEX idx_unresolved_name/);
     expect(plan).not.toMatch(/idx_unresolved_status|SCAN unresolved_refs/);

@@ -90,8 +90,8 @@ function copyIndex(sourceRoot: string, root: string): boolean {
   try {
     // Holding the write lock keeps the source's WAL from being reset between the
     // two copies, so together they are one consistent state even while another
-    // process checkpoints. VACUUM INTO would renumber the rowids the text index
-    // points at.
+    // process checkpoints. VACUUM INTO would write a file of its own, sharing no
+    // disk with the source.
     const source = new DatabaseSync(from);
     try {
       source.exec('PRAGMA busy_timeout = 2000; BEGIN IMMEDIATE');

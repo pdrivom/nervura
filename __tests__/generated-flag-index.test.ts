@@ -21,6 +21,7 @@ import CodeGraph from '../src';
 import { QueryBuilder } from '../src/db/queries';
 import { createDatabase, type SqliteDatabase } from '../src/db/sqlite-adapter';
 import { runMigrations, getCurrentVersion, CURRENT_SCHEMA_VERSION } from '../src/db/migrations';
+import { toSchema17 } from './schema-17';
 
 /** The FKIT-style generated CRUD from the issue: ordinary name, banner inside. */
 const GENERATED_PAYROLL = `package payroll
@@ -131,6 +132,7 @@ describe('generated flag — schema migration to v9', () => {
     db = conn;
     // Later migrations also run, so retain the rest of the real graph schema.
     conn.exec(fs.readFileSync(path.join(__dirname, '../src/db/schema.sql'), 'utf8'));
+    toSchema17(conn);
     conn.exec(`
       DELETE FROM schema_versions;
       INSERT INTO schema_versions VALUES (8, 0, 'legacy');
@@ -180,6 +182,7 @@ describe('generated flag — schema migration to v9', () => {
     // the column, and the v6 regression test rewinds `schema_versions` and
     // re-runs. Rewind the same way here; without the guard this is
     // "duplicate column name: generated".
+    toSchema17(conn);
     conn.prepare('DELETE FROM schema_versions WHERE version >= 9').run();
     expect(() => runMigrations(conn, 8)).not.toThrow();
     expect(columnNames(conn).filter((c) => c === 'generated')).toHaveLength(1);

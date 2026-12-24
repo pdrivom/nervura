@@ -36,6 +36,7 @@ import { DatabaseConnection, getDatabasePath } from '../src/db';
 import { CURRENT_SCHEMA_VERSION, getCurrentVersion, runMigrations } from '../src/db/migrations';
 import { QueryBuilder } from '../src/db/queries';
 import { moduleReferenceKeys, moduleTail } from '../src/db/reference-tail';
+import { toSchema17 } from './schema-17';
 
 type Files = Record<string, string>;
 
@@ -425,6 +426,7 @@ describe('schema v15', () => {
   it('adds the name index to an older index, and replays cleanly', () => {
     fixture();
     const indexes = () => db!.getDb().prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_unresolved_failed_module_name'").all();
+    toSchema17(db!.getDb());
     db!.getDb().exec(`DROP INDEX idx_unresolved_failed_module_name;
       DELETE FROM schema_versions WHERE version >= 15;
       INSERT OR IGNORE INTO schema_versions(version, applied_at, description) VALUES (14, 0, 'legacy fixture');`);
@@ -432,6 +434,7 @@ describe('schema v15', () => {
     runMigrations(db!.getDb(), 14);
     expect(getCurrentVersion(db!.getDb())).toBe(CURRENT_SCHEMA_VERSION);
     expect(indexes()).toHaveLength(1);
+    toSchema17(db!.getDb());
     db!.getDb().exec('DELETE FROM schema_versions WHERE version >= 15');
     runMigrations(db!.getDb(), 14);
     expect(indexes()).toHaveLength(1);

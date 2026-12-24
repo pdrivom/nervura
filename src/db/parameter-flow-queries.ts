@@ -61,27 +61,28 @@ const NODE_OUTLINE = `id, kind, name, qualified_name AS qualifiedName, file_path
 /** What the pass reads as a method. */
 const METHOD_KINDS = `kind IN ('method', 'function')`;
 
-const REACHED_METHODS = `SELECT ${NODE_OUTLINE} FROM (SELECT DISTINCT target FROM edges WHERE kind = 'calls') CROSS JOIN nodes ON id = target
+const REACHED_METHODS = `SELECT ${NODE_OUTLINE} FROM (SELECT DISTINCT target FROM edge_rows WHERE kind = 'calls') CROSS JOIN nodes ON pk = target
   WHERE ${METHOD_KINDS} AND language = ?`;
-const SCOPES_IN_FILE = `SELECT ${NODE_OUTLINE} FROM nodes WHERE file_path = ? AND kind IN ('class', 'module')`;
+const SCOPES_IN_FILE = `SELECT ${NODE_OUTLINE} FROM nodes WHERE file_path = ? AND kind IN ('class', 'module') ORDER BY rowid`;
 const OUTLINE = `SELECT ${NODE_OUTLINE}, language FROM nodes WHERE id = ?`;
 const METHOD_NAMED = `SELECT 1 FROM nodes INDEXED BY idx_nodes_name WHERE name = ? AND ${METHOD_KINDS} AND language = ? LIMIT 1`;
 const CALL_INTO = `SELECT 1 FROM edges WHERE target = ? AND kind = 'calls' LIMIT 1`;
 
 const EDGE_COLUMNS = 'id, source, target, line, col, metadata';
 const CALLS_INTO = `SELECT ${EDGE_COLUMNS} FROM edges WHERE target = ? AND kind = 'calls'`;
-const CALLS_OUT_OF = `SELECT ${EDGE_COLUMNS} FROM edges WHERE source = ? AND kind = 'calls'`;
+const CALLS_OUT_OF = `SELECT ${EDGE_COLUMNS} FROM edges WHERE source = ? AND kind = 'calls' ORDER BY id`;
 const CALLS_OF_NAME = `SELECT e.id, e.source, e.target, e.line, e.col, e.metadata FROM nodes n CROSS JOIN edges e ON e.target = n.id
   WHERE n.name = ? AND e.kind = 'calls'`;
 
 const FAILED_CALL_COLUMNS = 'SELECT id, from_node_id, line, col, reference_name, file_path, candidates FROM unresolved_refs';
 const FAILED_CALL_SITE = `${FAILED_CALL_COLUMNS} WHERE status = 'failed' AND reference_kind = 'calls' AND language = ?`;
 const FAILED_CALLS_OF_NAME = `${FAILED_CALL_SITE} AND name_tail = ?`;
-const FAILED_CALLS_BY = `${FAILED_CALL_COLUMNS} INDEXED BY idx_unresolved_from_node
-  WHERE from_node_id = ? AND status = 'failed' AND reference_kind = 'calls' AND language = ?`;
+const FAILED_CALLS_BY = `SELECT r.id, n.id AS from_node_id, r.line, r.col, r.reference_name, n.file_path, r.candidates
+  FROM nodes n CROSS JOIN unresolved_ref_rows r INDEXED BY idx_unresolved_from_name ON r.from_node = n.pk
+  WHERE n.id = ? AND r.status = 'failed' AND r.reference_kind = 'calls' AND IFNULL(r.language, n.language) = ?`;
 
 const FACT_NODES = `SELECT kind, name, qualified_name AS owner, start_line AS line, start_column AS col FROM nodes
-  WHERE file_path = ? AND kind IN ('class', 'module', 'variable', 'constant', 'method', 'function')`;
+  WHERE file_path = ? AND kind IN ('class', 'module', 'variable', 'constant', 'method', 'function') ORDER BY rowid`;
 const FACT_EDGES = `SELECT e.kind, json_extract(e.metadata, '$.refName') AS ref, e.line, e.col, n.qualified_name AS owner
   FROM nodes n CROSS JOIN edges e ON e.source = n.id
   WHERE n.file_path = ? AND e.kind IN ('calls', 'extends', 'implements') ORDER BY e.id`;

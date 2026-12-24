@@ -693,6 +693,16 @@ export class QueryBuilder {
   }
 
   /**
+   * What a count over every edge or reference reads. The views `edges` and
+   * `unresolved_refs` look up the nodes of each row, which such a count has no
+   * use for. An index no writer has migrated yet has these names as tables.
+   */
+  private rowsOf(view: 'edges' | 'unresolved_refs'): string {
+    const table = view === 'edges' ? 'edge_rows' : 'unresolved_ref_rows';
+    return this.hasSchema(table) ? table : view;
+  }
+
+  /**
    * `compute()`'s answer, reused until the database changes (see
    * getChangeStamp), or null inside a transaction, where a rollback could
    * leave a stale answer under an unchanged stamp: the caller then reads the
@@ -1450,7 +1460,7 @@ export class QueryBuilder {
   getNodeIdentitiesByFile(filePath: string): NodeIdentity[] {
     if (!this.stmts.getNodeIdentitiesByFile) {
       this.stmts.getNodeIdentitiesByFile = this.db.prepare(
-        'SELECT id, kind, name, qualified_name, signature, start_line, start_column FROM nodes WHERE file_path = ?'
+        'SELECT id, kind, name, qualified_name, signature, start_line, start_column FROM nodes WHERE file_path = ? ORDER BY rowid'
       );
     }
     const rows = this.stmts.getNodeIdentitiesByFile.all(filePath) as Array<
@@ -1478,7 +1488,7 @@ export class QueryBuilder {
       const chunk = unique.slice(i, i + SQLITE_PARAM_CHUNK_SIZE);
       const placeholders = chunk.map(() => '?').join(',');
       const rows = this.db
-        .prepare(`SELECT * FROM nodes WHERE file_path IN (${placeholders})`)
+        .prepare(`SELECT * FROM nodes WHERE file_path IN (${placeholders}) ORDER BY file_path, rowid`)
         .all(...chunk) as NodeRow[];
       for (const row of rows) out.push(rowToNode(row));
     }
@@ -3010,7 +3020,7 @@ export class QueryBuilder {
    */
   deleteEdgesBySource(sourceId: string): void {
     if (!this.stmts.deleteEdgesBySource) {
-      this.stmts.deleteEdgesBySource = this.db.prepare('DELETE FROM edges WHERE source = ?');
+      this.stmts.deleteEdgesBySource = this.db.prepare('DELETE FROM edge_rows WHERE source = (SELECT pk FROM nodes WHERE id = ?)');
     }
     this.stmts.deleteEdgesBySource.run(sourceId);
   }
@@ -3022,9 +3032,8 @@ export class QueryBuilder {
    * {@link WIDE_NODE_EDGES} of them.
    *
    * An id that begins with a kind's name is a node of that kind (`field:9f3a…`,
-   * generateNodeId), and the edges of one source are indexed by target
-   * (idx_edges_identity). So the edges to the kinds NOT asked for are a few
-   * stretches of that index, and those are what is left unread. A declaration
+   * generateNodeId). So the edges to the kinds NOT asked for are a few
+   * stretches of ids, which SQLite leaves out itself. A declaration
    * with ten thousand members of a kind the walk was not asked for (the
    * documented fields of a settings object, #3408; the properties of a
    * generated model) cost 7 ms to read and as much again to turn into edges,
@@ -3053,15 +3062,13 @@ export class QueryBuilder {
       sql += ` AND kind IN (${kinds.map(() => '?').join(',')})`;
       params.push(...kinds);
     }
-    // The stretches of the kinds not asked for, in the order the index holds
-    // them. `;` is the character after `:`, so a stretch is the ids that begin
+    // The stretches of the kinds not asked for, in the order of the ids. `;` is the character after `:`, so a stretch is the ids that begin
     // `kind:`, and what is read is what lies before, between and after them.
     const skipped = NODE_KINDS.filter((kind) => !nodeKinds.includes(kind)).map((kind) => `${kind}:`).sort();
     if (skipped.length === 0) return this.getOutgoingEdges(sourceId, kinds);
     // Each written as a stretch with both its ends, the first from the empty
     // string and the last to the highest character there is: with an end left
-    // open SQLite reads every edge of the source and tests each (2.3 ms for
-    // ten thousand), and with both it seeks each stretch (0.005 ms).
+    // open SQLite cannot seek the stretches, only test every edge.
     const read: string[] = [];
     let from = '';
     for (const stretch of skipped) {
@@ -3174,12 +3181,15 @@ export class QueryBuilder {
     for (let i = 0; i < unique.length; i += SQLITE_PARAM_CHUNK_SIZE) {
       const chunk = unique.slice(i, i + SQLITE_PARAM_CHUNK_SIZE);
       const placeholders = chunk.map(() => '?').join(',');
-      let sql = `SELECT * FROM edges WHERE source IN (${placeholders})`;
+      // CROSS JOIN and the `+` keep SQLite from reading every edge of the
+      // kinds asked for, which it may do otherwise.
+      let sql = `SELECT e.* FROM nodes n CROSS JOIN edges e ON e.source = n.id WHERE n.id IN (${placeholders})`;
       const params: string[] = [...chunk];
       if (kinds && kinds.length > 0) {
-        sql += ` AND kind IN (${kinds.map(() => '?').join(',')})`;
+        sql += ` AND +e.kind IN (${kinds.map(() => '?').join(',')})`;
         params.push(...kinds);
       }
+      sql += ' ORDER BY n.id, e.kind, e.id';
       const rows = this.db.prepare(sql).all(...params) as EdgeRow[];
       for (const row of rows) out.push(rowToEdge(row));
     }
@@ -3228,10 +3238,11 @@ export class QueryBuilder {
     for (let i = 0; i < unique.length; i += SQLITE_PARAM_CHUNK_SIZE) {
       const chunk = unique.slice(i, i + SQLITE_PARAM_CHUNK_SIZE);
       const placeholders = chunk.map(() => '?').join(',');
-      let sql = `SELECT * FROM edges WHERE target IN (${placeholders})`;
+      // The named nodes first, as in getOutgoingEdgesFrom.
+      let sql = `SELECT e.* FROM nodes n CROSS JOIN edges e ON e.target = n.id WHERE n.id IN (${placeholders})`;
       const params: string[] = [...chunk];
       if (kinds && kinds.length > 0) {
-        sql += ` AND kind IN (${kinds.map(() => '?').join(',')})`;
+        sql += ` AND +e.kind IN (${kinds.map(() => '?').join(',')})`;
         params.push(...kinds);
       }
       const rows = this.db.prepare(sql).all(...params) as EdgeRow[];
@@ -3364,7 +3375,7 @@ export class QueryBuilder {
    * An ancestor outside the index (`React.Component`, `stream.Transform`, a
    * framework interface) leaves no edge, only this `extends` / `implements`
    * row, so it is the one record that such an ancestor exists (#1973).
-   * Chunked probe over `idx_unresolved_from_node`.
+   * Chunked probe over `idx_unresolved_from_name`.
    */
   getUnresolvedSupertypeSourcesAmong(nodeIds: Iterable<string>): Set<string> {
     return new Set(this.getUnresolvedReferenceNamesFrom(nodeIds, ['extends', 'implements']).keys());
@@ -3377,7 +3388,7 @@ export class QueryBuilder {
    * decorator imported from a framework (`@HostListener`, `@Cron`) or an
    * interface named in an `implements` clause. Pending rows count with failed
    * ones, as in {@link getUnresolvedSupertypeSourcesAmong}. Ids with no such row
-   * are absent from the map. Chunked probe over `idx_unresolved_from_node`.
+   * are absent from the map. Chunked probe over `idx_unresolved_from_name`.
    */
   getUnresolvedReferenceNamesFrom(nodeIds: Iterable<string>, kinds: readonly string[]): Map<string, string[]> {
     const unique = [...new Set(nodeIds)];
@@ -3990,7 +4001,7 @@ export class QueryBuilder {
   getUnresolvedReferencesFrom(fromNodeId: string): UnresolvedReference[] {
     if (!this.stmts.getUnresolvedFromNode) {
       this.stmts.getUnresolvedFromNode = this.db.prepare(
-        'SELECT * FROM unresolved_refs WHERE from_node_id = ?'
+        'SELECT * FROM unresolved_refs WHERE from_node_id = ? ORDER BY id'
       );
     }
     const rows = this.stmts.getUnresolvedFromNode.all(fromNodeId) as UnresolvedRefRow[];
@@ -4010,7 +4021,7 @@ export class QueryBuilder {
   /**
    * {@link getUnresolvedReferencesFrom} for many nodes at once, limited to
    * `kinds`: a Go type's embeddings of types outside the index, say. Chunked
-   * probe over `idx_unresolved_from_node`.
+   * probe over `idx_unresolved_from_name`.
    */
   getUnresolvedReferencesFromNodes(nodeIds: Iterable<string>, kinds: readonly string[]): UnresolvedReference[] {
     const unique = [...new Set(nodeIds)];
@@ -4024,7 +4035,8 @@ export class QueryBuilder {
         .prepare(
           `SELECT * FROM unresolved_refs
             WHERE from_node_id IN (${placeholders})
-              AND reference_kind IN (${kindPlaceholders})`
+              AND reference_kind IN (${kindPlaceholders})
+            ORDER BY from_node_id, id`
         )
         .all(...chunk, ...kinds) as UnresolvedRefRow[];
       for (const row of rows) {
@@ -4077,7 +4089,7 @@ export class QueryBuilder {
    * instantiates, extends, implements, overrides, type_of, returns,
    * decorates — exactly what {@link GraphTraverser.getImpactRadius} traverses.
    * `contains` is excluded: a parent containing a symbol does not *depend* on
-   * it. One indexed query (idx_nodes_file_path + idx_edges_target_kind).
+   * it. One indexed query (idx_nodes_file_line + idx_edges_target_kind).
    *
    * `skipTiers` leaves out the edges the tier pass links across a process
    * boundary (their metadata carries `tier`): a client's HTTP call onto its
@@ -4137,7 +4149,8 @@ export class QueryBuilder {
       JOIN nodes src ON src.id = e.source
       WHERE tgt.file_path = ?
         AND e.kind != 'contains'
-        AND src.file_path != ?`;
+        AND src.file_path != ?
+      ORDER BY tgt.rowid, e.kind, e.id`;
     const rows = this.db.prepare(sql).all(filePath, filePath) as Array<
       EdgeRow & { target_name: string; target_kind: NodeKind; source_file_path: string; source_language: Language }
     >;
@@ -4172,6 +4185,7 @@ export class QueryBuilder {
             WHERE src.file_path = ?
               AND e.kind != 'contains'
               AND (e.provenance IS NULL OR e.provenance != 'heuristic')
+            ORDER BY src.rowid, e.kind, e.id
          ) WHERE ${THROUGH_NAMES('ref_name')}`
       )
       .all(filePath, JSON.stringify(names), JSON.stringify(names)) as Array<
@@ -4192,7 +4206,7 @@ export class QueryBuilder {
    * the binding, whose `resolvedBy` is a name match or a framework's — with
    * the source file and language a resurrection needs and the file of each
    * target. Synthesized edges are left out. The binding edges of a file are
-   * an indexed range (idx_edges_source_kind); few of them resolve by name.
+   * an indexed range (idx_edges_identity); few of them resolve by name.
    */
   getImportBindingsResolvedElsewhere(
     filePaths: readonly string[]
@@ -4205,11 +4219,11 @@ export class QueryBuilder {
       const rows = this.db
         .prepare(
           `SELECT e.*, src.file_path AS source_file_path, src.language AS source_language, tgt.file_path AS target_file_path
-             FROM edges e
-             JOIN nodes src ON src.id = e.source
+             FROM nodes src
+             CROSS JOIN edges e ON e.source = src.id
              JOIN nodes tgt ON tgt.id = e.target
-            WHERE e.source IN (${placeholders})
-              AND e.kind = 'imports'
+            WHERE src.id IN (${placeholders})
+              AND +e.kind = 'imports'
               AND (e.provenance IS NULL OR e.provenance != 'heuristic')
               AND json_valid(e.metadata)
               AND json_extract(e.metadata, '$.resolvedBy') != 'import'`
@@ -4851,7 +4865,7 @@ export class QueryBuilder {
   deleteUnresolvedByNode(nodeId: string): void {
     if (!this.stmts.deleteUnresolvedByNode) {
       this.stmts.deleteUnresolvedByNode = this.db.prepare(
-        'DELETE FROM unresolved_refs WHERE from_node_id = ?'
+        'DELETE FROM unresolved_ref_rows WHERE from_node = (SELECT pk FROM nodes WHERE id = ?)'
       );
     }
     this.stmts.deleteUnresolvedByNode.run(nodeId);
@@ -4912,13 +4926,12 @@ export class QueryBuilder {
    * (`Txn::Put`, `T::T/2`), calls on a variable (`shard.Clear`), and what
    * values are constructed as, which may go through a template parameter
    * (cpp-template-instantiations.ts), of the files named, one at a time: there
-   * can be a great many, few of which do. (`+status` walks the table: what is
-   * left unresolved is nearly all of it, and the index on status only adds pages.)
+   * can be a great many, few of which do.
    */
   *iterateFailedCppTypeReferences(files: readonly string[]): IterableIterator<UnresolvedReference> {
     const rows = this.db.prepare(
       `SELECT from_node_id, reference_name, reference_kind, line, col, file_path FROM unresolved_refs
-       WHERE +status = 'failed' AND language = 'cpp' AND file_path IN (SELECT value FROM json_each(?))
+       WHERE status = 'failed' AND language = 'cpp' AND file_path IN (SELECT value FROM json_each(?))
          AND (reference_kind = 'instantiates'
          OR (reference_kind IN ('calls', 'function_ref') AND reference_name GLOB '*::*' AND reference_name NOT GLOB 'std::*')
          OR (reference_kind = 'calls' AND reference_name GLOB '*.*' AND reference_name NOT GLOB '*(*'))`
@@ -4956,7 +4969,7 @@ export class QueryBuilder {
         return (this.db.prepare('SELECT COUNT(*) as count FROM unresolved_refs').get() as { count: number }).count;
       }
       this.stmts.getUnresolvedCount = this.db.prepare(
-        "SELECT COUNT(*) as count FROM unresolved_refs WHERE status = 'pending'"
+        `SELECT COUNT(*) as count FROM ${this.rowsOf('unresolved_refs')} WHERE status = 'pending'`
       );
     }
     const row = this.stmts.getUnresolvedCount.get() as { count: number };
@@ -4971,13 +4984,13 @@ export class QueryBuilder {
    */
   getUnresolvedReferencesBatch(offset: number, limit: number): UnresolvedReference[] {
     if (!this.stmts.getUnresolvedBatch) {
-      // ORDER BY rowid is load-bearing for the pipelined resolution loop: it
+      // ORDER BY id is load-bearing for the pipelined resolution loop: it
       // prefetches batch k+1 at OFFSET batch_k.length while batch k's rows are
       // still pending, which is only exact under a stable enumeration. (A plain
       // scan and the status index both return rowid order anyway — this pins
       // it.)
       this.stmts.getUnresolvedBatch = this.db.prepare(
-        "SELECT * FROM unresolved_refs WHERE status = 'pending' ORDER BY rowid LIMIT ? OFFSET ?"
+        "SELECT * FROM unresolved_refs WHERE status = 'pending' ORDER BY id LIMIT ? OFFSET ?"
       );
     }
     const rows = this.stmts.getUnresolvedBatch.all(limit, offset) as UnresolvedRefRow[];
@@ -5156,7 +5169,7 @@ export class QueryBuilder {
 
   /**
    * Get unresolved references scoped to specific file paths.
-   * Uses the idx_unresolved_file_path index for efficient lookup.
+   * Reads the pending references (idx_unresolved_status), which are few by then.
    */
   getUnresolvedReferencesByFiles(filePaths: string[]): UnresolvedReference[] {
     if (filePaths.length === 0) return [];
@@ -5170,7 +5183,7 @@ export class QueryBuilder {
       const chunk = filePaths.slice(i, i + SQLITE_PARAM_CHUNK_SIZE);
       const placeholders = chunk.map(() => '?').join(',');
       const chunkRows = this.db
-        .prepare(`SELECT * FROM unresolved_refs WHERE status = 'pending' AND file_path IN (${placeholders})`)
+        .prepare(`SELECT * FROM unresolved_refs WHERE status = 'pending' AND file_path IN (${placeholders}) ORDER BY file_path, id`)
         .all(...chunk) as UnresolvedRefRow[];
       // Append with a loop, never a spread: the INPUT chunk is bounded, but
       // the RESULT rows per chunk are not — a dense recovery sync (e.g. the
@@ -5197,7 +5210,7 @@ export class QueryBuilder {
    * Delete all unresolved references (after resolution)
    */
   clearUnresolvedReferences(): void {
-    this.db.exec('DELETE FROM unresolved_refs');
+    this.db.exec('DELETE FROM unresolved_ref_rows');
   }
 
   /**
@@ -5213,7 +5226,7 @@ export class QueryBuilder {
     for (let i = 0; i < fromNodeIds.length; i += SQLITE_PARAM_CHUNK_SIZE) {
       const chunk = fromNodeIds.slice(i, i + SQLITE_PARAM_CHUNK_SIZE);
       const placeholders = chunk.map(() => '?').join(',');
-      this.db.prepare(`DELETE FROM unresolved_refs WHERE from_node_id IN (${placeholders})`).run(...chunk);
+      this.db.prepare(`DELETE FROM unresolved_ref_rows WHERE from_node IN (SELECT pk FROM nodes WHERE id IN (${placeholders}))`).run(...chunk);
     }
   }
 
@@ -5224,7 +5237,7 @@ export class QueryBuilder {
   deleteSpecificResolvedReferences(refs: Array<{ fromNodeId: string; referenceName: string; referenceKind: string }>): number {
     if (refs.length === 0) return 0;
     const stmt = this.db.prepare(
-      'DELETE FROM unresolved_refs WHERE from_node_id = ? AND reference_name = ? AND reference_kind = ?'
+      'DELETE FROM unresolved_ref_rows WHERE from_node = (SELECT pk FROM nodes WHERE id = ?) AND reference_name = ? AND reference_kind = ?'
     );
     // Returns rows actually removed (SQLite `changes`, summed): the batched
     // resolution loop's non-progress guard keys on this — zero removals from
@@ -5263,13 +5276,13 @@ export class QueryBuilder {
           if (!this.stmts.deleteRefsByRowIdsFull) {
             const placeholders = new Array(SQLITE_PARAM_CHUNK_SIZE).fill('?').join(',');
             this.stmts.deleteRefsByRowIdsFull = this.db.prepare(
-              `DELETE FROM unresolved_refs WHERE id IN (${placeholders})`
+              `DELETE FROM unresolved_ref_rows WHERE id IN (${placeholders})`
             );
           }
           changed += this.stmts.deleteRefsByRowIdsFull.run(...chunk).changes;
         } else {
           const placeholders = chunk.map(() => '?').join(',');
-          changed += this.db.prepare(`DELETE FROM unresolved_refs WHERE id IN (${placeholders})`).run(...chunk).changes;
+          changed += this.db.prepare(`DELETE FROM unresolved_ref_rows WHERE id IN (${placeholders})`).run(...chunk).changes;
         }
       }
     })();
@@ -5289,7 +5302,7 @@ export class QueryBuilder {
   markReferencesFailed(refs: Array<{ fromNodeId: string; referenceName: string; referenceKind: string; nameTail?: string }>): number {
     if (refs.length === 0) return 0;
     const stmt = this.db.prepare(
-      "UPDATE unresolved_refs SET status = 'failed', name_tail = ? WHERE from_node_id = ? AND reference_name = ? AND reference_kind = ?"
+      "UPDATE unresolved_ref_rows SET status = 'failed', name_tail = ? WHERE from_node = (SELECT pk FROM nodes WHERE id = ?) AND reference_name = ? AND reference_kind = ?"
     );
     let changed = 0;
     const markMany = this.db.transaction((items: typeof refs) => {
@@ -5312,7 +5325,7 @@ export class QueryBuilder {
   markReferencesFailedByRowIds(refs: Array<{ rowId: number; referenceName: string; referenceKind: string; nameTail?: string }>): number {
     if (refs.length === 0) return 0;
     const stmt = this.db.prepare(
-      "UPDATE unresolved_refs SET status = 'failed', name_tail = ? WHERE id = ?"
+      "UPDATE unresolved_ref_rows SET status = 'failed', name_tail = ? WHERE id = ?"
     );
     let changed = 0;
     const markMany = this.db.transaction((items: typeof refs) => {
@@ -5356,8 +5369,8 @@ export class QueryBuilder {
     const lookups = [
       { column: 'name_tail', where: "status = 'failed'" },
       // idx_unresolved_failed_module_name; its leading `status` is the
-      // equality term that keeps the planner off idx_unresolved_status and
-      // idx_unresolved_name, which read hundreds of thousands of rows here.
+      // equality term that keeps the planner off idx_unresolved_name, which
+      // reads hundreds of thousands of rows here.
       { column: 'reference_name', where: MODULE_PARKED_SQL },
       // A member reference's member: idx_unresolved_failed_module_member, for
       // the same reason. A whole name is the lookup above's.
@@ -5370,7 +5383,7 @@ export class QueryBuilder {
         const chunk = names.slice(i, i + SQLITE_PARAM_CHUNK_SIZE);
         const placeholders = chunk.map(() => '?').join(',');
         const found = this.db
-          .prepare(`SELECT ${column} AS key, COUNT(*) AS count FROM unresolved_refs WHERE ${where} AND ${column} IN (${placeholders}) GROUP BY ${column}`)
+          .prepare(`SELECT ${column} AS key, COUNT(*) AS count FROM ${this.rowsOf('unresolved_refs')} WHERE ${where} AND ${column} IN (${placeholders}) GROUP BY ${column}`)
           .all(...chunk) as Array<{ key: string; count: number }>;
         for (const row of found) byKey.set(row.key, row.count);
       }
@@ -5493,7 +5506,7 @@ export class QueryBuilder {
         const chunk = unique.slice(i, i + SQLITE_PARAM_CHUNK_SIZE);
         const placeholders = chunk.map(() => '?').join(',');
         const counts = this.db
-          .prepare(`SELECT ${column} AS key, COUNT(*) AS count FROM unresolved_refs WHERE ${where} AND ${column} IN (${placeholders}) GROUP BY ${column}`)
+          .prepare(`SELECT ${column} AS key, COUNT(*) AS count FROM ${this.rowsOf('unresolved_refs')} WHERE ${where} AND ${column} IN (${placeholders}) GROUP BY ${column}`)
           .all(...chunk) as Array<{ key: string; count: number }>;
         for (const row of counts) {
           if (row.count <= ceiling) retryKeys.push(row.key);
@@ -5641,7 +5654,7 @@ export class QueryBuilder {
         const chunk = rowIds.slice(i, i + SQLITE_PARAM_CHUNK_SIZE);
         const placeholders = chunk.map(() => '?').join(',');
         changed += this.db
-          .prepare(`UPDATE unresolved_refs SET status = 'pending' WHERE status = 'failed' AND id IN (${placeholders})`)
+          .prepare(`UPDATE unresolved_ref_rows SET status = 'pending' WHERE status = 'failed' AND id IN (${placeholders})`)
           .run(...chunk).changes;
       }
     })();
@@ -5650,7 +5663,7 @@ export class QueryBuilder {
 
   /** The highest edge id so far: edges inserted later have higher ids (AUTOINCREMENT). */
   getMaxEdgeId(): number {
-    return (this.db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM edges').get() as { id: number }).id;
+    return (this.db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM edge_rows').get() as { id: number }).id;
   }
 
   /**
@@ -5947,7 +5960,7 @@ export class QueryBuilder {
       for (let i = 0; i < ids.length; i += SQLITE_PARAM_CHUNK_SIZE) {
         const chunk = ids.slice(i, i + SQLITE_PARAM_CHUNK_SIZE);
         changed += this.db
-          .prepare(`UPDATE unresolved_refs SET status = 'pending' WHERE id IN (${chunk.map(() => '?').join(',')})`)
+          .prepare(`UPDATE unresolved_ref_rows SET status = 'pending' WHERE id IN (${chunk.map(() => '?').join(',')})`)
           .run(...chunk).changes;
       }
     })();
@@ -5960,7 +5973,7 @@ export class QueryBuilder {
    * (`x`, `a.x`, `x.b`, `.x`).
    */
   requeueFailedReferencesByLanguage(language: Language, segments?: string[], files?: Set<string>): number {
-    const sql = "UPDATE unresolved_refs SET status = 'pending' WHERE status = 'failed' AND language = ?";
+    const sql = "UPDATE unresolved_ref_rows SET status = 'pending' WHERE status = 'failed' AND id IN (SELECT id FROM unresolved_refs WHERE language = ?)";
     if (!segments) return this.db.prepare(sql).run(language).changes;
     if (segments.length === 0) return 0;
     // One read of the parked rows, matched here, then an update by id.
@@ -5980,7 +5993,7 @@ export class QueryBuilder {
       for (let i = 0; i < ids.length; i += SQLITE_PARAM_CHUNK_SIZE) {
         const chunk = ids.slice(i, i + SQLITE_PARAM_CHUNK_SIZE);
         changed += this.db
-          .prepare(`UPDATE unresolved_refs SET status = 'pending' WHERE id IN (${chunk.map(() => '?').join(',')})`)
+          .prepare(`UPDATE unresolved_ref_rows SET status = 'pending' WHERE id IN (${chunk.map(() => '?').join(',')})`)
           .run(...chunk).changes;
       }
     })();
@@ -5995,7 +6008,7 @@ export class QueryBuilder {
       for (let i = 0; i < edgeIds.length; i += SQLITE_PARAM_CHUNK_SIZE) {
         const chunk = edgeIds.slice(i, i + SQLITE_PARAM_CHUNK_SIZE);
         const placeholders = chunk.map(() => '?').join(',');
-        changed += this.db.prepare(`DELETE FROM edges WHERE id IN (${placeholders})`).run(...chunk).changes;
+        changed += this.db.prepare(`DELETE FROM edge_rows WHERE id IN (${placeholders})`).run(...chunk).changes;
       }
     })();
     return changed;
@@ -6052,8 +6065,8 @@ export class QueryBuilder {
         const rows = this.db
           .prepare(
             `SELECT DISTINCT src.file_path AS file_path
-               FROM edges e
-               JOIN nodes tgt ON tgt.id = e.target
+               FROM nodes tgt
+               CROSS JOIN edges e ON e.target = tgt.id
                JOIN nodes src ON src.id = e.source
               WHERE e.kind = 'imports' AND tgt.file_path IN (${placeholders}) AND src.language = 'python'`
           )
@@ -6238,7 +6251,7 @@ export class QueryBuilder {
    */
   getNodeAndEdgeCount(): { nodes: number; edges: number } {
     return this.db
-      .prepare('SELECT (SELECT COUNT(*) FROM nodes) AS nodes, (SELECT COUNT(*) FROM edges) AS edges')
+      .prepare(`SELECT (SELECT COUNT(*) FROM nodes) AS nodes, (SELECT COUNT(*) FROM ${this.rowsOf('edges')}) AS edges`)
       .get() as { nodes: number; edges: number };
   }
 
@@ -6274,7 +6287,7 @@ export class QueryBuilder {
     const counts = this.db.prepare(`
       SELECT
         (SELECT COUNT(*) FROM nodes) AS node_count,
-        (SELECT COUNT(*) FROM edges) AS edge_count,
+        (SELECT COUNT(*) FROM ${this.rowsOf('edges')}) AS edge_count,
         (SELECT COUNT(*) FROM files) AS file_count
     `).get() as { node_count: number; edge_count: number; file_count: number };
 
@@ -6288,7 +6301,7 @@ export class QueryBuilder {
 
     const edgesByKind = {} as Record<EdgeKind, number>;
     const edgeKindRows = this.db
-      .prepare('SELECT kind, COUNT(*) as count FROM edges GROUP BY kind')
+      .prepare(`SELECT kind, COUNT(*) as count FROM ${this.rowsOf('edges')} GROUP BY kind`)
       .all() as Array<{ kind: string; count: number }>;
     for (const row of edgeKindRows) {
       edgesByKind[row.kind as EdgeKind] = row.count;
@@ -6354,8 +6367,8 @@ export class QueryBuilder {
   clear(): void {
     this.nodeCache.clear();
     this.db.transaction(() => {
-      this.db.exec('DELETE FROM unresolved_refs');
-      this.db.exec('DELETE FROM edges');
+      this.db.exec('DELETE FROM unresolved_ref_rows');
+      this.db.exec('DELETE FROM edge_rows');
       this.db.exec('DELETE FROM nodes');
       this.db.exec('DELETE FROM files');
     })();

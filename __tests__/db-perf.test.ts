@@ -18,6 +18,7 @@ import { DatabaseConnection } from '../src/db';
 import { QueryBuilder } from '../src/db/queries';
 import { runMigrations, getCurrentVersion, CURRENT_SCHEMA_VERSION } from '../src/db/migrations';
 import { Node, Edge } from '../src/types';
+import { toSchema17 } from './schema-17';
 
 function makeNode(id: string, name = id): Node {
   return {
@@ -331,6 +332,7 @@ describe('migration v6: dedup edges + add identity index on upgrade (#1034)', ()
 
     // Recreate a pre-v6 database: without the identity index, `INSERT OR IGNORE`
     // admits duplicates. Revert the recorded version so migration v6 will re-run.
+    toSchema17(raw);
     raw.exec('DROP INDEX IF EXISTS idx_edges_identity');
     raw.prepare('DELETE FROM schema_versions WHERE version >= 6').run();
     q.insertEdges([

@@ -34,7 +34,7 @@ describe('unresolved-ref loads with dense result sets (#1558)', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  it('returns 200k pending refs from few files without exhausting the call stack', () => {
+  it('returns 200k pending refs from one file without exhausting the call stack', () => {
     const queries = (cg as unknown as {
       queries: {
         insertUnresolvedRefsBatch(refs: UnresolvedReference[]): void;
@@ -44,7 +44,7 @@ describe('unresolved-ref loads with dense result sets (#1558)', () => {
 
     const FILES = 200;
     const TOTAL = 200_000;
-    const paths: string[] = Array.from({ length: FILES }, (_, i) => `src/f${i}.py`);
+    const paths: string[] = ['anchor.py', ...Array.from({ length: FILES - 1 }, (_, i) => `src/f${i}.py`)];
     // unresolved_refs.from_node_id is FK-constrained — anchor on a real node.
     const anchorId = cg.getNodesInFile('anchor.py')[0]!.id;
 
@@ -56,7 +56,7 @@ describe('unresolved-ref loads with dense result sets (#1558)', () => {
         referenceKind: 'call',
         line: (i % 1000) + 1,
         column: 0,
-        filePath: paths[i % FILES]!,
+        filePath: 'anchor.py',
         language: 'python',
       });
       if (batch.length === 20_000) {

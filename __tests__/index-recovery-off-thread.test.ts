@@ -32,8 +32,7 @@ beforeAll(() => {
 
 /** The indexes the resolution phase's ref and edge windows drop. */
 const WINDOW_INDEXES = [
-  'idx_unresolved_from_node', 'idx_unresolved_name', 'idx_unresolved_file_path', 'idx_unresolved_from_name',
-  'idx_unresolved_failed_tail', 'idx_edges_kind', 'idx_edges_source_kind', 'idx_edges_target_kind',
+  'idx_unresolved_name', 'idx_unresolved_from_name', 'idx_unresolved_failed_tail', 'idx_edges_kind', 'idx_edges_target_kind',
   'idx_edges_provenance', 'idx_edges_synthesis_site',
 ];
 
@@ -59,7 +58,7 @@ afterEach(async () => {
 
 /**
  * A project whose index a killed run left inside the resolution phase's bulk
- * window: rows in place, the window's ten indexes dropped. `failed` refs keep a
+ * window: rows in place, the window's seven indexes dropped. `failed` refs keep a
  * catch-up sync from resolving them again.
  */
 function interruptedProject(rows: { nodes: number; refs: number; edges: number }): { root: string; dbPath: string } {

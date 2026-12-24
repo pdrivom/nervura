@@ -20,6 +20,7 @@ import { DatabaseConnection } from '../src/db';
 import { createDatabase } from '../src/db/sqlite-adapter';
 import { CURRENT_SCHEMA_VERSION, getCurrentVersion } from '../src/db/migrations';
 import { getCodeGraphDir } from '../src/directory';
+import { toSchema17 } from './schema-17';
 
 const DIST_INDEX = path.resolve(__dirname, '../dist/index.js');
 /** The index migration 16 adds: the one migration the fixture leaves pending. */
@@ -97,12 +98,15 @@ describe('opening an index with a pending migration from several processes (#298
   function pendingV16(refs = 0): void {
     const { db } = createDatabase(dbPath);
     try {
-      db.exec('PRAGMA foreign_keys = OFF');
+      toSchema17(db);
       db.exec(`DROP INDEX IF EXISTS ${V16_INDEX};
         DELETE FROM schema_versions WHERE version >= 16;
         INSERT OR IGNORE INTO schema_versions (version, applied_at, description) VALUES (15, 0, 'fixture');`);
       if (refs > 0) {
         // Enough rows that building the index takes a while, so openers overlap.
+        db.exec(`WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 499)
+          INSERT INTO nodes (id, kind, name, qualified_name, file_path, language, start_line, end_line, start_column, end_column, updated_at)
+          SELECT 'n' || i, 'function', 'fn' || i, 'fn' || i, 'src/f' || (i % 300) || '.ts', 'typescript', 1, 2, 0, 1, 0 FROM n`);
         db.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${refs})
           INSERT INTO unresolved_refs (from_node_id, reference_name, reference_kind, line, col, file_path, language, status, name_tail)
           SELECT 'n' || (i % 500), 'store.get' || i, 'calls', i % 900, 1, 'src/f' || (i % 300) || '.ts', 'typescript',
@@ -169,8 +173,9 @@ describe('opening an index with a pending migration from several processes (#298
     }
     await says(migrating, 'COMMITTED');
     expect(waited).toBeGreaterThanOrEqual(500);
-    // Recorded once, by the other process, and not run again here: its index was never built.
-    expect(state()).toEqual({ version: CURRENT_SCHEMA_VERSION, v16Records: 1, index: false });
+    // Recorded once, by the other process, and not run again here, where it
+    // would fail on that record. The index comes from version 18, which builds them all.
+    expect(state()).toEqual({ version: CURRENT_SCHEMA_VERSION, v16Records: 1, index: true });
   }, 60_000);
 
   it('opens in every one of three processes that start at the same moment', async () => {
