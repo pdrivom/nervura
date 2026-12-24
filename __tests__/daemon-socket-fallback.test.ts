@@ -84,11 +84,12 @@ describe('getDaemonSocketCandidates (#997)', () => {
   });
 
   it.runIf(POSIX)('drops straight to [tmpdir] when the in-project path is too long', () => {
-    // A deep root pushes `.codegraph/daemon.sock` past the POSIX socket limit.
-    const root = path.join('/tmp', 'x'.repeat(120));
-    const candidates = getDaemonSocketCandidates(root);
+    // The index is in the home folder, so a long home pushes `daemon.sock` past the POSIX socket limit.
+    vi.stubEnv('HOME', path.join('/tmp', 'x'.repeat(120)));
+    const candidates = getDaemonSocketCandidates('/tmp/project');
     expect(candidates).toHaveLength(1);
     expect(candidates[0]!.startsWith(os.tmpdir())).toBe(true);
+    vi.unstubAllEnvs();
   });
 
   it.runIf(POSIX)('is deterministic and project-scoped: same root → same tmpdir fallback', () => {
