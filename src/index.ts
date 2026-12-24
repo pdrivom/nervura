@@ -55,6 +55,7 @@ import { LockUnavailableError } from './errors';
 import { EXTRACTION_VERSION } from './extraction/extraction-version';
 import { getCodeGraphDir } from './directory';
 import { deriveProjectNameTokens } from './search/query-utils';
+import { findFieldsForQuestion, findForQuestion } from './search/question-search';
 import ignore from 'ignore';
 import { loadDeprioritizePatterns } from './project-config';
 import { CodeGraphPackageVersion } from './mcp/version';
@@ -2833,6 +2834,16 @@ export class CodeGraph {
    */
   findObjectMembers(term: string, options?: { limit?: number; budget?: ObjectMemberScanBudget }): SearchResult[] {
     return this.queries.findObjectMembers(term, options);
+  }
+
+  /** The definitions that best match a question asked in words, best first. */
+  findForQuestion(question: string, limit: number): Node[] {
+    return findForQuestion(this.queries, question, limit);
+  }
+
+  /** The settings-style fields a question's words name, which have no node of their own. */
+  findFieldsForQuestion(question: string, limit: number): Node[] {
+    return findFieldsForQuestion(this.queries, question, limit);
   }
 
   /** Lexical evidence for an empty explore result; does not alter retrieval. */

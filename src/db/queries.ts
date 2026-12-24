@@ -477,6 +477,16 @@ export const DOMINANT_FILE_SQL = `
  */
 const DOMINANT_FILE_BATCH = 20;
 
+/** A definition as the question search ranks it. */
+export interface DefinitionRow {
+  id: string;
+  name: string;
+  filePath: string;
+  language: Language;
+}
+
+const sqlPlaceholders = (values: readonly unknown[]): string => values.map(() => '?').join(', ');
+
 /**
  * Query builder for the knowledge graph database
  */
@@ -1243,6 +1253,52 @@ export class QueryBuilder {
       .prepare('SELECT name FROM name_segment_vocab WHERE segment = ? ORDER BY length(name) ASC LIMIT ?')
       .all(segment, limit) as Array<{ name: string }>;
     return rows.map((r) => r.name);
+  }
+
+  // ===========================================================================
+  // Question search (search/question-search.ts): what one word of a question
+  // reaches. Rows carry only what the ranking reads.
+  // ===========================================================================
+
+  /** Names holding a segment that starts with `prefix`, with that segment. */
+  getNamesWithSegmentPrefix(prefix: string): Array<{ segment: string; name: string }> {
+    if (!prefix || !this.hasSchema('name_segment_vocab')) return [];
+    return this.db
+      .prepare('SELECT segment, name FROM name_segment_vocab WHERE segment >= ? AND segment < ?')
+      .all(prefix, `${prefix}\u{10FFFF}`) as Array<{ segment: string; name: string }>;
+  }
+
+  /** The definitions of `kinds` called one of `names`. */
+  getDefinitionsNamed(names: readonly string[], kinds: readonly NodeKind[]): DefinitionRow[] {
+    return this.db.prepare(`
+      SELECT id, name, file_path AS filePath, language FROM nodes
+      WHERE name IN (SELECT value FROM json_each(?)) AND kind IN (${sqlPlaceholders(kinds)})
+    `).all(JSON.stringify(names), ...kinds) as DefinitionRow[];
+  }
+
+  /** The definitions of `kinds` whose docstring or signature has a word starting with `word` (letters and digits only). */
+  getDefinitionsDescribedBy(word: string, kinds: readonly NodeKind[]): DefinitionRow[] {
+    return this.db.prepare(`
+      SELECT n.id, n.name, n.file_path AS filePath, n.language FROM nodes_fts JOIN nodes n ON n.rowid = nodes_fts.rowid
+      WHERE nodes_fts MATCH ? AND n.kind IN (${sqlPlaceholders(kinds)})
+    `).all(`{docstring signature} : "${word}"*`, ...kinds) as DefinitionRow[];
+  }
+
+  /** The definitions of `kinds` that call, create or refer to something called one of `names`. */
+  getDefinitionsUsing(names: readonly string[], kinds: readonly NodeKind[]): DefinitionRow[] {
+    return this.db.prepare(`
+      SELECT DISTINCT s.id, s.name, s.file_path AS filePath, s.language
+      FROM nodes t JOIN edges e ON e.target = t.id JOIN nodes s ON s.id = e.source
+      WHERE t.name IN (SELECT value FROM json_each(?))
+        AND e.kind IN ('calls', 'instantiates', 'references') AND s.kind IN (${sqlPlaceholders(kinds)})
+    `).all(JSON.stringify(names), ...kinds) as DefinitionRow[];
+  }
+
+  /** How many definitions of `kinds` the index holds. */
+  countDefinitions(kinds: readonly NodeKind[]): number {
+    const row = this.db.prepare(`SELECT COUNT(*) AS n FROM nodes WHERE kind IN (${sqlPlaceholders(kinds)})`)
+      .get(...kinds) as { n: number };
+    return row.n;
   }
 
   /**
