@@ -360,10 +360,21 @@ describe('hostile input', () => {
     ['colons and comment signs', `def f(): ${':#'.repeat(500_000)}\u2028x`],
     ['an open string of escaped quotes', `x = "${'\\"'.repeat(500_000)}`],
     ['open strings of the other quote', `x = ${`"'`.repeat(500_000)}`],
+    ['a string that never ends', `x = "${'\\\\'.repeat(500_000)}`],
   ])('reads a long Python line in one pass: %s', (_, line) => {
     const start = performance.now();
     expect(codeLines([line, 'y = 1'], 'python')).toEqual([true, true]);
     expect(performance.now() - start).toBeLessThan(2000);
+  });
+});
+
+describe('hostile lines of other languages', () => {
+  it('reads a line of many comments, or of many spaces, in one pass', async () => {
+    const start = performance.now();
+    expect(codeLines([`${'/**/'.repeat(1_000_000)}x`, 'y'], 'typescript')).toEqual([true, true]);
+    await index({ 'src/a.ts': `export function wideOne() {\n${' '.repeat(200_000)}total;\n${steps(150)}\n  wideTwo();\n}\nexport function wideTwo() {}\n` });
+    expect(await explore('wideOne wideTwo')).toContain('src/a.ts');
+    expect(performance.now() - start).toBeLessThan(8000);
   });
 });
 
@@ -379,6 +390,10 @@ describe('codeLines', () => {
       .toEqual(['def f(', '    a,', '):', '    sql = """', '    # not a comment', '    """', '    return sql']);
     expect(kept("class A:\n    '''One line.'''\n    x = 1", 'python')).toEqual(['class A:', '    x = 1']);
     expect(kept('def f(): return """a"""\n"""b"""', 'python')).toHaveLength(2);
+    for (const [quote, other] of [['"', "'''"], ["'", '"""']]) {
+      const lines = [`x = ${quote}a \\`, '  # b \\', `  c${quote} + ${other}`, 'def g():', other, 'y = 1'];
+      expect(kept([...lines, '# note', 'z = 2'].join('\n'), 'python')).toEqual([...lines, 'z = 2']);
+    }
   });
 
   it('keeps what only looks like a comment', () => {

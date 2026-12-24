@@ -45,7 +45,7 @@ const CONTAINER_KINDS: ReadonlySet<NodeKind> = new Set<NodeKind>([
   'class', 'interface', 'struct', 'trait', 'protocol', 'union', 'enum', 'module', 'namespace',
 ]);
 const RAISES = /^\s*(raise|throw|panic!?)\b/;
-const BRANCHES = /^\s*(\}?\s*(else if|catch|rescue)|elif|elsif|if|unless|guard|return|switch|match|when|case|except|catch|rescue)\b/;
+const BRANCHES = /^\s*((\}\s*)?(else if|catch|rescue)|elif|elsif|if|unless|guard|return|switch|match|when|case|except)\b/;
 
 /** A definition's file as it is on disk now. */
 export type SourceFile =

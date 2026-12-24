@@ -33,23 +33,32 @@ export function codeLines(lines: readonly string[], language: Language): boolean
 }
 
 /** A string left open runs to the end of its line: looking for its end from each quote after it takes quadratic time. */
-const PYTHON_STRING_OR_COMMENT = /"""|'''|"(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|#.*/g;
+const PYTHON_STRING_OR_COMMENT = /"""|'''|"(?:\\.|[^"\\])*("|\\\r?$)?|'(?:\\.|[^'\\])*('|\\\r?$)?|#.*/g;
+/** The rest of a string that a backslash carried over from the line before. */
+const PYTHON_STRING_REST: Record<string, RegExp> = { '"': /(?:\\.|[^"\\])*("|\\\r?$)?/y, "'": /(?:\\.|[^'\\])*('|\\\r?$)?/y };
 
-/** The triple quote left open at the end of `line`, given the one open at its start. */
+/** The quote left open at the end of `line`, given the one open at its start: a triple one, or one a backslash carries over. */
 function openQuoteAfter(line: string, open: string | null): string | null {
   let at = 0;
   for (;;) {
-    if (open) {
+    if (open?.length === 3) {
       const close = line.indexOf(open, at);
       if (close < 0) return open;
       at = close + 3;
-      open = null;
+    } else if (open) {
+      const rest = PYTHON_STRING_REST[open]!;
+      rest.lastIndex = at;
+      const [text, end] = rest.exec(line)!;
+      if (end?.startsWith('\\')) return open;
+      at += text.length;
     }
+    open = null;
     PYTHON_STRING_OR_COMMENT.lastIndex = at;
     const next = PYTHON_STRING_OR_COMMENT.exec(line);
     if (!next) return null;
     at = next.index + next[0].length;
     if (next[0] === '"""' || next[0] === "'''") open = next[0];
+    else if ((next[1] ?? next[2])?.startsWith('\\')) return next[0][0]!;
   }
 }
 

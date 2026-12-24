@@ -244,12 +244,8 @@ class BlankedText {
     if (end <= start) return;
     const { src, parts } = this;
     parts.push(src.slice(this.copied, start));
-    let at = start;
-    for (let nl = src.indexOf('\n', at); nl >= 0 && nl < end; nl = src.indexOf('\n', at)) {
-      parts.push(' '.repeat(nl - at), '\n');
-      at = nl + 1;
-    }
-    parts.push(' '.repeat(end - at));
+    // Only the comment is read: looking for its line's end reads the rest of a long line once a comment.
+    parts.push(src.slice(start, end).replace(/[^\n]+/g, (text) => ' '.repeat(text.length)));
     this.copied = end;
   }
 
