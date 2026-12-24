@@ -955,13 +955,14 @@ program
           return;
         }
       }
-      const { removed, running, linkedTo, hooksUnknown } = await uninstall();
+      const { removed, running, linkedTo, hooksUnknown, hooksLeft } = await uninstall();
       if (running.length > 0) {
         error(`Not uninstalled: Nervura's server is still running (process ${running.join(', ')}). Close the sessions that use it, or end that process, then run this again.`);
         process.exit(1);
       }
       for (const item of removed) console.log(`Removed ${item}`);
       if (hooksUnknown) warn('Another account could write to the list of projects, so git hooks were not looked for. Delete the block marked "nervura" in .git/hooks if you installed them.');
+      for (const project of hooksLeft) warn(`The git hooks of ${project} could not be changed. Delete the block marked "nervura" in them.`);
       if (linkedTo) warn(`${nervuraHome()} was a link you made. The folder it led to is still there: ${linkedTo}`);
       success(removed.length > 0 ? 'Nervura is removed.' : 'There was nothing to remove.');
       console.log('If you installed the plugin, remove it too, or the next session sets Nervura up again:');

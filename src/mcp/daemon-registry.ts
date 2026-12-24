@@ -180,8 +180,11 @@ function cleanupDaemonArtifacts(
   // the writer slot therefore freezes every legitimate daemon artifact writer
   // while we compare the inspected lock snapshot and clean it up.
   if (readWriterLock(root)?.pid === process.pid) return false;
-  const claim = tryAcquireWriterLock(root, 'cleanup');
-  if (claim.kind === 'taken') return false;
+  try {
+    if (tryAcquireWriterLock(root, 'cleanup').kind === 'taken') return false;
+  } catch {
+    return false; // no folder to hold the lock in (the project moved), or a full disk
+  }
 
   try {
     return removeDaemonArtifacts(root, expectedLockContents);

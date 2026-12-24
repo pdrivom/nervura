@@ -3,10 +3,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { indexedProjects, isPrivateFolder, nervuraHome } from './directory';
-import { decodeLockInfo, getDaemonPidPath, type DaemonLockInfo } from './mcp/daemon-paths';
+import { decodeLockInfo, type DaemonLockInfo } from './mcp/daemon-paths';
 import { stopAllDaemons } from './mcp/daemon-registry';
 import { describeProcess, isCodeGraphServerCommandLine } from './mcp/process-identity';
-import { releaseWriterLock, tryAcquireWriterLock } from './mcp/writer-lock';
+import { isRebuildInProgress, releaseWriterLock, tryAcquireWriterLock } from './mcp/writer-lock';
 import { removeGitSyncHook } from './sync/git-hooks';
 
 export interface UninstallResult {
@@ -18,7 +18,11 @@ export interface UninstallResult {
   linkedTo: string | null;
   /** Another account could have written the list of projects, so no git hook was looked for. */
   hooksUnknown: boolean;
+  /** Projects whose git hooks could not be changed. */
+  hooksLeft: string[];
 }
+
+type Project = ReturnType<typeof indexedProjects>[number];
 
 /** The sockets of servers that were killed: in this temp folder, and wherever else one was recorded. */
 function leftoverSockets(recorded: string[]): string[] {
@@ -34,10 +38,10 @@ function leftoverSockets(recorded: string[]): string[] {
 }
 
 /** The shared server each project's lock names, running or not. */
-function recordedServers(projects: string[]): { project: string; lock: DaemonLockInfo }[] {
-  return projects.flatMap((project) => {
+function recordedServers(projects: Project[]): { project: string; lock: DaemonLockInfo }[] {
+  return projects.flatMap(({ dir, project }) => {
     try {
-      const lock = decodeLockInfo(fs.readFileSync(getDaemonPidPath(project), 'utf8'));
+      const lock = decodeLockInfo(fs.readFileSync(path.join(dir, 'daemon.pid'), 'utf8'));
       return lock ? [{ project, lock }] : [];
     } catch {
       return []; // no server was running
@@ -46,7 +50,7 @@ function recordedServers(projects: string[]): { project: string; lock: DaemonLoc
 }
 
 /** Stop every shared server. The ones left are returned, also a stuck one that can't answer. */
-async function stopServers(projects: string[]): Promise<number[]> {
+async function stopServers(projects: Project[]): Promise<number[]> {
   const recorded = recordedServers(projects);
   const running = new Set((await stopAllDaemons()).filter((stop) => stop.outcome === 'still-running').map((stop) => stop.pid!));
   for (const { project, lock } of recorded) {
@@ -57,45 +61,49 @@ async function stopServers(projects: string[]): Promise<number[]> {
 }
 
 export async function uninstall(): Promise<UninstallResult> {
-  const projects = indexedProjects().map(({ project }) => project);
+  const projects = indexedProjects();
   try {
     // While this process holds a project's rebuild lock, no open session can start a server for it.
-    for (const project of projects) {
+    for (const { project } of projects) {
       let lock;
       try {
         lock = tryAcquireWriterLock(project, 'uninstall', 'rebuild.pid');
       } catch {
+        if (isRebuildInProgress(project)) throw new Error(`${project} is being indexed. Run this again when that is done.`);
         continue; // the project moved or the disk is full: that must not keep Nervura on the computer
       }
       if (lock.kind === 'taken') {
-        throw new Error(`${project} is being indexed, or another uninstall is running (process ${lock.existing?.pid}). Run this again when that is done, or delete ${lock.pidPath} if that process is not Nervura.`);
+        throw new Error(`${project} is being indexed, or another uninstall is running (process ${lock.existing?.pid}). Run this again when that is done, or delete ${lock.pidPath} if that process, often shown as node, is not Nervura.`);
       }
     }
     return await removeAll(projects);
   } finally {
-    for (const project of projects) releaseWriterLock(project, 'rebuild.pid');
+    for (const { project } of projects) releaseWriterLock(project, 'rebuild.pid');
   }
 }
 
-async function removeAll(projects: string[]): Promise<UninstallResult> {
+async function removeAll(projects: Project[]): Promise<UninstallResult> {
   const home = nervuraHome();
   const link = fs.lstatSync(home, { throwIfNoEntry: false });
   const uid = process.getuid?.();
   if (link && uid !== undefined && link.uid !== uid) throw new Error(`${home} belongs to another account.`);
 
   const removed: string[] = [];
+  const hooksLeft: string[] = [];
   const hooksUnknown = fs.existsSync(path.join(home, 'indexes')) && !isPrivateFolder('indexes');
   const sockets = leftoverSockets(recordedServers(projects).map(({ lock }) => lock.socketPath));
   // A session that serves itself is left alone: with its index gone it writes nothing.
   const running = await stopServers(projects);
-  if (running.length > 0) return { removed, running, linkedTo: null, hooksUnknown };
+  if (running.length > 0) return { removed, running, linkedTo: null, hooksUnknown, hooksLeft };
 
-  for (const project of projects) {
+  for (const { project } of projects) {
     try {
       // Every block of ours, also one that names the project by an older path.
       const { installed, hooksDir } = removeGitSyncHook(project, undefined, () => true);
       removed.push(...installed.map((hook) => `the sync lines in ${path.join(hooksDir!, hook)}`));
-    } catch { /* the project is gone or can't be written to; its index still goes */ }
+    } catch {
+      hooksLeft.push(project); // a read-only hook or a full disk; the index still goes
+    }
   }
   for (const socket of sockets) {
     if (!fs.existsSync(socket)) continue; // its server removed it when it stopped
@@ -110,5 +118,5 @@ async function removeAll(projects: string[]): Promise<UninstallResult> {
     fs.rmSync(home, { recursive: true, force: true });
     removed.push(home);
   }
-  return { removed, running, linkedTo, hooksUnknown };
+  return { removed, running, linkedTo, hooksUnknown, hooksLeft };
 }

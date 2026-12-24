@@ -96,7 +96,7 @@ describe.runIf(process.platform !== 'win32')('nervura uninstall', () => {
     },
   );
 
-  it('removes nothing while a server is stuck, and names it', async () => {
+  it.each([false, true])('removes nothing while a server is stuck, and names it (project moved: %s)', async (moved) => {
     // A path ps escapes when the terminal has no language set.
     project = path.join(base, 'A\u00e7\u00e3o');
     fs.mkdirSync(project);
@@ -107,6 +107,10 @@ describe.runIf(process.platform !== 'win32')('nervura uninstall', () => {
     const index = path.join(home, '.nervura', 'indexes', fs.readdirSync(path.join(home, '.nervura', 'indexes'))[0]!);
     const { pid } = JSON.parse(fs.readFileSync(path.join(index, 'daemon.pid'), 'utf8')) as { pid: number };
     process.kill(pid, 'SIGSTOP');
+    if (moved) {
+      fs.renameSync(project, `${project}-moved`);
+      fs.symlinkSync(`${project}-moved`, project);
+    }
     try {
       const refused = run('uninstall', '--yes');
       expect(refused.status).toBe(1);
@@ -179,9 +183,10 @@ describe.runIf(process.platform !== 'win32')('nervura uninstall', () => {
     expect(fs.existsSync(path.join(index, 'codegraph.db'))).toBe(true);
   });
 
-  it('removes the index of a project that was moved, with a link left in its place', () => {
+  it('removes the index of a project that was moved, with a link left in its place', async () => {
     run('init', '--yes', project);
     installGitSyncHook(project);
+    await (await session())();
     const moved = path.join(base, 'moved');
     fs.renameSync(project, moved);
     fs.symlinkSync(moved, project);
@@ -189,6 +194,18 @@ describe.runIf(process.platform !== 'win32')('nervura uninstall', () => {
     expect(done.status, done.stderr).toBe(0);
     expect(tree(home)).toEqual([]);
     expect(fs.readdirSync(path.join(moved, '.git', 'hooks')).filter((hook) => !hook.endsWith('.sample'))).toEqual([]);
+  });
+
+  it('names a project whose git hooks it could not change', () => {
+    run('init', '--yes', project);
+    const hook = path.join(project, '.git', 'hooks', 'post-commit');
+    fs.mkdirSync(path.dirname(hook), { recursive: true });
+    fs.writeFileSync(hook, '#!/bin/sh\necho mine\n');
+    installGitSyncHook(project);
+    fs.chmodSync(hook, 0o444);
+    const done = run('uninstall', '--yes');
+    expect(done.stdout + done.stderr).toContain(`The git hooks of ${project} could not be changed`);
+    expect(tree(home)).toEqual([]);
   });
 
   it('asks first, and removes nothing without an answer', () => {
