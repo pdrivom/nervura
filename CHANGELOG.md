@@ -17,6 +17,7 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Answers are shorter by default. Each function you ask about comes with its callers, its source without comments, and where its calls lead. A long function comes as its calls, conditions and returns, and the answer says how much it left out. Set `CODEGRAPH_EXPLORE_MAX_CHARS` to a larger number for the full source instead.
 - A question asked in plain words finds the right function far more often. The next best matches are listed at the end of the answer.
 - An answer names every symbol you asked for that it had no room to show.
+- Asking who calls a function or method now gets a short, complete list: every place, with the function it stands in, and one level further when that is short. A class and its method (`Cart reset callers`) mean that one method, not every method of the name, and the answer marks what it guessed and says what it could not place.
 - A call path shows the line where each call is made, so an agent does not have to open the file to find it.
 - A question asked right after an edit is answered from the edited file.
 - A new git worktree starts from a copy of another worktree's index instead of building its own.
@@ -26,6 +27,7 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixes
 
+- Asking for one configuration key by its name no longer shows the line that holds its value.
 - A long class asked for together with other names no longer pushes those names out of the answer.
 - A file with one extremely long line, or one extremely long name, no longer slows an answer down or makes it longer than its limit.
 - A git hook you already had survives when the disk fills up while Nervura adds or removes its lines. Before, the hook could be left cut short.

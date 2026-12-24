@@ -105,7 +105,8 @@ import {
   type OneSymbolAnswer,
 } from './explore-one-symbol';
 import { readSourceFile, renderOutline, type SourceFile } from './explore-outline';
-import { exploreTargets } from './explore-targets';
+import { callerTargets, renderCallers } from './explore-callers';
+import { exploreTargets, isConfigNode } from './explore-targets';
 
 /**
  * An expected, recoverable "codegraph can't serve this" condition — most
@@ -4722,6 +4723,8 @@ export class ToolHandler {
     // sized to the symbol rather than to the budget (#3407). A query that pins
     // a file, a line or a copybook keeps the general path, which owns those.
     if (pinnedFiles.length === 0 && unresolvedPathSpans.length === 0 && lineAnchors.length === 0) {
+      const callers = this.exploreCallers(cg, matchQuery, query, projectRoot, budget, maxFiles, indexedFileCount);
+      if (callers) return callers;
       const oneSymbol = this.exploreOneSymbol(cg, matchQuery, query, projectRoot, budget, maxFiles, indexedFileCount);
       if (oneSymbol) return oneSymbol;
       if (budget.maxOutputChars <= DEFAULT_EXPLORE_CAP_CHARS) {
@@ -8509,6 +8512,41 @@ export class ToolHandler {
   }
 
   /**
+   * nervura_explore for "who calls X" (see `explore-callers.ts`). Null hands
+   * the query on: it asks something else, or names no one function.
+   */
+  private exploreCallers(
+    cg: CodeGraph,
+    matchQuery: string,
+    query: string,
+    projectRoot: string,
+    budget: ExploreOutputBudget,
+    maxFiles: number,
+    indexedFileCount: number,
+  ): ToolResult | null {
+    let answer: { text: string; files: string[] } | null = null;
+    try {
+      const targets = callerTargets(cg, matchQuery);
+      if (!targets) return null;
+      const read = new Map<string, SourceFile>();
+      const readFile = (filePath: string): SourceFile => {
+        let file = read.get(filePath);
+        if (!file) read.set(filePath, (file = readSourceFile(cg, projectRoot, filePath)));
+        return file;
+      };
+      answer = renderCallers(
+        { cg, maxChars: Math.min(budget.maxOutputChars, DEFAULT_EXPLORE_CAP_CHARS), readFile, isTest: this.testCodeReading(cg) },
+        targets,
+      );
+    } catch {
+      return null; // never fail an explore call: the other answers take over
+    }
+    ExploreDiagnostics.start(query, projectRoot, budget, maxFiles, indexedFileCount)
+      ?.finishDirect('callers', answer.text, budget.maxOutputChars);
+    return this.answerResult(cg, answer.text, answer.files);
+  }
+
+  /**
    * codegraph_explore for a query that names one symbol (#3407; see
    * `explore-one-symbol.ts`). Null hands the query to the general path: no
    * single name, a name with no definition or more than three, or a definition
@@ -8533,7 +8571,8 @@ export class ToolHandler {
     } catch {
       return null;
     }
-    if (!defs) return null;
+    // A config key's line holds its value (#383); the general path leaves it out.
+    if (!defs || defs.some(isConfigNode)) return null;
 
     // Each file read once, and only trusted when it still matches the index:
     // a changed file's indexed line numbers can point at other code (#1474).

@@ -90,6 +90,14 @@ describe('config secret redaction (#383)', () => {
     expect(text).not.toContain(SECRET); // ...but the value is never dumped
   });
 
+  it.each(['spring.datasource.password', 'spring.datasource.password callers', 'who uses app.api.key'])(
+    'nervura_explore keeps the value out when a key is all that is asked: %s',
+    async (query) => {
+      const res = await handler.execute('nervura_explore', { query });
+      expect(res.content?.[0]?.text ?? '').not.toContain(SECRET);
+    },
+  );
+
   it('nervura_node includeCode returns the key, not the secret value', async () => {
     const res = await handler.execute('nervura_node', {
       symbol: 'spring.datasource.password',

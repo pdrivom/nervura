@@ -322,7 +322,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 const HOLDER_KINDS: ReadonlySet<NodeKind> = new Set<NodeKind>(['variable', 'constant', 'property', 'field']);
 
 /** Callable kinds: these get their callees listed. */
-const CALLABLE_KINDS: ReadonlySet<NodeKind> = new Set<NodeKind>(['function', 'method', 'component']);
+export const CALLABLE_KINDS: ReadonlySet<NodeKind> = new Set<NodeKind>(['function', 'method', 'component']);
 
 /**
  * The answer for `defs` (from {@link oneSymbolDefinitions}), or null when a

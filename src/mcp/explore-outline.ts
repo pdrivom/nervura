@@ -28,7 +28,7 @@ const TARGET_CHARS = 5000;
 const MIN_SHARE_CHARS = 700;
 /** Kept free for the line naming the definitions that did not fit, and for the one naming files that changed. */
 const OVERFLOW_RESERVE_CHARS = 400;
-const MOVED_RESERVE_CHARS = 300;
+export const MOVED_RESERVE_CHARS = 300;
 const MAX_SITES = 14;
 /** What one line of a cut body takes, with where its call leads. */
 const SITE_CHARS = 105;
@@ -40,7 +40,7 @@ const PLACES_PER_NAME = 4;
 const LIST_CHARS = 1200;
 const MAX_BRIDGES = 3;
 
-const CALL_KINDS: EdgeKind[] = ['calls', 'instantiates', 'navigates'];
+export const CALL_KINDS: EdgeKind[] = ['calls', 'instantiates', 'navigates'];
 const CONTAINER_KINDS: ReadonlySet<NodeKind> = new Set<NodeKind>([
   'class', 'interface', 'struct', 'trait', 'protocol', 'union', 'enum', 'module', 'namespace',
 ]);
@@ -94,13 +94,13 @@ interface Surroundings {
   nodes: Map<string, Node>;
 }
 
-const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
-const shortName = (node: Node) => (node.qualifiedName || node.name).split(/::|\./).slice(-2).join('.');
+export const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+export const shortName = (node: Node) => (node.qualifiedName || node.name).split(/::|\./).slice(-2).join('.');
 const place = (node: Node) => `${node.filePath}:${node.startLine}`;
 const numbered = (lines: readonly string[], line: number) => `${line}\t${lines[line - 1]}`;
 const guess = (edge: Edge) => (edge.provenance === 'heuristic' ? '~' : '');
 
-function groupBy<T>(items: readonly T[], keyOf: (item: T) => string): Map<string, T[]> {
+export function groupBy<T>(items: readonly T[], keyOf: (item: T) => string): Map<string, T[]> {
   const groups = new Map<string, T[]>();
   for (const item of items) {
     const group = groups.get(keyOf(item));
@@ -303,7 +303,7 @@ function shareOut(sections: readonly Section[], room: number, ceiling: number): 
 }
 
 /** `label — a | b | c`, as many as fit in `max`, and how many did not. */
-function listLine(label: string, entries: readonly string[], max = LIST_CHARS): string {
+export function listLine(label: string, entries: readonly string[], max = LIST_CHARS): string {
   // 12 characters for ` | +N more`. A name can be as long as its author likes, so the first is cut to fit too.
   let line = clip(`${label} — ${entries[0]}`, max - 12);
   let count = 1;

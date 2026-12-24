@@ -1,0 +1,172 @@
+/**
+ * "Who calls X": every place that calls it, with the function it stands in,
+ * and nothing else. It says which places are a guess and what is missing.
+ */
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import CodeGraph from '../src/index';
+import { DEFAULT_EXPLORE_CAP_CHARS, ToolHandler } from '../src/mcp/tools';
+
+const configured = process.env.CODEGRAPH_EXPLORE_MAX_CHARS;
+let dir: string;
+let cg: CodeGraph;
+
+beforeAll(() => { delete process.env.CODEGRAPH_EXPLORE_MAX_CHARS; });
+afterAll(() => { process.env.CODEGRAPH_EXPLORE_MAX_CHARS = configured; });
+beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-callers-')); });
+afterEach(() => {
+  cg?.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+async function index(files: Record<string, string>): Promise<void> {
+  for (const [name, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    fs.writeFileSync(path.join(dir, name), text);
+  }
+  cg = await CodeGraph.init(dir, { index: true });
+}
+
+async function explore(query: string): Promise<string> {
+  const result = await new ToolHandler(cg).execute('nervura_explore', { query });
+  expect(result.isError).toBeFalsy();
+  return result.content[0]!.text!;
+}
+
+/** Two classes with a `reset`, and a caller whose receiver has no type. */
+const SHOP = {
+  'src/cart.ts': 'export class Cart {\n  reset() { return 1; }\n}\n',
+  'src/timer.ts': 'export class Timer {\n  reset() { return 2; }\n}\n',
+  'src/shop.ts': `import { Cart } from './cart';
+import { Timer } from './timer';
+export class Shop {
+  cart: Cart = new Cart();
+  timer: Timer = new Timer();
+  close() {
+    this.cart.reset();
+  }
+  leave() {
+    this.close();
+    this.cart.reset();
+    this.cart.reset();
+  }
+  tick() {
+    this.timer.reset();
+  }
+}
+`,
+  'src/main.ts': `import { Shop } from './shop';
+export function run() {
+  const shop = new Shop();
+  shop.close();
+}
+`,
+  'src/plugin.ts': `export function plug(host: any) {
+  host.deep.cart.reset();
+}
+export function other(host: any) {
+  host.deep.stack.reset();
+}
+`,
+};
+
+describe('who calls a method whose name others share', () => {
+  it.each(['Cart reset callers', 'callers of reset Cart', 'Cart.reset callers', 'who calls Cart.reset?', 'where is Cart.reset called', 'what breaks if I change Cart.reset', 'Cart.reset used by'])('%s', async (query) => {
+    await index(SHOP);
+    const text = await explore(query);
+    expect(text).toMatch(/^Cart\.reset — src\/cart\.ts:2-2 {2}reset\(\) \{ return 1; \}/);
+    expect(text).toContain('Called from 4 places in 2 files');
+    expect(text).toContain('src/shop.ts — Shop.close:7 | Shop.leave:11,12');
+    expect(text).not.toContain('Shop.tick');
+    expect(text).not.toContain('src/timer.ts');
+  });
+
+  it('marks a caller it guessed from the receiver, and lists what it cannot tell apart', async () => {
+    await index(SHOP);
+    const text = await explore('Cart reset callers');
+    expect(text).toContain('src/plugin.ts — ~plug:2');
+    expect(text).toContain('~ = a guess');
+    expect(text).toMatch(/the index cannot tell \(1\) — host\.deep\.stack\.reset src\/plugin\.ts:5/);
+  });
+
+  it('goes one level further up while that is short', async () => {
+    await index(SHOP);
+    const text = await explore('Cart reset callers');
+    expect(text).toContain('Shop.close ←\n  src/main.ts — run:4\n  src/shop.ts — Shop.leave:10');
+  });
+
+  it('keeps the definitions of a bare name apart', async () => {
+    await index(SHOP);
+    const text = await explore('reset callers');
+    expect(text).toContain('Cart.reset — src/cart.ts:2-2');
+    expect(text).toContain('Timer.reset — src/timer.ts:2-2');
+    expect(text).toContain('src/shop.ts — Shop.tick:15');
+  });
+
+  it('says when the class asked for has no such method', async () => {
+    await index(SHOP);
+    expect(await explore('Shop.reset callers')).toMatch(/^No `Shop\.reset` in the index\. A guess/);
+  });
+});
+
+it('adds the callers of the method it overrides', async () => {
+  await index({
+    'ops.py': 'class Operation:\n    def describe(self):\n        return ""\n\n\nclass AddField(Operation):\n    def describe(self):\n        return "add"\n',
+    'run.py': 'from ops import Operation\n\n\ndef show(operation: Operation):\n    return operation.describe()\n',
+  });
+  const text = await explore('AddField describe callers');
+  expect(text).toContain('No call in the index is tied to it.');
+  expect(text).toContain('It overrides Operation.describe ops.py:2; calls tied to that may land here:\nrun.py — show:5');
+});
+
+it('stays within the cap and says how many places it left out', async () => {
+  const files: Record<string, string> = { 'src/hub.ts': 'export function hub() { return 1; }\n' };
+  for (let i = 0; i < 200; i++) {
+    files[`src/some/long/folder/name/caller-number-${i}.ts`] = `import { hub } from '../../../../hub';\nexport function callerNumber${i}() { return hub(); }\n`;
+  }
+  await index(files);
+  const text = await explore('hub callers');
+  expect(text.length).toBeLessThanOrEqual(DEFAULT_EXPLORE_CAP_CHARS);
+  expect(text).toContain('Called from 200 places in 200 files');
+  const listed = text.match(/callerNumber\d+:2/g)!.length;
+  expect(text).toContain(`Incomplete: ${200 - listed} places not listed, for size`);
+});
+
+it('says that a file changed since it was indexed', async () => {
+  await index(SHOP);
+  fs.writeFileSync(path.join(dir, 'src/shop.ts'), `// moved\n${SHOP['src/shop.ts']}`);
+  expect(await explore('Cart reset callers')).toContain('lines given in them may have moved — src/shop.ts');
+});
+
+it('never names a config file or shows its value (#383)', async () => {
+  const SECRET = 'sk-live-DO-NOT-LEAK-2f9a4c7e1b';
+  await index({
+    'pom.xml': '<project><dependencies><dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter</artifactId></dependency></dependencies></project>\n',
+    'src/main/resources/application.properties': `spring.datasource.password=${SECRET}\n`,
+    'src/main/java/com/example/DataConfig.java': `package com.example;
+import org.springframework.beans.factory.annotation.Value;
+public class DataConfig {
+  @Value("\${spring.datasource.password}") private String dbPass;
+  public String password() { return dbPass; }
+  public String open() { return password(); }
+}
+`,
+  });
+  expect(cg.getNodesByKind('constant').some((n) => n.language === 'properties')).toBe(true);
+  for (const query of ['password callers', 'DataConfig password callers', 'who uses spring.datasource.password', 'spring.datasource.password callers']) {
+    const text = await explore(query);
+    expect(text).not.toContain(SECRET);
+  }
+  const text = await explore('DataConfig password callers');
+  expect(text).toContain('DataConfig.open:6');
+  expect(text).not.toContain('application.properties');
+});
+
+it('leaves other questions to their own answers', async () => {
+  await index(SHOP);
+  for (const query of ['Cart reset', 'what does Shop.leave call', 'Shop.leave callees', 'Cart Timer callers', 'who uses Cart', 'missingName callers']) {
+    expect(await explore(query)).not.toContain('Function:line of every place');
+  }
+});

@@ -33,7 +33,7 @@ export interface ExploreTargets {
   configKeys: string[];
 }
 
-interface AskedName {
+export interface AskedName {
   token: string;
   definitions: Node[];
   /** Could only be code: `save_base`, `getUser`, `sha256`, or `App.run` where an `App` has a `run`. */
@@ -63,7 +63,7 @@ function definitionsOf(cg: CodeGraph, name: string): Node[] {
 const belongsTo = (node: Node, owner: string): boolean =>
   node.qualifiedName.split(/::|[.#/]/).includes(owner) || node.filePath.includes(`${owner}.`);
 
-function askedNames(cg: CodeGraph, query: string): AskedName[] {
+export function askedNames(cg: CodeGraph, query: string): AskedName[] {
   const tokens = query.split(/[^\p{L}\p{N}\p{M}_$.:#]+/u)
     .flatMap(splitAtCjkSwitches)
     .map((token) => token.replace(/^[.:#]+|[.:#]+$/g, ''));

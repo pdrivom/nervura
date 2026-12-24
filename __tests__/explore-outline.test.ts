@@ -248,7 +248,7 @@ describe('a question in words', () => {
 describe('queries that keep their own answers', () => {
   it('one name, with or without the question around it', async () => {
     await index(SHOP);
-    for (const query of ['chargeCard', 'chargeCard callers', 'who calls chargeCard?']) {
+    for (const query of ['chargeCard', 'where is chargeCard defined?']) {
       const text = await explore(query);
       expect(text).toContain('defined at `src/payment.ts:2`');
       expect(text).not.toContain(LEGEND);

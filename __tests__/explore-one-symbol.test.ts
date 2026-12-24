@@ -162,7 +162,7 @@ describe('the answer for one TypeScript symbol', () => {
   afterAll(() => destroy(ts));
 
   it('shows the definition, then every caller with its function, line and text', async () => {
-    const text = await explore(ts!, 'toValidURL callers');
+    const text = await explore(ts!, 'toValidURL');
     expect(text).toContain('**`toValidURL`** (function) — defined at `src/url.ts:3`');
     expect(text).toContain('3\texport const toValidURL = (link: string): string => {');
     expect(text).toContain('**Called by**');
