@@ -11,7 +11,7 @@ import { removeGitSyncHook } from './sync/git-hooks';
 export interface UninstallResult {
   /** Files and folders removed. */
   removed: string[];
-  /** Servers that would not stop. Nothing is removed while there is one. */
+  /** Servers that would not stop. Every index stays while there is one. */
   running: number[];
   /** Where `~/.nervura` led when it was a link the user made: that folder stays. */
   linkedTo: string | null;
@@ -44,10 +44,15 @@ function recordedServers(projects: string[]): { project: string; lock: DaemonLoc
   });
 }
 
-/** Whether `pid` is still the shared server of `project`, also when it is stuck and can't answer. */
-async function stillServes(pid: number, project: string): Promise<boolean> {
-  const { commandLine } = await describeProcess(pid);
-  return commandLine !== null && isCodeGraphServerCommandLine(commandLine) && commandLine.includes(project);
+/** Stop every shared server. The ones left are returned, also a stuck one that can't answer. */
+async function stopServers(projects: string[]): Promise<number[]> {
+  const recorded = recordedServers(projects);
+  const running = new Set((await stopAllDaemons()).filter((stop) => stop.outcome === 'still-running').map((stop) => stop.pid!));
+  for (const { project, lock } of recorded) {
+    const { commandLine } = await describeProcess(lock.pid);
+    if (commandLine && isCodeGraphServerCommandLine(commandLine) && commandLine.includes(project)) running.add(lock.pid);
+  }
+  return [...running];
 }
 
 export async function uninstall(): Promise<UninstallResult> {
@@ -59,16 +64,10 @@ export async function uninstall(): Promise<UninstallResult> {
   const removed: string[] = [];
   const hooksUnknown = fs.existsSync(path.join(home, 'indexes')) && !isPrivateFolder('indexes');
   const projects = indexedProjects().map(({ project }) => project);
-  const servers = recordedServers(projects);
-  const sockets = leftoverSockets(servers.map(({ lock }) => lock.socketPath));
+  const sockets = leftoverSockets(recordedServers(projects).map(({ lock }) => lock.socketPath));
   // A session that serves itself is left alone: with its index gone it writes nothing.
-  // Twice: an open session may have started a new server while the first round waited.
-  const stopped = [...await stopAllDaemons(), ...await stopAllDaemons()];
-  const running = new Set(stopped.filter((stop) => stop.outcome === 'still-running').map((stop) => stop.pid!));
-  for (const { project, lock } of servers) if (await stillServes(lock.pid, project)) running.add(lock.pid);
-  if (running.size > 0) return { removed, running: [...running], linkedTo: null, hooksUnknown };
-  // Before the hooks, which take a while: no session starts a server without an index.
-  if (link) fs.rmSync(path.join(home, 'indexes'), { recursive: true, force: true });
+  let running = await stopServers(projects);
+  if (running.length > 0) return { removed, running, linkedTo: null, hooksUnknown };
 
   for (const project of projects) {
     try {
@@ -83,11 +82,16 @@ export async function uninstall(): Promise<UninstallResult> {
     removed.push(socket);
   }
 
-  // The program itself can be in here, so this is last.
+  // Again: the hooks take a while, and an open session may have started a new server meanwhile.
+  running = await stopServers(projects);
+  if (running.length > 0) return { removed, running, linkedTo: null, hooksUnknown };
+
+  // The list of projects goes only now, so an interrupted uninstall can be run
+  // again. The program itself can be in here too.
   const linkedTo = link?.isSymbolicLink() ? path.resolve(path.dirname(home), fs.readlinkSync(home)) : null;
   if (link) {
     fs.rmSync(home, { recursive: true, force: true });
     removed.push(home);
   }
-  return { removed, running: [], linkedTo, hooksUnknown };
+  return { removed, running, linkedTo, hooksUnknown };
 }

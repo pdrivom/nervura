@@ -97,6 +97,11 @@ describe.runIf(process.platform !== 'win32')('nervura uninstall', () => {
   );
 
   it('removes nothing while a server is stuck, and names it', async () => {
+    // A path ps escapes when the terminal has no language set.
+    project = path.join(base, 'A\u00e7\u00e3o');
+    fs.mkdirSync(project);
+    fs.writeFileSync(path.join(project, 'a.ts'), 'export function here() {}\n');
+    for (const name of ['LANG', 'LC_ALL', 'LC_CTYPE']) delete env[name];
     run('init', '--yes', project);
     await (await session())();
     const index = path.join(home, '.nervura', 'indexes', fs.readdirSync(path.join(home, '.nervura', 'indexes'))[0]!);
@@ -137,6 +142,32 @@ describe.runIf(process.platform !== 'win32')('nervura uninstall', () => {
     expect(tree(home)).toEqual([]);
   });
 
+  it('finishes when it is run again after an interruption', async () => {
+    run('init', '--yes', project);
+    installGitSyncHook(project);
+    const bin = path.join(base, 'bin');
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, 'git'), '#!/bin/sh\nsleep 3\n', { mode: 0o755 });
+    const cut = spawn(process.execPath, [BIN, 'uninstall', '--yes'], { env: { ...env, PATH: `${bin}:${env.PATH}` }, stdio: 'ignore' });
+    const exit = new Promise((resolve) => cut.on('exit', resolve));
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    cut.kill('SIGKILL');
+    await exit;
+    expect(run('uninstall', '--yes').status).toBe(0);
+    expect(tree(home)).toEqual([]);
+    expect(fs.readdirSync(path.join(project, '.git', 'hooks')).filter((hook) => !hook.endsWith('.sample'))).toEqual([]);
+  });
+
+  it('lets an open session answer again as soon as the project is indexed again', async () => {
+    run('init', '--yes', project);
+    const ask = await session();
+    await ask();
+    expect(run('uninstall', '--yes').status).toBe(0);
+    for (let i = 0; i < 3; i++) await ask();
+    run('init', '--yes', project);
+    expect(await ask()).toContain('function here');
+  });
+
   it('asks first, and removes nothing without an answer', () => {
     run('init', '--yes', project);
     const refused = run('uninstall');
@@ -147,13 +178,15 @@ describe.runIf(process.platform !== 'win32')('nervura uninstall', () => {
 
   it('keeps the folder a link of the user led to, and says where it is', () => {
     const elsewhere = path.join(base, 'elsewhere');
-    fs.mkdirSync(elsewhere);
+    const photo = path.join(elsewhere, 'indexes', 'photos', 'v');
+    fs.mkdirSync(path.dirname(photo), { recursive: true });
+    fs.writeFileSync(photo, 'mine');
     fs.symlinkSync(elsewhere, path.join(home, '.nervura'));
     run('init', '--yes', project);
     const done = run('uninstall', '--yes');
     expect(done.stdout + done.stderr).toContain(elsewhere);
     expect(tree(home)).toEqual([]);
-    expect(fs.existsSync(elsewhere)).toBe(true);
+    expect(fs.readFileSync(photo, 'utf8')).toBe('mine');
   });
 
   it('works without a temp folder', () => {

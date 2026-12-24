@@ -47,10 +47,10 @@ function lookupTimeoutMs(): number {
 }
 
 /** Runs a short OS query and resolves its stdout, or null when it fails or times out. */
-function query(file: string, args: string[]): Promise<string | null> {
+function query(file: string, args: string[], env = process.env): Promise<string | null> {
   return new Promise((resolve) => {
     try {
-      execFile(file, args, { encoding: 'utf8', timeout: lookupTimeoutMs(), windowsHide: true, maxBuffer: 1 << 20 },
+      execFile(file, args, { encoding: 'utf8', timeout: lookupTimeoutMs(), windowsHide: true, maxBuffer: 1 << 20, env },
         (error, stdout) => resolve(error ? null : stdout));
     } catch {
       resolve(null);
@@ -102,9 +102,11 @@ function describeLinuxProcess(pid: number): ProcessDescription {
 }
 
 async function describePsProcess(pid: number): Promise<ProcessDescription> {
+  // Without a UTF-8 locale ps escapes every accented letter of a path.
+  const env = { ...process.env, LC_ALL: 'en_US.UTF-8' };
   const [args, comm] = await Promise.all([
-    query('ps', ['-ww', '-o', 'args=', '-p', String(pid)]),
-    query('ps', ['-o', 'comm=', '-p', String(pid)]),
+    query('ps', ['-ww', '-o', 'args=', '-p', String(pid)], env),
+    query('ps', ['-o', 'comm=', '-p', String(pid)], env),
   ]);
   return { name: comm?.trim() || null, commandLine: args?.trim() || null };
 }

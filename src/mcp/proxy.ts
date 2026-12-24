@@ -20,7 +20,7 @@
 
 import * as fs from 'fs';
 import * as net from 'net';
-import { findNearestCodeGraphRoot } from '../directory';
+import { findNearestCodeGraphRoot, getCodeGraphDir } from '../directory';
 import { HOST_PPID_ENV } from '../extraction/wasm-runtime-flags';
 import { DaemonClientHello, DaemonHello, MAX_HELLO_LINE_BYTES } from './daemon';
 import { daemonKeyPath, daemonProofMatches, newDaemonChallenge, readDaemonKey } from './daemon-proof';
@@ -273,6 +273,8 @@ export async function runLocalHandshakeProxy(deps: LocalHandshakeDeps): Promise<
   const pending: string[] = [];            // client lines buffered until the daemon resolves
   let engine: MCPEngine | null = null;
   let engineReady: Promise<void> | null = null;
+  /** The engine was made while the project had no index (`nervura uninit`, `uninstall`). */
+  let engineWithoutIndex = false;
   // Calls being served in-process; the engine is only ever stopped after they finish.
   const localCalls = new Set<Promise<void>>();
   // Engines retired but not yet stopped; shutdown() waits for them too.
@@ -350,8 +352,12 @@ export async function runLocalHandshakeProxy(deps: LocalHandshakeDeps): Promise<
   const ensureEngine = async (): Promise<MCPEngine> => {
     // shutdown() stops only the engines it can see; never start one after it.
     if (!engine && shuttingDown) throw new Error('nervura is shutting down');
+    const hasIndex = fs.existsSync(getCodeGraphDir(deps.root));
+    // Indexed again. Not awaited: it waits for the calls in flight, this one included.
+    if (engine && engineWithoutIndex && hasIndex) void retireEngine();
     if (!engine) {
       engine = deps.makeEngine();
+      engineWithoutIndex = !hasIndex;
       engineReady = engine.ensureInitialized(deps.root).catch(() => { /* degraded */ });
     }
     const current = engine;
