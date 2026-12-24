@@ -18,6 +18,7 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A call path shows the line where each call is made, so an agent does not have to open the file to find it.
 - A question asked right after an edit is answered from the edited file.
 - A new git worktree starts from a copy of another worktree's index instead of building its own.
+- `nervura uninstall` leaves nothing behind: it stops the servers and removes every index, the git hooks, the temporary sockets and the downloaded program, then says how to remove the plugin.
 
 ### Security
 

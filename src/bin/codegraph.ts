@@ -8,6 +8,7 @@
  *   codegraph                    Print help (when no args)
  *   codegraph init [path]        Initialize CodeGraph in a project
  *   codegraph uninit [path]      Remove CodeGraph from a project
+ *   codegraph uninstall          Remove everything CodeGraph stored on this computer
  *   codegraph index [path]       Index all files in the project
  *   codegraph sync [path]        Sync changes since last index
  *   codegraph status [path]      Show index status
@@ -49,7 +50,7 @@ import { Command } from 'commander';
 import * as path from 'path';
 import { seedWorktreeIndex } from '../sync/worktree-seed';
 import * as fs from 'fs';
-import { getCodeGraphDir, isInitialized, hasSchemalessDb, hasForeignDbFile, unsafeIndexRootReason, findNearestCodeGraphRoot, planFrontload, isTaskNotification, isAgentMessage, isCrossSessionMessage, stripSystemReminders, hasStructuralKeyword, extractCodeTokens, capPromptHookInjection } from '../directory';
+import { getCodeGraphDir, isInitialized, hasSchemalessDb, hasForeignDbFile, unsafeIndexRootReason, findNearestCodeGraphRoot, planFrontload, isTaskNotification, isAgentMessage, isCrossSessionMessage, stripSystemReminders, hasStructuralKeyword, extractCodeTokens, capPromptHookInjection, nervuraHome } from '../directory';
 import { LockUnavailableError } from '../errors';
 import { extractProseCandidates } from '../search/identifier-segments';
 import { detectWorktreeIndexMismatch, worktreeMismatchWarning } from '../sync/worktree';
@@ -901,6 +902,10 @@ program
         }
       }
 
+      // A server of this project would go on without its index.
+      const { stopDaemonAt } = await import('../mcp/daemon-registry');
+      await stopDaemonAt(fs.realpathSync(projectPath));
+
       const { default: CodeGraph } = await loadCodeGraph();
       const cg = CodeGraph.openSync(projectPath);
       cg.uninitialize();
@@ -917,6 +922,52 @@ program
       success(`Removed Nervura from ${projectPath}`);
     } catch (err) {
       error(`Failed to uninitialize: ${err instanceof Error ? err.message : String(err)}`);
+      process.exit(1);
+    }
+  });
+
+/**
+ * codegraph uninstall
+ */
+program
+  .command('uninstall')
+  .description('Remove everything Nervura stored on this computer: every index, background servers, git hooks and the downloaded program')
+  .option('-y, --yes', 'Skip the confirmation prompt')
+  .action(async (options: { yes?: boolean }) => {
+    try {
+      const { indexedProjects } = await import('../directory');
+      const { uninstall } = await import('../uninstall');
+      if (!options.yes) {
+        const projects = indexedProjects();
+        console.log(`This stops Nervura's servers and permanently deletes ${nervuraHome()}, with ${projects.length} project index${projects.length === 1 ? '' : 'es'}:`);
+        for (const { project } of projects) console.log(`  ${project}`);
+        if (!process.stdin.isTTY) {
+          error('Nothing was removed. Run it again with --yes to confirm.');
+          process.exit(1);
+        }
+        const readline = await import('readline');
+        const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+        const answer = await new Promise<string>((resolve) => rl.question(chalk.yellow('Continue? (y/N) '), resolve));
+        rl.close();
+        if (answer.toLowerCase() !== 'y') {
+          info('Cancelled');
+          return;
+        }
+      }
+      const { removed, running, linkedTo } = await uninstall();
+      if (running.length > 0) {
+        error(`Nothing was removed: Nervura's server is still running (process ${running.join(', ')}). Close the sessions that use it, then run this again.`);
+        process.exit(1);
+      }
+      for (const item of removed) console.log(`Removed ${item}`);
+      if (linkedTo) warn(`${nervuraHome()} was a link you made. The folder it led to is still there: ${linkedTo}`);
+      success(removed.length > 0 ? 'Nervura is removed.' : 'There was nothing to remove.');
+      console.log('If you installed the plugin, remove it too, or the next session sets Nervura up again:');
+      console.log('  Claude Code:  claude plugin uninstall nervura && claude plugin marketplace remove nervura');
+      console.log('  Codex:        codex plugin remove nervura@nervura && codex plugin marketplace remove nervura');
+      console.log('  Antigravity:  agy plugin uninstall nervura');
+    } catch (err) {
+      error(`Failed to uninstall: ${err instanceof Error ? err.message : String(err)}`);
       process.exit(1);
     }
   });

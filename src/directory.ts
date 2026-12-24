@@ -99,17 +99,25 @@ export function makeIndexFolder(projectRoot: string): string {
  * not mounted keeps its index, because the folder it was in is missing too.
  */
 function removeIndexesOfGoneProjects(): void {
-  let names: string[];
-  try { names = fs.readdirSync(indexesDir()); } catch { return; }
-  for (const name of names) {
+  for (const { dir, project } of indexedProjects()) {
+    try {
+      if (isGone(project) && !isGone(path.dirname(project))) fs.rmSync(dir, { recursive: true, force: true });
+    } catch { /* in use: it stays */ }
+  }
+}
+
+/** Each index folder, with the project it belongs to. None while another account could have put one there. */
+export function indexedProjects(): { dir: string; project: string }[] {
+  if (!isPrivateFolder('indexes')) return [];
+  return fs.readdirSync(indexesDir()).flatMap((name) => {
     const dir = path.join(indexesDir(), name);
     try {
       const project = fs.readFileSync(path.join(dir, PROJECT_FILE), 'utf8');
-      if (path.isAbsolute(project) && isGone(project) && !isGone(path.dirname(project))) {
-        fs.rmSync(dir, { recursive: true, force: true });
-      }
-    } catch { /* not an index folder, or in use: it stays */ }
-  }
+      return path.isAbsolute(project) ? [{ dir, project }] : [];
+    } catch {
+      return []; // not an index folder
+    }
+  });
 }
 
 /** Not there, which is not the same as not readable. */
@@ -907,13 +915,6 @@ export function createDirectory(projectRoot: string): void {
     throw new Error(`Nervura already initialized in ${projectRoot}`);
   }
   makeIndexFolder(projectRoot);
-}
-
-/**
- * Remove a project's index folder
- */
-export function removeDirectory(projectRoot: string): void {
-  fs.rmSync(getCodeGraphDir(projectRoot), { recursive: true, force: true });
 }
 
 /**

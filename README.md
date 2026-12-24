@@ -63,6 +63,20 @@ Installing the plugin also sets up its MCP server, so there is nothing to add to
 
 Then build the graph for a project with the plugin's `setup` skill (`/nervura:setup` in Claude Code). After that it keeps itself current. The plugin runs on macOS and Linux.
 
+## Uninstall
+
+Run the plugin's `setup` skill (`/nervura:setup` in Claude Code) and ask it to uninstall Nervura from this computer. It runs `nervura uninstall`, which lists what it will delete, stops the background servers, and removes every index, the git hooks, the temporary sockets and the downloaded program. Nothing else in your projects changes.
+
+Then remove the plugin itself, or the next session downloads Nervura again:
+
+```bash
+claude plugin uninstall nervura && claude plugin marketplace remove nervura
+codex plugin remove nervura@nervura && codex plugin marketplace remove nervura
+agy plugin uninstall nervura
+```
+
+If you built from source, run `nervura uninstall`, then `npm unlink -g nervura`.
+
 ## Build from source
 
 You need Node.js 22.12 or newer, below 25.
