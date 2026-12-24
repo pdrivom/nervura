@@ -28,6 +28,11 @@ const FILE_SHARE = 0.3;
 const SECONDARY_FACTOR = 0.3;
 
 const MAX_WORDS = 16;
+/**
+ * Rows read for one word's uses or descriptions. A word with more says little
+ * about any one definition, and on a large index reading them all takes seconds.
+ */
+const COMMON_WORD_ROWS = 2000;
 /** Parts of a path that are compared: the file's name and its nearest folders. */
 const PATH_SEGMENTS = 6;
 
@@ -95,11 +100,16 @@ export function findForQuestion(queries: QueryBuilder, question: string, limit: 
       queries.getNamesWithSegmentPrefix(word).filter((r) => stem(r.segment) === word).map((r) => r.name),
     )];
     collect(queries.getDefinitionsNamed(names, KINDS), IN_NAME);
-    collect(queries.getDefinitionsUsing(names, KINDS), IN_USED_NAME);
-    collect(queries.getDefinitionsDescribedBy(word, KINDS), IN_DESCRIPTION);
+    let unread = 0;
+    const collectUnlessCommon = (found: DefinitionRow[], worth: number) => {
+      if (found.length < COMMON_WORD_ROWS) collect(found, worth);
+      else unread += found.length;
+    };
+    collectUnlessCommon(queries.getDefinitionsUsing(names, KINDS, COMMON_WORD_ROWS), IN_USED_NAME);
+    collectUnlessCommon(queries.getDefinitionsDescribedBy(word, KINDS, COMMON_WORD_ROWS), IN_DESCRIPTION);
     if (matched.size === 0) continue;
 
-    const rarity = Math.log(1 + total / (matched.size + 0.5));
+    const rarity = Math.log(1 + total / (matched.size + unread + 0.5));
     const files = new Map<string, number>();
     for (const [id, worth] of matched) {
       add(scores, id, worth * rarity);
