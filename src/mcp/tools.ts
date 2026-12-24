@@ -2005,7 +2005,7 @@ export const tools: ToolDefinition[] = [
   },
   {
     name: 'nervura_explore',
-    description: 'Code graph lookup. Give it symbol or file names (best) or a short question. Returns their current line-numbered source, who calls them, and where each call inside leads. A long body comes as its calls, conditions and returns only. Use it for how code connects: flows, callers, what a change affects. For one literal string or setting, grep is cheaper.',
+    description: 'Code graph lookup. Give it symbol or file names (best) or a short question. Returns the call path between the names with the line of each call, who calls them, and their current line-numbered source. Use it for how code connects: flows, callers, what a change affects. For one literal string or setting, grep is cheaper.',
     inputSchema: {
       type: 'object',
       properties: {
