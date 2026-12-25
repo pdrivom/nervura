@@ -14,7 +14,7 @@
 //! reproduced byte-for-byte in the observed interleave; a "helpful" dedupe
 //! breaks parity. Other load-bearing oddities preserved on purpose:
 //! callTypes is EMPTY (all call refs ride extractBareCall's selector
-//! walking in the body walker — cascades are invisible, `?.` encodes like
+//! walking in the body walker — `x..f()` is named `x.f`, `?.` encodes like
 //! `.`); `ConfigT.load()` double-emits (calls + a static-member references
 //! ref — no callee-of-call skip in the dart branch); operator methods mint
 //! `method "<anonymous>"`; the unnamed constructor is skipped
@@ -1340,6 +1340,11 @@ impl<'t> Walker<'t> {
             return self.callee_name(prev);
         }
 
+        // `box..add(1)`: the argument part sits in the cascade section itself.
+        if node.kind() == "argument_part" {
+            return self.cascade_callee(node);
+        }
+
         // A generic call the grammar read as two comparisons
         // (`ref.read<Repo>(p)`), named at its `<`, where a parsed call's
         // argument part starts.
@@ -1414,6 +1419,49 @@ impl<'t> Walker<'t> {
         }
     }
 
+    /// dartMemberCallee (dart.ts) — the callee name of a call of `method` on
+    /// `receiver`, the node its member access or cascade follows.
+    fn member_callee(&self, receiver: Option<Node<'t>>, method: &str) -> String {
+        let Some(receiver) = receiver else { return method.to_string() };
+        if receiver.kind() == "identifier" {
+            return format!("{}.{}", self.text(receiver), method);
+        }
+        // A constructor called with type arguments names its type all the
+        // same (`BlocProvider<T>.value`).
+        if let Some(type_name) = self.type_arguments_receiver(receiver) {
+            return format!("{type_name}.{method}");
+        }
+        // Chained static-factory: the receiver is itself a call — re-encode
+        // `<inner>().<method>` when the chain starts capitalized (#750).
+        if receiver.kind() == "selector" {
+            let mut cursor = receiver.walk();
+            if receiver.named_children(&mut cursor).any(|c| c.kind() == "argument_part") {
+                if let Some(inner) = self.callee_of_arg_part(receiver) {
+                    if starts_upper_re().is_match(&inner) {
+                        return format!("{inner}().{method}");
+                    }
+                }
+            }
+        }
+        method.to_string()
+    }
+
+    /// dartCascadeCallee (dart.ts) — the callee name of a cascade section's
+    /// call, `args` its argument part: `box.add` for each of
+    /// `box..add(1)..add(2)`. The receiver is what the first section follows.
+    fn cascade_callee(&self, args: Node<'t>) -> Option<String> {
+        let selector = prev_named(args).filter(|p| p.kind() == "cascade_selector")?;
+        let method = selector.named_child(0).filter(|m| m.kind() == "identifier")?;
+        let target = args.parent()?.parent()?;
+        let mut cursor = target.walk();
+        let receiver = target
+            .named_children(&mut cursor)
+            .take_while(|c| c.kind() != "cascade_section")
+            .filter(|c| !is_comment(*c))
+            .last();
+        Some(self.member_callee(receiver, self.text(method)))
+    }
+
     /// dartCallee (dart.ts) — the callee name of the call whose argument part
     /// follows `prev`.
     fn callee_name(&self, prev: Node<'t>) -> Option<String> {
@@ -1433,30 +1481,7 @@ impl<'t> Walker<'t> {
                 let method_id = accessor.named_children(&mut ac).find(|c| c.kind() == "identifier");
                 if let Some(method_id) = method_id {
                     let accessor_prev = self.receiver_of(prev);
-                    if let Some(ap) = accessor_prev {
-                        if ap.kind() == "identifier" {
-                            return Some(format!("{}.{}", self.text(ap), self.text(method_id)));
-                        }
-                        // A constructor called with type arguments names
-                        // its type all the same (`BlocProvider<T>.value`).
-                        if let Some(type_name) = self.type_arguments_receiver(ap) {
-                            return Some(format!("{}.{}", type_name, self.text(method_id)));
-                        }
-                        // Chained static-factory: the receiver is itself
-                        // a call — re-encode `<inner>().<method>` when
-                        // the chain starts capitalized (#750).
-                        if ap.kind() == "selector" {
-                            let mut apc = ap.walk();
-                            if ap.named_children(&mut apc).any(|c| c.kind() == "argument_part") {
-                                if let Some(inner) = self.callee_of_arg_part(ap) {
-                                    if starts_upper_re().is_match(&inner) {
-                                        return Some(format!("{}().{}", inner, self.text(method_id)));
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    return Some(self.text(method_id).to_string());
+                    return Some(self.member_callee(accessor_prev, self.text(method_id)));
                 }
             }
         }

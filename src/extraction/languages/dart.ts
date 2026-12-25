@@ -696,6 +696,53 @@ function dartCalleeOfArgPart(argPart: SyntaxNode): string | undefined {
   return undefined;
 }
 
+/** The callee name of a call of `method` on `receiver`, the node its member access or cascade follows (dartCallee). */
+function dartMemberCallee(receiver: SyntaxNode | null, method: string): string {
+  if (receiver?.type === 'identifier') {
+    return receiver.text + '.' + method;
+  }
+  // A constructor called with type arguments names its type all the
+  // same: `BlocProvider<CounterCubit>.value(…)` → `BlocProvider.value`.
+  const typeName = dartTypeArgumentsReceiver(receiver);
+  if (typeName) return typeName + '.' + method;
+  // Chained static-factory / fluent call: the receiver is itself a call
+  // (`Foo.create().bar()`), so receiver is that call's argument_part
+  // selector. Encode `<innerCallee>().<method>` so resolution can infer
+  // bar's class from what `Foo.create` RETURNS (#645/#608 mechanism) —
+  // but only when the chain starts with a capitalized type (a companion
+  // factory / static method / constructor); an instance chain
+  // (`obj.foo().bar()`) keeps the bare name (its receiver's type can't
+  // be recovered here).
+  if (receiver?.type === 'selector' &&
+      receiver.namedChildren.some((c: SyntaxNode) => c.type === 'argument_part')) {
+    const innerCallee = dartCalleeOfArgPart(receiver);
+    if (innerCallee && /^[A-Z]/.test(innerCallee)) {
+      return `${innerCallee}().${method}`;
+    }
+  }
+  return method;
+}
+
+/**
+ * The callee name of a cascade section's call, `args` its argument part:
+ * `box.add` for each of `box..add(1)..add(2)`. The receiver is what the first
+ * section follows. A call further into a section (`..items.add(1)`) is on a
+ * value only the section names, and is not read.
+ */
+function dartCascadeCallee(args: SyntaxNode): string | undefined {
+  const selector = dartPrevNamed(args);
+  const method = selector?.type === 'cascade_selector' ? selector.namedChild(0) : null;
+  const target = args.parent?.parent;
+  if (method?.type !== 'identifier' || !target) return undefined;
+  let receiver: SyntaxNode | null = null;
+  for (let i = 0; i < target.namedChildCount; i++) {
+    const child = target.namedChild(i);
+    if (child?.type === 'cascade_section') break;
+    if (child && !DART_COMMENTS.has(child.type)) receiver = child;
+  }
+  return dartMemberCallee(receiver, method.text);
+}
+
 /**
  * The callee name of the Dart call whose argument part follows `prev`: `run`
  * for `run(…)`, `obj.method` for `obj.method(…)`, `Foo.create().bar` for a
@@ -717,29 +764,7 @@ function dartCallee(prev: SyntaxNode): string | undefined {
       if (methodId) {
         // Include receiver for first call in chain (receiver is a direct identifier)
         const accessorPrev = dartReceiverOf(prev);
-        if (accessorPrev?.type === 'identifier') {
-          return accessorPrev.text + '.' + methodId.text;
-        }
-        // A constructor called with type arguments names its type all the
-        // same: `BlocProvider<CounterCubit>.value(…)` → `BlocProvider.value`.
-        const typeName = dartTypeArgumentsReceiver(accessorPrev);
-        if (typeName) return typeName + '.' + methodId.text;
-        // Chained static-factory / fluent call: the receiver is itself a call
-        // (`Foo.create().bar()`), so accessorPrev is that call's argument_part
-        // selector. Encode `<innerCallee>().<method>` so resolution can infer
-        // bar's class from what `Foo.create` RETURNS (#645/#608 mechanism) —
-        // but only when the chain starts with a capitalized type (a companion
-        // factory / static method / constructor); an instance chain
-        // (`obj.foo().bar()`) keeps the bare name (its receiver's type can't
-        // be recovered here).
-        if (accessorPrev?.type === 'selector' &&
-            accessorPrev.namedChildren.some((c: SyntaxNode) => c.type === 'argument_part')) {
-          const innerCallee = dartCalleeOfArgPart(accessorPrev);
-          if (innerCallee && /^[A-Z]/.test(innerCallee)) {
-            return `${innerCallee}().${methodId.text}`;
-          }
-        }
-        return methodId.text;
+        return dartMemberCallee(accessorPrev, methodId.text);
       }
     }
   }
@@ -1044,6 +1069,9 @@ export const dartExtractor: LanguageExtractor = {
       const prev = dartPrevNamed(node);
       return prev ? dartCallee(prev) : undefined;
     }
+
+    // `box..add(1)`: the argument part sits in the cascade section itself.
+    if (node.type === 'argument_part') return dartCascadeCallee(node);
 
     // A generic call the grammar read as two comparisons (`ref.read<Repo>(p)`),
     // named at its `<`, where a parsed call's argument part starts.

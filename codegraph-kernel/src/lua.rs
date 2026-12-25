@@ -31,7 +31,7 @@ use crate::buffers::{
 use crate::docstring::preceding_docstring;
 use crate::ids;
 use crate::textutil as util;
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use tree_sitter::{Node, Parser};
 
 /// NAME_STOPLIST (function-ref.ts).
@@ -427,7 +427,7 @@ impl<'t> Walker<'t> {
             if let Some(module) = self.require_module(node) {
                 self.emit_require(node, &module);
                 // Consumed → scanFnRefSubtree (tree-sitter.ts:951).
-                self.scan_fn_ref_subtree(node, 0);
+                self.scan_fn_ref_subtree(node, 0, &HashSet::new());
                 return;
             }
             // falls through — extractCall claims it below
@@ -470,9 +470,8 @@ impl<'t> Walker<'t> {
             // plain path returns false → children re-visited (the
             // typeof(require(...)) alias+import pair rides this).
         } else if matches!(kind, "variable_declaration" | "assignment_statement") {
-            self.extract_variable(node);
-            // Initializer subtrees are never walked — candidates only.
-            self.scan_fn_ref_subtree(node, 0);
+            let walked = self.extract_variable(node);
+            self.scan_fn_ref_subtree(node, 0, &walked);
             return; // skipChildren
         } else if kind == "function_call" {
             self.extract_call(node);
@@ -556,7 +555,8 @@ impl<'t> Walker<'t> {
 
     // --- extractVariable — the lua/luau branch (2538-2549, 2789-2805) -----
 
-    fn extract_variable(&mut self, node: Node<'t>) {
+    /// Returns the subtrees walked for calls, whose candidates are taken.
+    fn extract_variable(&mut self, node: Node<'t>) -> HashSet<usize> {
         // isConst absent → kind is ALWAYS `variable`; docstring from the
         // DECLARATION node; isExported = hook ?? false → false for BOTH
         // dialects (luau's slice sees `local …`).
@@ -586,6 +586,7 @@ impl<'t> Walker<'t> {
             }
             None => Vec::new(),
         };
+        let mut declared: HashMap<usize, Scope> = HashMap::new();
         for (i, name_node) in targets.iter().enumerate() {
             let Some((name, receiver, full_name)) = self.lua_assignment_target(*name_node) else {
                 continue;
@@ -611,7 +612,7 @@ impl<'t> Walker<'t> {
             }
             // Positional value pairing; a missing value → NO signature key.
             let signature = value.map(|v| util::init_signature(self.text(v)));
-            self.create_node(
+            let row = self.create_node(
                 "variable",
                 &name,
                 *name_node, // positioned at the IDENTIFIER
@@ -622,7 +623,56 @@ impl<'t> Walker<'t> {
                     ..Default::default()
                 },
             );
+            if let Some(row) = row {
+                declared.insert(i, Scope { row, kind: "variable", name });
+            }
         }
+        // Then walk each value, under the variable it makes.
+        let mut walked = HashSet::new();
+        for (i, value) in values.iter().enumerate() {
+            let named = targets.get(i).is_some_and(|t| self.lua_assignment_target(*t).is_some());
+            let scope = declared.remove(&i);
+            let pushed = scope.is_some();
+            self.stack.extend(scope);
+            self.walk_lua_value(*value, named, &mut walked);
+            if pushed {
+                self.stack.pop();
+            }
+        }
+        walked
+    }
+
+    /// walkLuaValue: the code of a value an assignment gives, but for the
+    /// functions extracted by name and a `require`, which is an import.
+    fn walk_lua_value(&mut self, value: Node<'t>, named: bool, walked: &mut HashSet<usize>) {
+        stack_guard!();
+        if named && value.kind() == "function_definition" {
+            return;
+        }
+        if named && value.kind() == "table_constructor" {
+            let mut cursor = value.walk();
+            let fields: Vec<Node<'t>> = value.named_children(&mut cursor).collect();
+            for field in fields {
+                if field.kind() != "field" {
+                    continue;
+                }
+                let name_node = field.child_by_field_name("name");
+                let bracketed = self.text(field).trim_start().starts_with('[');
+                if let Some(name_node) = name_node.filter(|_| bracketed) {
+                    self.visit_body(name_node);
+                }
+                if let Some(v) = field.child_by_field_name("value") {
+                    let named = name_node.is_some_and(|n| !self.lua_static_field_name(n, bracketed).is_empty());
+                    self.walk_lua_value(v, named, walked);
+                }
+            }
+            return;
+        }
+        if value.kind() == "function_call" && self.require_module(value).is_some() {
+            return;
+        }
+        self.visit_body(value);
+        walked.insert(value.id());
     }
 
     fn lua_assignment_target(&self, node: Node<'t>) -> Option<(String, Option<String>, String)> {
@@ -906,9 +956,9 @@ impl<'t> Walker<'t> {
         }
     }
 
-    fn scan_fn_ref_subtree(&mut self, node: Node<'t>, depth: u32) {
+    fn scan_fn_ref_subtree(&mut self, node: Node<'t>, depth: u32, walked: &HashSet<usize>) {
         stack_guard!();
-        if depth > 12 {
+        if depth > 12 || walked.contains(&node.id()) {
             return;
         }
         // Halt at nested function definitions (their bodies are walked — and
@@ -927,7 +977,7 @@ impl<'t> Walker<'t> {
         let mut cursor = node.walk();
         let children: Vec<Node<'t>> = node.named_children(&mut cursor).collect();
         for c in children {
-            self.scan_fn_ref_subtree(c, depth + 1);
+            self.scan_fn_ref_subtree(c, depth + 1, walked);
         }
     }
 

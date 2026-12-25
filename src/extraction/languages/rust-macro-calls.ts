@@ -83,6 +83,9 @@ export interface RustMacroRef {
 
 const NO_MACROS: ReadonlySet<string> = new Set();
 
+/** Macros that take `static NAME: Type = value;` items, whose values alone are read. */
+const STATIC_MACROS: ReadonlySet<string> = new Set(['thread_local', 'lazy_static']);
+
 type Expr =
   | { k: 'lit' }
   | { k: 'name'; name: string }
@@ -153,6 +156,7 @@ export function rustMacroArgRefs(macro: SyntaxNode, source: string, declared: Re
   const segments = getNodeText(nameNode, source).split('::').map((s) => s.trim());
   const name = segments[segments.length - 1]!;
   if (RUST_EXPRESSION_MACROS.has(name)) scanMacro(tree, name, source, declared, out);
+  else if (STATIC_MACROS.has(name)) scanStatics(groupTokens(tree), source, declared, out);
   else if (declared.has(name) && isOwnMacroPath(segments)) scanMacro(tree, name, source, declared, out);
   return out;
 }
@@ -247,13 +251,28 @@ function delimiter(group: SyntaxNode): string {
   return group.child(0)?.type ?? '';
 }
 
+/** The values of `static NAME: Type = value;` items: from each `=` to the `;` after it. */
+function scanStatics(tokens: readonly SyntaxNode[], source: string, declared: ReadonlySet<string>, out: RustMacroRef[]): void {
+  let from = -1;
+  for (let i = 0; i <= tokens.length; i++) {
+    const ty = tokens[i]?.type ?? ';';
+    if (from < 0 && ty === '=') from = i + 1;
+    if (ty !== ';') continue;
+    if (from >= 0) scanTokens(tokens.slice(from, i), false, false, source, declared, out);
+    from = -1;
+  }
+}
+
 /**
  * Scan one group. `matchesArgs`: the group is `matches!`'s, whose arguments
  * after the first are a pattern (and its `if` guard an expression again).
  * `pattern`: the group is read as a pattern from its start.
  */
 function scanGroup(group: SyntaxNode, matchesArgs: boolean, pattern: boolean, source: string, declared: ReadonlySet<string>, out: RustMacroRef[]): void {
-  const tokens = groupTokens(group);
+  scanTokens(groupTokens(group), matchesArgs, pattern, source, declared, out);
+}
+
+function scanTokens(tokens: readonly SyntaxNode[], matchesArgs: boolean, pattern: boolean, source: string, declared: ReadonlySet<string>, out: RustMacroRef[]): void {
   let inPattern = pattern;
   let commaSeen = false;
   let i = 0;
@@ -267,6 +286,16 @@ function scanGroup(group: SyntaxNode, matchesArgs: boolean, pattern: boolean, so
     }
     if (inPattern && t.type === 'if') {
       inPattern = false;
+      i++;
+      continue;
+    }
+    // An item's own name is no call: `fn go(…)`, `struct Pair(A);`, `enum E { A(i32) }`.
+    if (t.type === 'fn') {
+      i += 2;
+      continue;
+    }
+    if (t.type === 'struct' || t.type === 'enum') {
+      while (i < tokens.length && tokens[i]!.type !== ';' && !(tokens[i]!.type === 'token_tree' && delimiter(tokens[i]!) === '{')) i++;
       i++;
       continue;
     }

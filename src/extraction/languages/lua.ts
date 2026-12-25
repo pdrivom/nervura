@@ -60,6 +60,11 @@ function requireModule(callNode: SyntaxNode, source: string): string | null {
   return null;
 }
 
+/** Whether `node` is a `require(…)` of a module, which is read as an import. */
+export function isLuaRequire(node: SyntaxNode, source: string): boolean {
+  return node.type === 'function_call' && requireModule(node, source) !== null;
+}
+
 export const luaExtractor: LanguageExtractor = {
   // function_declaration covers global (`function f`), table (`function t.f`),
   // method (`function t:m`), and local (`local function f`) forms — the form is

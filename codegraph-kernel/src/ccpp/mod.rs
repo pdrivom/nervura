@@ -1223,18 +1223,9 @@ impl<'t> Walker<'t> {
             if let Some(t) = defined_type {
                 self.visit_node(t);
             }
-            self.extract_variable(node);
-            match defined_type {
-                Some(t) => {
-                    self.maybe_capture_fn_refs(node);
-                    for c in node.named_children(&mut node.walk()) {
-                        if c.id() != t.id() {
-                            self.scan_fn_ref_subtree(c, 1);
-                        }
-                    }
-                }
-                None => self.scan_fn_ref_subtree(node, 0),
-            }
+            let mut walked = self.extract_variable(node);
+            walked.extend(defined_type.map(|t| t.id()));
+            self.scan_fn_ref_subtree(node, 0, &walked);
             skip_children = true;
         } else if self.variant == Variant::Cpp
             && kind == "field_declaration"
@@ -1373,6 +1364,15 @@ impl<'t> Walker<'t> {
         }
 
         self.stack.push(Scope { row, kind: "method", name, qualified: None });
+        // `Db(int n) : Base(limit(n)), size_{limit(n)} { … }`: the constructor
+        // makes the calls in its initializer list, before its body.
+        if self.variant == Variant::Cpp {
+            for c in node.named_children(&mut node.walk()) {
+                if c.kind() == "field_initializer_list" {
+                    self.visit_function_body(c);
+                }
+            }
+        }
         if let Some(body) = node.child_by_field_name("body") {
             self.visit_function_body(body);
         }
@@ -1566,7 +1566,9 @@ impl<'t> Walker<'t> {
     /// extractVariable: C takes the dedicated branch (file-scope declarators,
     /// tree-sitter.ts:2795); cpp takes the TS GENERIC fallback (direct
     /// identifier children).
-    fn extract_variable(&mut self, node: Node<'t>) {
+    /// Returns the initializers walked for calls, whose candidates are taken.
+    fn extract_variable(&mut self, node: Node<'t>) -> HashSet<usize> {
+        let mut walked = HashSet::new();
         let is_const = self.variant == Variant::C && self.is_const_declaration(node);
         let kind: &'static str = if is_const { "constant" } else { "variable" };
         let docstring = preceding_docstring(node, self.src);
@@ -1575,7 +1577,7 @@ impl<'t> Walker<'t> {
 
         if self.variant == Variant::C {
             if has_function_ancestor(node) {
-                return;
+                return walked;
             }
             for child in node.named_children(&mut node.walk()) {
                 if !matches!(
@@ -1624,7 +1626,22 @@ impl<'t> Walker<'t> {
                     );
                 }
             }
+            // `int g = compute(5);`, `Foo f(make());`. Only the values: the
+            // rest of a declaration may be a prototype an unknown macro broke,
+            // and so is one whose tree has errors.
+            if !node.has_error() {
+                for child in node.named_children(&mut node.walk()) {
+                    if child.kind() != "init_declarator" {
+                        continue;
+                    }
+                    if let Some(value) = child.child_by_field_name("value") {
+                        self.visit_function_body(value);
+                        walked.insert(value.id());
+                    }
+                }
+            }
         }
+        walked
     }
 
     /// extractImport via the c/cpp extractImport hook: `#include <sys.h>` /
@@ -2416,9 +2433,9 @@ impl<'t> Walker<'t> {
 
     /// scanFnRefSubtree: capture-only walk of subtrees the main walkers skip
     /// (variable-declaration initializers). Halts at nested functions/lambdas.
-    fn scan_fn_ref_subtree(&mut self, node: Node<'t>, depth: u32) {
+    fn scan_fn_ref_subtree(&mut self, node: Node<'t>, depth: u32, walked: &HashSet<usize>) {
         stack_guard!();
-        if depth > 12 {
+        if depth > 12 || walked.contains(&node.id()) {
             return;
         }
         if depth > 0
@@ -2432,7 +2449,7 @@ impl<'t> Walker<'t> {
         }
         self.maybe_capture_fn_refs(node);
         for c in node.named_children(&mut node.walk()) {
-            self.scan_fn_ref_subtree(c, depth + 1);
+            self.scan_fn_ref_subtree(c, depth + 1, walked);
         }
     }
 

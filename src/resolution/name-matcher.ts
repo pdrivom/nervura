@@ -6398,8 +6398,25 @@ function isReceiverLessDartCall(ref: UnresolvedRef, context: ResolutionContext):
  * the extractor records by its bare name, its receiver dropped.
  */
 export function isDartChainLink(ref: UnresolvedRef, context: ResolutionContext): boolean {
-  return ref.language === 'dart' && ref.referenceKind === 'calls' && /^[A-Za-z_$][\w$]*$/.test(ref.referenceName) &&
-    !isReceiverLessDartCall(ref, context);
+  if (ref.language !== 'dart' || ref.referenceKind !== 'calls') return false;
+  if (/^[A-Za-z_$][\w$]*$/.test(ref.referenceName)) return !isReceiverLessDartCall(ref, context);
+  return dartCascadeReceiver(ref, context) !== null;
+}
+
+/**
+ * What a cascade's call is on, `box` for `box..add(1)..add(2)`, which the
+ * extractor records as `box.add`: every section is on what the first follows,
+ * so the text before a later one doesn't say. With where the method's name
+ * starts in the file; null for a call that is no cascade's.
+ */
+function dartCascadeReceiver(ref: UnresolvedRef, context: ResolutionContext): { receiver: string; method: string; at: number } | null {
+  const dot = ref.referenceName.lastIndexOf('.');
+  if (dot <= 0) return null;
+  const method = ref.referenceName.slice(dot + 1);
+  const code = dartCodeOf(ref.filePath, context);
+  const at = code ? dartNameStart({ ...ref, referenceName: method }, code) : -1;
+  return code && at >= 0 && /\.\.\s*$/.test(code.text.slice(Math.max(0, at - 80), at))
+    ? { receiver: ref.referenceName.slice(0, dot), method, at } : null;
 }
 
 /**
@@ -6415,29 +6432,44 @@ export function isDartChainLink(ref: UnresolvedRef, context: ResolutionContext):
  * builder's `family` sat nearest (#750).
  */
 export function matchDartChainLink(ref: UnresolvedRef, context: ResolutionContext): ResolvedRef | null {
+  const cascade = dartCascadeReceiver(ref, context);
+  if (cascade) {
+    const target = readDartChain(cascade.receiver, cascade.receiver.length - 1);
+    if (!target) return null;
+    if (target.head.kind === 'name') target.head.at = cascade.at;
+    return matchDartMemberOf(target, { ...ref, referenceName: cascade.method }, ref, context);
+  }
   if (!context.getNodesByName(ref.referenceName).some((n) => n.language === 'dart')) return null;
   const code = dartCodeOf(ref.filePath, context);
   const start = code ? dartNameStart(ref, code) : -1;
   if (!code || start < 0) return null;
-  // `x.name` / `x?.name`: the receiver ends before the dot. `..name` is a cascade's.
+  // `x.name` / `x?.name`: the receiver ends before the dot. `x..name`: before both.
   let end = start - 1;
   while (end >= 0 && /\s/.test(code.text[end]!)) end--;
-  if (code.text[end] !== '.' || code.text[end - 1] === '.') return null;
+  if (code.text[end] !== '.') return null;
   end--;
+  const inCascade = code.text[end] === '.';
+  if (inCascade) end--;
   if (code.text[end] === '?') end--;
   while (end >= 0 && /\s/.test(code.text[end]!)) end--;
   const chain = readDartChain(code.text, end);
-  const receiver = chain ? typeDartChain(chain, ref, context, 0) : null;
+  if (!chain || (inCascade && !isDartCascadeTarget(code.text, chain.head))) return null;
+  return matchDartMemberOf(chain, ref, ref, context);
+}
+
+/** The member `ref` names of what `chain` evaluates to, as the link of `original`. */
+function matchDartMemberOf(chain: DartChain, ref: UnresolvedRef, original: UnresolvedRef, context: ResolutionContext): ResolvedRef | null {
+  const receiver = typeDartChain(chain, ref, context, 0);
   if (!receiver) return null;
   // Static members are the type's own: `p.Provider.autoDispose(…)` calls the
   // constant, as `Provider.autoDispose(…)` does.
   if (receiver.static) {
     const member = dartStaticMember(receiver.type, ref.referenceName, ref, context, dartOwnerOf(receiver));
     return member && member.kind !== 'enum_member'
-      ? { original: ref, targetNodeId: member.id, confidence: 0.85, resolvedBy: 'qualified-name' } : null;
+      ? { original, targetNodeId: member.id, confidence: 0.85, resolvedBy: 'qualified-name' } : null;
   }
   const member = dartMemberOf(receiver.type, ref.referenceName, ref, context, (n) => !isDartSetter(n, context), receiver.viaSuper ? 1 : 0)?.node;
-  return member ? { original: ref, targetNodeId: member.id, confidence: 0.85, resolvedBy: 'instance-method' } : null;
+  return member ? { original, targetNodeId: member.id, confidence: 0.85, resolvedBy: 'instance-method' } : null;
 }
 
 /**
@@ -6692,6 +6724,18 @@ function readDartChain(text: string, end: number): DartChain | null {
     return { head: { kind: 'name', name, typeArgs, call, keyword, at: i + 1 }, links: links.reverse() };
   }
   return null;
+}
+
+/**
+ * Whether the chain that starts at `head` is all that the cascade after it is
+ * on. A cascade takes the whole expression before it, so `a + b()..c()` is on
+ * the sum, and `p..v = b()..c()` on `p`.
+ */
+function isDartCascadeTarget(text: string, head: DartChain['head']): boolean {
+  if (head.kind === 'string') return false;
+  const before = text.slice(Math.max(0, (head.kind === 'paren' ? head.open : head.at) - 200), head.kind === 'paren' ? head.open : head.at).trimEnd();
+  if (/(?:^|[([{},;:]|=>|\b(?:return|new|const))$/.test(before)) return true;
+  return /[^=!<>]=$/.test(before) && !/\.\.[^;{}(),]*=$/.test(before);
 }
 
 /** What a Dart chain evaluates to, link by link, or null where the evidence runs out. */
@@ -10056,23 +10100,33 @@ function rubyNamespacesNamed(qn: string, context: ResolutionContext): Node[] {
 }
 
 /**
- * Whether a bare Ruby call written inside a class body can mean `method`: a
+ * Whether a bare Ruby call can mean `target`. Inside a class, a
  * receiver-less call is a call on `self`, so it reaches the class's own
  * methods, its superclasses', and those of the modules any of them
  * `include`s, `extend`s or `prepend`s — read from source, resolved against
  * the lexical nesting (`class Foo < Base` inside `module RuboCop::Cop` is
- * `RuboCop::Cop::Base`). A call in a module body, a block at the top of a
- * file (a spec, a DSL) or a script is not judged: a module's methods run on
- * whatever includes it, and a block may be evaluated on anything. rubocop's
- * `format(…)` — Kernel's — went to the LSP runtime's `format` 411 times.
+ * `RuboCop::Cop::Base`). A module's methods run on whatever includes it, so
+ * a call in one is not judged. rubocop's `format(…)` — Kernel's — went to the
+ * LSP runtime's `format` 411 times.
+ *
+ * A call outside any method is on the class or module around it, or on the
+ * top level's `self`, which has no project class's methods: `puts` in a
+ * script is not sinatra's `ShowExceptions#puts`. Nor does it reach a `def`
+ * nested in another file's block (a spec's helper), which that block's
+ * object alone has.
  */
-function isRubyMethodInScope(method: Node, ref: UnresolvedRef, context: ResolutionContext): boolean {
-  const cut = method.qualifiedName.lastIndexOf('::');
+function isRubyCallableInScope(target: Node, ref: UnresolvedRef, context: ResolutionContext): boolean {
+  const caller = context.getNodeById?.(ref.fromNodeId);
+  const inMethod = !caller || caller.kind === 'method' || caller.kind === 'function';
+  // `error(…)` calls a method even where a local variable is named `error`.
+  if (target.kind === 'variable' || target.kind === 'constant') return false;
+  if (target.kind === 'function') return inMethod || target.filePath === ref.filePath || target.startColumn === 0;
+  const cut = target.kind === 'method' ? target.qualifiedName.lastIndexOf('::') : -1;
   if (cut < 0) return true;
   const here = rubyInnermostScope(ref, context);
-  if (!here || here.kind !== 'class') return true;
-  return isRubyDeclarationVisible(method, ref.filePath) &&
-    rubyAncestry(here.qualifiedName, context, false, ref.filePath).has(method.qualifiedName.slice(0, cut));
+  if (!here || (inMethod && here.kind !== 'class')) return inMethod;
+  return isRubyDeclarationVisible(target, ref.filePath) &&
+    rubyAncestry(here.qualifiedName, context, false, ref.filePath).has(target.qualifiedName.slice(0, cut));
 }
 
 /**
@@ -10124,12 +10178,19 @@ function rubyFirstInAncestry(candidates: Node[], ref: UnresolvedRef, context: Re
  * reaches `def self.build`. Only such pairs are split: inside a block that
  * runs on another object (`Module.new do … end`, a test's `it do … end`) the
  * caller's kind says nothing of `self`, and any other candidate stays as it
- * was. A call written anywhere but in a method splits nothing.
+ * was. Outside any method `self` is the class or module being written, so its
+ * class methods come before any instance method: `error NotFound do` in
+ * sinatra's `Base` is `Base.error`, not `Helpers#error`.
  */
 function rubyMethodsOfCallerKind(candidates: Node[], ref: UnresolvedRef, context: ResolutionContext): Node[] {
   if (candidates.length < 2) return candidates;
   const caller = context.getNodeById?.(ref.fromNodeId);
-  if (!caller || caller.kind !== 'method' || caller.language !== 'ruby') return candidates;
+  if (!caller || caller.language !== 'ruby') return candidates;
+  if (caller.kind !== 'method' && caller.kind !== 'function') {
+    const classMethods = candidates.filter((n) => n.isStatic === true);
+    return classMethods.length > 0 ? classMethods : candidates;
+  }
+  if (caller.kind !== 'method') return candidates;
   const wantClass = caller.isStatic === true;
   const isRubyMethod = (n: Node): boolean => n.kind === 'method' && n.language === 'ruby';
   // Per qualified name, which kinds the candidates declare: 1 class, 2 instance.
@@ -17009,7 +17070,7 @@ export function matchByExactName(
     !(vbReceiver && !/^(?:me|mybase|myclass)$/i.test(vbReceiver) && !isVbTypeQualifiedBy(n, vbReceiver, ref.filePath, context)) &&
     !(vbScoped && !isVbMemberInScope(n, ref, context)) &&
     !(vbUnqualified && !isVbNestedTypeInScope(n, ref, context)) &&
-    !(rubyBare && n.kind === 'method' && !isRubyMethodInScope(n, ref, context)) &&
+    !(rubyBare && !isRubyCallableInScope(n, ref, context)) &&
     !(cfmlBare && n.kind === 'method' && !isCfmlMethodInScope(n, ref, context)) &&
     !(javaBare && n.kind === 'method' && !isJavaMethodInScope(n, ref, context)) &&
     !(kotlinCall && !isKotlinTopLevelVisible(n, ref, context)) &&
@@ -38580,7 +38641,7 @@ export function matchFuzzy(
     !(kotlinCall && !isKotlinTopLevelVisible(n, ref, context)) &&
     !(kotlinBare && !isKotlinMemberReachable(n, ref, context)) &&
     !isKotlinNumberBitwise(n, ref) &&
-    !(rubyBare && n.kind === 'method' && !isRubyMethodInScope(n, ref, context)) &&
+    !(rubyBare && !isRubyCallableInScope(n, ref, context)) &&
     !(cfmlBare && n.kind === 'method' && !isCfmlMethodInScope(n, ref, context)) &&
     !(vbReceiver !== null && !isVbMemberReachable(n, vbReceiver)) &&
     !(vbReceiver && !/^(?:me|mybase|myclass)$/i.test(vbReceiver) && !isVbTypeQualifiedBy(n, vbReceiver, ref.filePath, context)) &&

@@ -510,7 +510,7 @@ impl<'t> Walker<'t> {
         // scanned for fn-ref candidates and never reaches the ladder (or the
         // maybeCaptureFnRefs call below).
         if self.try_visit_hook(node) {
-            self.scan_fn_ref_subtree(node, 0);
+            self.scan_fn_ref_subtree(node, 0, None);
             return;
         }
 
@@ -546,15 +546,22 @@ impl<'t> Walker<'t> {
         {
             // File scope: identifier AND constant LHS extract; class/module
             // scope: ONLY constant LHS (isClassScopeConstantAssignment). The
-            // RHS is never walked (no instantiates/calls from initializers).
-            self.extract_variable(node);
-            self.scan_fn_ref_subtree(node, 0);
+            // RHS is walked under the assigned name; the scan skips it then.
+            let walked = self.extract_variable(node);
+            self.scan_fn_ref_subtree(node, 0, walked);
             skip_children = true;
         } else if kind == "call" {
             // importTypes:['call'] — EVERY non-body call funnels here. Only
-            // require/require_relative-with-string emit; everything else is
-            // invisible (children still visited: no skipChildren).
-            self.extract_import(node);
+            // require/require_relative-with-string import; everything else is
+            // a call (children still visited: no skipChildren).
+            if !self.extract_import(node) {
+                self.extract_call(node);
+            }
+        } else if kind == "identifier"
+            && node.parent().and_then(|p| p.parent()).is_some_and(|g| g.kind() == "do_block")
+        {
+            // `before do setup end`: a call that parses as a plain name.
+            self.extract_bare_call(node);
         }
         // `singleton_class` (`class << self`), `alias`, top-level `if`/`begin`,
         // `uninterpreted`, operator_assignment: no branch — recursed.
@@ -586,13 +593,8 @@ impl<'t> Walker<'t> {
 
         if kind == "call" {
             self.extract_call(node);
-        } else if let Some(bare) = self.bare_call_name(node) {
-            // extractBareCall: statement-level identifiers in BLOCK_PARENTS
-            // bodies (`do…end` = body_statement; brace blocks are block_body —
-            // NOT in the set, so `5.times { beep }` emits nothing for beep).
-            let name = bare.to_string();
-            let from = self.top_row();
-            self.push_ref_at(from, &name, edge_kind_index("calls").unwrap(), node);
+        } else {
+            self.extract_bare_call(node);
         }
 
         // (No INSTANTIATION_KINDS for ruby — `.new` is handled in extract_call;
@@ -616,6 +618,16 @@ impl<'t> Walker<'t> {
 
         for c in node.named_children(&mut node.walk()) {
             self.visit_for_calls_and_structure(c);
+        }
+    }
+
+    /// extractBareCallRef: statement-level identifiers in BLOCK_PARENTS bodies
+    /// (`do…end` = body_statement; brace blocks are block_body — NOT in the
+    /// set, so `5.times { beep }` emits nothing for beep).
+    fn extract_bare_call(&mut self, node: Node<'t>) {
+        if let Some(name) = self.bare_call_name(node) {
+            let from = self.top_row();
+            self.push_ref_at(from, name, edge_kind_index("calls").unwrap(), node);
         }
     }
 
@@ -727,18 +739,30 @@ impl<'t> Walker<'t> {
     /// extractVariable — the python/ruby assignment branch (2709-2727):
     /// identifier or constant LHS mints a `variable` node (no isConst hook —
     /// `MAX = 3` is kind variable) at the ASSIGNMENT node's position, with the
-    /// `= <first 100 utf16 units>` initializer signature.
-    fn extract_variable(&mut self, node: Node<'t>) {
+    /// `= <first 100 utf16 units>` initializer signature. The right-hand side
+    /// is walked under it (#693), or at the enclosing scope when the target
+    /// mints none; returns it when it was walked under the name.
+    fn extract_variable(&mut self, node: Node<'t>) -> Option<usize> {
         let docstring = preceding_docstring(node, self.src);
         let left = node.child_by_field_name("left").or_else(|| node.named_child(0));
         let right = node.child_by_field_name("right").or_else(|| node.named_child(1));
-        let Some(left) = left else { return };
-        if !matches!(left.kind(), "identifier" | "constant") {
-            return;
+        let mut assigned = None;
+        if let Some(left) = left.filter(|l| matches!(l.kind(), "identifier" | "constant")) {
+            let name = self.text(left).to_string();
+            let signature = right.map(|r| util::init_signature(self.text(r)));
+            assigned = self
+                .create_node("variable", &name, node, Extra { docstring, signature, ..Extra::default() })
+                .map(|row| Scope { row, kind: "variable", name });
         }
-        let name = self.text(left).to_string();
-        let signature = right.map(|r| util::init_signature(self.text(r)));
-        self.create_node("variable", &name, node, Extra { docstring, signature, ..Extra::default() });
+        let right = right?;
+        let Some(scope) = assigned else {
+            self.visit_function_body(right);
+            return None;
+        };
+        self.stack.push(scope);
+        self.visit_function_body(right);
+        self.stack.pop();
+        Some(right.id())
     }
 
     /// extractImport — every non-body `call` lands here (importTypes:['call']).
@@ -748,34 +772,35 @@ impl<'t> Walker<'t> {
     /// method identifier and IS a require); argument_list → string →
     /// string_content → moduleName. Then the generic imports ref and
     /// emitRubyRequireRefs' path ref.
-    fn extract_import(&mut self, node: Node<'t>) {
+    /// Returns whether it is one.
+    fn extract_import(&mut self, node: Node<'t>) -> bool {
         let ident = (0..node.named_child_count())
             .filter_map(|i| node.named_child(i))
             .find(|c| c.kind() == "identifier");
-        let Some(ident) = ident else { return };
+        let Some(ident) = ident else { return false };
         let mname = self.text(ident);
         if mname != "require" && mname != "require_relative" {
-            return;
+            return false;
         }
         let arg_list = (0..node.named_child_count())
             .filter_map(|i| node.named_child(i))
             .find(|c| c.kind() == "argument_list");
-        let Some(arg_list) = arg_list else { return };
+        let Some(arg_list) = arg_list else { return false };
         let string = (0..arg_list.named_child_count())
             .filter_map(|i| arg_list.named_child(i))
             .find(|c| c.kind() == "string");
-        let Some(string) = string else { return };
+        let Some(string) = string else { return false };
         let content = (0..string.named_child_count())
             .filter_map(|i| string.named_child(i))
             .find(|c| c.kind() == "string_content");
-        let Some(content) = content else { return };
+        let Some(content) = content else { return false };
 
         // Interpolated paths take the FIRST string_content only — moduleName
         // `interp/` (+ a garbage `interp/.rb` path ref) — deterministic quirk.
         let module_name = self.text(content).to_string();
         let import_text = self.text(node).trim().to_string();
         if module_name.is_empty() {
-            return;
+            return false;
         }
         self.create_node(
             "import",
@@ -791,7 +816,7 @@ impl<'t> Walker<'t> {
         // requires (no `/`) emit nothing; paths get `.rb` appended.
         let req = self.text(content).trim();
         if req.is_empty() {
-            return;
+            return true;
         }
         let ref_path = if mname == "require_relative" {
             let dir = match self.file_path.rfind('/') {
@@ -804,11 +829,12 @@ impl<'t> Walker<'t> {
             req.to_string()
         };
         if !ref_path.contains('/') {
-            return;
+            return true;
         }
         let ref_path =
             if ref_path.ends_with(".rb") { ref_path } else { format!("{ref_path}.rb") };
         self.push_ref_at(parent, &ref_path, imports_kind, node);
+        true
     }
 
     /// extractCall — the bespoke ruby branch (tree-sitter.ts:3905-3960),
@@ -996,9 +1022,10 @@ impl<'t> Walker<'t> {
         });
     }
 
-    fn scan_fn_ref_subtree(&mut self, node: Node<'t>, depth: u32) {
+    /// `walked`: a subtree the body walker has already been through.
+    fn scan_fn_ref_subtree(&mut self, node: Node<'t>, depth: u32, walked: Option<usize>) {
         stack_guard!();
-        if depth > 12 {
+        if depth > 12 || walked == Some(node.id()) {
             return;
         }
         // Halts at functionTypes (`method`) + the fixed arrow/lambda list;
@@ -1014,7 +1041,7 @@ impl<'t> Walker<'t> {
         }
         self.maybe_capture_fn_refs(node);
         for c in node.named_children(&mut node.walk()) {
-            self.scan_fn_ref_subtree(c, depth + 1);
+            self.scan_fn_ref_subtree(c, depth + 1, walked);
         }
     }
 

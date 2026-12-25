@@ -31,6 +31,7 @@ import {
   dartMisparsedCtor, dartMisparsedCtorIn, dartMisparsedGenericCall, dartReceiverOf, dartTypeArgumentsType,
   isDartTypeName, pushDartTypeAliasRefs, pushDartTypeRefs,
 } from './languages/dart';
+import { isLuaRequire } from './languages/lua';
 import { cfmlConstructedComponent, cfmlCreatedComponent, isCfIncludeCall } from './languages/cfscript';
 import { LiquidExtractor } from './liquid-extractor';
 import { RazorExtractor } from './razor-extractor';
@@ -2021,10 +2022,11 @@ export class TreeSitterExtractor {
       const declaredType = this.walkDeclaredTypes ? getChildByField(node, 'type') : null;
       const definedType = declaredType && isClassLikeDefinition(declaredType) ? declaredType : null;
       if (definedType) this.visitNode(definedType);
-      const walked = this.extractVariable(node);
+      let walked = this.extractVariable(node);
+      if (definedType) (walked ??= new Set()).add(definedType.id);
       // extractVariable doesn't walk every initializer (a store's members are
-      // extracted one by one, and only TS/JS, Python, Go and Rust walk one at
-      // all), so scan the declaration subtree for function-as-value candidates
+      // extracted one by one, and only TS/JS, Python, Ruby, Go, Rust, Lua and
+      // C++ walk one at all), so scan the declaration subtree for function-as-value candidates
       // — `const routes = { home: renderHome }`, `handlers = {"recv":
       // target_cb}`. The scan halts at nested function definitions (their
       // bodies are walked — and attributed — separately). It skips what was
@@ -2034,7 +2036,7 @@ export class TreeSitterExtractor {
       // file). Those captured their own, and flush-time dedup keys on the
       // source, so the file would keep a second reference to each function
       // from the same spot.
-      this.scanFnRefSubtree(node, 0, definedType ? new Set([definedType.id]) : walked);
+      this.scanFnRefSubtree(node, 0, walked);
       skipChildren = true; // extractVariable handles children
     }
     // Swift properties inside a type. A stored instance property becomes a `field`
@@ -2133,7 +2135,11 @@ export class TreeSitterExtractor {
     // export-statement helper was redundant.
     // Check for imports
     else if (this.extractor.importTypes.includes(nodeType)) {
+      const before = this.nodes.length;
       this.extractImport(node);
+      // A Ruby `require` is a call like any other: one that imports nothing is
+      // a call a class body, a block in one or the top level makes.
+      if (this.language === 'ruby' && this.nodes.length === before) this.extractCall(node);
     }
     // Re-export from another module — `export { X } from './y'`, `export * from
     // './y'` (TS/JS). A re-export is a dependency on the source module just like
@@ -2204,6 +2210,15 @@ export class TreeSitterExtractor {
     // — extractClass / extractFunction / extractProperty — because the
     // decorator node sits BEFORE the symbol in the AST and the walker
     // would otherwise see the wrong nodeStack head.)
+    // Rust: the calls in a macro written among items (`thread_local! { … }`).
+    else if (nodeType === 'macro_invocation') {
+      this.extractRustMacroCalls(node);
+    }
+    // Ruby: a call without parentheses or receiver in a block of a class body
+    // or the top level (`before do setup end`) parses as a plain name.
+    else if (this.language === 'ruby' && nodeType === 'identifier' && node.parent?.parent?.type === 'do_block') {
+      this.extractBareCallRef(node);
+    }
     // Rust: `impl Trait for Type { ... }` — creates implements edge from Type to Trait
     else if (nodeType === 'impl_item') {
       this.extractRustImplItem(node);
@@ -3146,6 +3161,13 @@ export class TreeSitterExtractor {
     const body = this.extractor.resolveBody?.(node, this.extractor.bodyField)
       ?? getChildByField(node, this.extractor.bodyField);
     this.visitParameterDefaults(node, body);
+    // C++: `Db(int n) : Base(limit(n)), size_{limit(n)} { … }` — the
+    // constructor makes the calls in its initializer list, before its body.
+    if (this.language === 'cpp') {
+      for (const child of node.namedChildren) {
+        if (child?.type === 'field_initializer_list') this.visitFunctionBody(child, methodNode.id);
+      }
+    }
     if (body) {
       this.visitFunctionBody(body, methodNode.id);
     }
@@ -4813,9 +4835,8 @@ export class TreeSitterExtractor {
       // `handler = lambda: run()` dropped every call on the right-hand side, so
       // whatever the module builds at import time linked to nothing. A tuple
       // target (`a, b = f(), g()`) mints no symbol, so its RHS is walked at the
-      // enclosing scope rather than lost. Python only: Ruby shares this branch
-      // and gets its own turn.
-      if (this.language === 'python' && right) {
+      // enclosing scope rather than lost.
+      if (right) {
         if (assigned) this.nodeStack.push(assigned.id);
         this.visitFunctionBody(right, '');
         if (assigned) this.nodeStack.pop();
@@ -4899,6 +4920,7 @@ export class TreeSitterExtractor {
       const exprList = assign.namedChildren.find((c) => c.type === 'expression_list');
       const values = exprList ? exprList.namedChildren : [];
       const targets = varList ? varList.namedChildren : [];
+      const declared = new Map<number, string>();
       targets.forEach((nameNode, i) => {
         const valueNode = values[i];
         const target = this.luaAssignmentTarget(nameNode);
@@ -4918,7 +4940,17 @@ export class TreeSitterExtractor {
         if (target.receiver || node.type === 'assignment_statement') return;
 
         const initSignature = initSignatureOf(valueNode ? getNodeText(valueNode, this.source) : undefined);
-        this.createNode(kind, target.name, nameNode, { docstring, signature: initSignature, isExported });
+        const variable = this.createNode(kind, target.name, nameNode, { docstring, signature: initSignature, isExported });
+        if (variable) declared.set(i, variable.id);
+      });
+      // Then walk each value, under the variable it makes: `local cfg =
+      // setup(3)` calls setup. The functions extracted above had their walk.
+      values.forEach((valueNode, i) => {
+        const target = targets[i] ? this.luaAssignmentTarget(targets[i]) : null;
+        const variableId = declared.get(i);
+        if (variableId) this.nodeStack.push(variableId);
+        this.walkLuaValue(valueNode, target !== null, (walked ??= new Set()));
+        if (variableId) this.nodeStack.pop();
       });
     } else if (this.language === 'c' || this.language === 'objc') {
       // C and Objective-C: a `declaration` node's name nests inside the `declarator` field —
@@ -5000,6 +5032,17 @@ export class TreeSitterExtractor {
               declared = created;
             }
           }
+        }
+      }
+      // C++: `int g = compute(5);`, `Foo f(make());`. Only the values: the rest
+      // of a declaration may be a prototype an unknown macro broke, and so is
+      // one whose tree has errors (`MY_API int f(args(3));`).
+      if (this.language === 'cpp' && !node.hasError) {
+        for (const child of node.namedChildren) {
+          const value = child?.type === 'init_declarator' ? getChildByField(child, 'value') : null;
+          if (!value) continue;
+          this.visitFunctionBody(value, '');
+          (walked ??= new Set()).add(value.id);
         }
       }
       // Walk the initializer ATTRIBUTED to the declared symbol (#693). Rust
@@ -5090,6 +5133,29 @@ export class TreeSitterExtractor {
         this.extractLuaTableFunctions(valueNode, `${receiver}.${name}`);
       }
     }
+  }
+
+  /**
+   * Walk the code of a value a Lua assignment gives, but for what was read
+   * already: the functions extracted by name — the value itself, or a table's
+   * fields when it is `named` — and a `require`, which is an import.
+   */
+  private walkLuaValue(value: SyntaxNode, named: boolean, walked: Set<number>): void {
+    if (named && value.type === 'function_definition') return;
+    if (named && value.type === 'table_constructor') {
+      for (const field of value.namedChildren) {
+        if (field.type !== 'field') continue;
+        const nameNode = getChildByField(field, 'name');
+        const valueNode = getChildByField(field, 'value');
+        const bracketed = getNodeText(field, this.source).trimStart().startsWith('[');
+        if (nameNode && bracketed) this.visitFunctionBody(nameNode, '');
+        if (valueNode) this.walkLuaValue(valueNode, !!nameNode && this.luaStaticFieldName(nameNode, bracketed) !== '', walked);
+      }
+      return;
+    }
+    if (isLuaRequire(value, this.source)) return;
+    this.visitFunctionBody(value, '');
+    walked.add(value.id);
   }
 
   /**
@@ -8184,6 +8250,20 @@ export class TreeSitterExtractor {
     return nameNode?.type === 'identifier' ? getNodeText(nameNode, this.source) : null;
   }
 
+  /** Record the call a language writes as a plain name or without a call node (extractBareCall). */
+  private extractBareCallRef(node: SyntaxNode): void {
+    const name = this.extractor?.extractBareCall?.(node, this.source);
+    const callerId = this.nodeStack[this.nodeStack.length - 1];
+    if (!name || !callerId) return;
+    this.unresolvedReferences.push({
+      fromNodeId: callerId,
+      referenceName: name,
+      referenceKind: 'calls',
+      line: node.startPosition.row + 1,
+      column: node.startPosition.column,
+    });
+  }
+
   /**
    * The declarator name for an anonymous function passed to a CURRIED wrapper
    * call — `const NAME = factory(...)(function () {…})` — or the property key
@@ -8310,20 +8390,8 @@ export class TreeSitterExtractor {
         }
       } else if (this.language === 'kotlin' && nodeType === 'infix_expression') {
         this.extractKotlinInfixCall(node);
-      } else if (this.extractor!.extractBareCall) {
-        const calleeName = this.extractor!.extractBareCall(node, this.source);
-        if (calleeName && this.nodeStack.length > 0) {
-          const callerId = this.nodeStack[this.nodeStack.length - 1];
-          if (callerId) {
-            this.unresolvedReferences.push({
-              fromNodeId: callerId,
-              referenceName: calleeName,
-              referenceKind: 'calls',
-              line: node.startPosition.row + 1,
-              column: node.startPosition.column,
-            });
-          }
-        }
+      } else {
+        this.extractBareCallRef(node);
       }
 
       // C++ stack / direct-initialization construction — `Calculator calc(0)`

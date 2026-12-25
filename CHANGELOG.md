@@ -36,6 +36,11 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - In C#, a call written with its type arguments, like `serializer.Deserialize<User>(json)`, now links to the method. No such call had a link before.
 - In Java, C#, Kotlin, Swift and PHP, the calls of a chain now link, like `new Query().where(a).orderBy(b).first()`, where the ones after the first often had no link. PHP's `@return` comments count as well as declared types. A chain that starts from a cast, `((Circle) shape).area()`, links in Java and C# too.
 - In Swift, `Self.make()` now links to the method of the type it is written in.
+- In Ruby, calls in a class body, a block or a script now link, like `before do setup end` or a test's `get '/'`. A bare call no longer links to a variable, or to a method of a class it has nothing to do with.
+- In Lua, the calls in a value given to a variable or a table now link: `local config = setup(3)`.
+- In Rust, the calls in a macro written outside any function now link, as in `thread_local!`, `lazy_static!` or a macro the file defines.
+- In Dart, every call of a cascade now links: `box..add(1)..seal()`.
+- In C++, the calls in a constructor's initializer list, and in the value of a variable outside any function, now link.
 - In Go, a call on the variable of a type switch now links to the method of the type its case names: in `case *Alias:`, `t.TypeParams()` is `Alias`'s, where it was the interface's or missing.
 - Asking for one configuration key by its name no longer shows the line that holds its value.
 - A long class asked for together with other names no longer pushes those names out of the answer.

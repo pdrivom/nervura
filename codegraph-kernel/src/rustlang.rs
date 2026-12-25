@@ -525,6 +525,9 @@ impl<'t> Walker<'t> {
             // the declaration_list is visited at FILE scope (impl pushes
             // nothing on the stack).
             self.extract_rust_impl_item(node);
+        } else if kind == "macro_invocation" {
+            // A macro written among items (`thread_local! { … }`).
+            self.extract_rust_macro_refs(node);
         }
 
         if !skip_children {
@@ -1849,6 +1852,9 @@ const RUST_EXPRESSION_MACROS: &[&str] = &[
     "vec", "matches", "dbg", "todo", "unimplemented", "unreachable", "json",
 ];
 
+/// Macros that take `static NAME: Type = value;` items, whose values alone are read (STATIC_MACROS).
+const RUST_STATIC_MACROS: &[&str] = &["thread_local", "lazy_static"];
+
 /// Keywords a token tree writes as an `identifier` (KEYWORDS).
 const MACRO_ARG_KEYWORDS: &[&str] = &[
     "as", "async", "await", "box", "break", "const", "continue", "dyn", "else", "enum", "extern", "false", "fn",
@@ -1991,7 +1997,9 @@ fn rust_macro_arg_refs<'t>(mac: Node<'t>, src: &'t str, declared: &HashSet<Strin
     let (Some(name_node), Some(tree)) = (name_node, tree) else { return out };
     let segments: Vec<&str> = macro_tok_text(name_node, src).split("::").map(|s| s.trim()).collect();
     let name = segments[segments.len() - 1];
-    if RUST_EXPRESSION_MACROS.contains(&name) || (declared.contains(name) && macro_is_own_path(&segments)) {
+    if RUST_STATIC_MACROS.contains(&name) {
+        macro_scan_statics(&macro_group_tokens(tree), src, declared, &mut out);
+    } else if RUST_EXPRESSION_MACROS.contains(&name) || (declared.contains(name) && macro_is_own_path(&segments)) {
         macro_scan_macro(tree, name, src, declared, &mut out);
     }
     out
@@ -2262,7 +2270,29 @@ fn macro_group_delim(group: Node) -> &'static str {
 /// scanGroup.
 fn macro_scan_group<'t>(group: Node<'t>, matches_args: bool, pattern: bool, src: &'t str, declared: &HashSet<String>, out: &mut Vec<MacroRef<'t>>) {
     stack_guard!();
-    let tokens = macro_group_tokens(group);
+    macro_scan_tokens(&macro_group_tokens(group), matches_args, pattern, src, declared, out);
+}
+
+/// scanStatics: the values of `static NAME: Type = value;` items, from each
+/// `=` to the `;` after it.
+fn macro_scan_statics<'t>(tokens: &[Node<'t>], src: &'t str, declared: &HashSet<String>, out: &mut Vec<MacroRef<'t>>) {
+    let mut from = None;
+    for i in 0..=tokens.len() {
+        let ty = tokens.get(i).map_or(";", |t| t.kind());
+        if from.is_none() && ty == "=" {
+            from = Some(i + 1);
+        }
+        if ty != ";" {
+            continue;
+        }
+        if let Some(from) = from.take() {
+            macro_scan_tokens(&tokens[from..i], false, false, src, declared, out);
+        }
+    }
+}
+
+/// scanTokens.
+fn macro_scan_tokens<'t>(tokens: &[Node<'t>], matches_args: bool, pattern: bool, src: &'t str, declared: &HashSet<String>, out: &mut Vec<MacroRef<'t>>) {
     let mut in_pattern = pattern;
     let mut comma_seen = false;
     let mut i = 0usize;
@@ -2279,7 +2309,22 @@ fn macro_scan_group<'t>(group: Node<'t>, matches_args: bool, pattern: bool, src:
             i += 1;
             continue;
         }
-        let next = macro_parse_chain(&tokens, i, in_pattern, src, declared, out);
+        // An item's own name is no call: `fn go(…)`, `struct Pair(A);`, `enum E { A(i32) }`.
+        if t.kind() == "fn" {
+            i += 2;
+            continue;
+        }
+        if matches!(t.kind(), "struct" | "enum") {
+            while i < tokens.len()
+                && tokens[i].kind() != ";"
+                && !(tokens[i].kind() == "token_tree" && tokens[i].child(0).is_some_and(|c| c.kind() == "{"))
+            {
+                i += 1;
+            }
+            i += 1;
+            continue;
+        }
+        let next = macro_parse_chain(tokens, i, in_pattern, src, declared, out);
         i = if next > i { next } else { i + 1 };
     }
 }
