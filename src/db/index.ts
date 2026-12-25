@@ -33,8 +33,8 @@ const MMAP_SIZE_BYTES = 268435456;
  * on a writer, so this timeout only governs cross-process write contention
  * (e.g. the git-hook `codegraph sync` running while the MCP server writes).
  */
-function configureConnection(db: SqliteDatabase, readOnly = false): void {
-  db.pragma('busy_timeout = 5000');      // MUST be first — see above
+function configureConnection(db: SqliteDatabase, readOnly = false, busyTimeoutMs = 5000): void {
+  db.pragma(`busy_timeout = ${busyTimeoutMs}`); // MUST be first — see above
   db.pragma('foreign_keys = ON');
   if (!readOnly) db.pragma('journal_mode = WAL');       // node:sqlite supports WAL on every platform
   db.pragma('synchronous = NORMAL');     // safe with WAL mode
@@ -198,7 +198,7 @@ export class DatabaseConnection {
    * liveness watchdog kills the process before the index commits, every time
    * it starts (#1887). Reads stay correct meanwhile, only slower.
    */
-  static open(dbPath: string, options: { readOnly?: boolean; deferIndexRecovery?: boolean } = {}): DatabaseConnection {
+  static open(dbPath: string, options: { readOnly?: boolean; deferIndexRecovery?: boolean; busyTimeoutMs?: number } = {}): DatabaseConnection {
     if (!fs.existsSync(dbPath)) {
       throw new Error(`Database not found: ${dbPath}`);
     }
@@ -212,9 +212,9 @@ export class DatabaseConnection {
     db: SqliteDatabase,
     backend: SqliteBackend,
     dbPath: string,
-    options: { readOnly?: boolean; deferIndexRecovery?: boolean },
+    options: { readOnly?: boolean; deferIndexRecovery?: boolean; busyTimeoutMs?: number },
   ): DatabaseConnection {
-    configureConnection(db, options.readOnly);
+    configureConnection(db, options.readOnly, options.busyTimeoutMs);
 
     // Detect FTS5 availability for search fallback (#1532)
     let fts5Available = true;

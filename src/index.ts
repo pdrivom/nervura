@@ -642,8 +642,10 @@ export class CodeGraph {
    * dropped for {@link recoverIndexes} to rebuild off this thread, instead of
    * rebuilding them here (#1887): for a caller on a watched event loop, which
    * then awaits {@link recoverIndexes} before it relies on the project.
+   *
+   * `busyTimeoutMs` is how long a locked database is waited for, 5 seconds by default.
    */
-  static openSync(projectRoot: string, options: Pick<OpenOptions, 'readOnly'> & { deferIndexRecovery?: boolean } = {}): CodeGraph {
+  static openSync(projectRoot: string, options: Pick<OpenOptions, 'readOnly'> & { deferIndexRecovery?: boolean; busyTimeoutMs?: number } = {}): CodeGraph {
     const resolvedRoot = path.resolve(projectRoot);
 
     // Check if initialized
@@ -659,7 +661,7 @@ export class CodeGraph {
 
     // Open database
     const dbPath = getDatabasePath(resolvedRoot);
-    const db = DatabaseConnection.open(dbPath, { readOnly: options.readOnly, deferIndexRecovery: options.deferIndexRecovery });
+    const db = DatabaseConnection.open(dbPath, options);
     const queries = new QueryBuilder(db.getDb());
 
     return new CodeGraph(db, queries, resolvedRoot);

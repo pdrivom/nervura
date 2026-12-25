@@ -5,6 +5,15 @@
 # stderr only.
 set -eu
 
+# The hook runs after an agent's searches, unasked. It never downloads, says
+# nothing on stderr, and whatever stops this script counts as success.
+hook=
+if [ "${1:-}" = grep-hook ]; then
+  hook=1
+  exec 2>/dev/null
+  trap 'exit 0' EXIT
+fi
+
 PLUGIN="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$PLUGIN/plugin.json")"
 
@@ -67,6 +76,7 @@ foreign() {
   find -H "$@" -prune \( ! -user "$me" -o -perm -020 -o -perm -002 \) 2>/dev/null || :
 }
 if [ -n "$(foreign "$HOME/.nervura" "$store" "$store/$VERSION" "$app")" ]; then
+  [ -z "$hook" ] || exit 0
   if [ -n "$(find "$HOME/.nervura" -prune ! -user "$me"; find -H "$HOME/.nervura" -prune ! -user "$me")" ]; then
     echo "nervura: $HOME/.nervura belongs to another account, so nothing in it was run" >&2
     exit 1
@@ -76,6 +86,7 @@ if [ -n "$(foreign "$HOME/.nervura" "$store" "$store/$VERSION" "$app")" ]; then
 fi
 
 if [ ! -x "$app/bin/nervura" ]; then
+  [ -z "$hook" ] || exit 0
   # A host that stops waiting ends this script. The download goes on without it,
   # so the next session finds the program in place.
   (trap '' HUP INT TERM; download) </dev/null >&2 &

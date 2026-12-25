@@ -1917,6 +1917,20 @@ program
   });
 
 /**
+ * codegraph grep-hook  (hidden)
+ *
+ * A `PostToolUse` hook for Claude Code and Codex: after a grep for one name it
+ * adds which function each call stands in. See ../mcp/grep-hook.
+ */
+program
+  .command('grep-hook [program]', { hidden: true })
+  .description('PostToolUse hook (Claude Code, Codex): say which function each call a grep printed stands in (reads the tool call as JSON on stdin)')
+  .action(async (searchProgram: string | undefined) => {
+    const { runGrepHook } = await import('../mcp/grep-hook');
+    await runGrepHook(searchProgram);
+  });
+
+/**
  * codegraph node [name]
  *
  * The CLI face of the MCP codegraph_node tool: one symbol's source +

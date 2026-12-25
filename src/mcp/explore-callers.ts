@@ -16,7 +16,7 @@ import { CALL_KINDS, clip, groupBy, listLine, MOVED_RESERVE_CHARS, shortName, ty
 import { askedNames, isConfigNode } from './explore-targets';
 
 /** Definitions of one name whose callers are read. */
-const MAX_DEFINITIONS = 40;
+export const MAX_DEFINITIONS = 40;
 /** With more definitions than this, only those something calls get a section. */
 const SECTIONS_WITHOUT_CALLERS = 3;
 /** Callers whose own callers are added, and how many of those at most. */
@@ -78,11 +78,13 @@ export function callerTargets(cg: CodeGraph, query: string): CallerTargets | nul
 }
 
 /** One place that calls the definition, or names it. */
-interface Site {
+export interface Site {
   filePath: string;
   line: number;
   owner: Node | null;
   guess: boolean;
+  /** The resolver's score for the call, where it gave one. */
+  confidence?: number;
   /** The definition is named there, not called: passed on, or stored. */
   named: boolean;
 }
@@ -93,8 +95,9 @@ function receiverOf(written: unknown): string | null {
   return word === undefined || /^(this|self|super|cls|parent|static)$/.test(word) ? null : word;
 }
 
-const isGuess = (edge: Edge | undefined): boolean =>
-  edge?.provenance === 'heuristic' || (typeof edge?.metadata?.confidence === 'number' && edge.metadata.confidence < CERTAIN);
+const confidenceOf = (edge: Edge | undefined): number | undefined =>
+  typeof edge?.metadata?.confidence === 'number' ? edge.metadata.confidence : undefined;
+const isGuess = (edge: Edge | undefined): boolean => edge?.provenance === 'heuristic' || (confidenceOf(edge) ?? 1) < CERTAIN;
 const receiversOf = (edges: readonly Edge[]): Set<string> =>
   new Set(edges.filter((edge) => !isGuess(edge)).map((edge) => receiverOf(edge.metadata?.refName)).filter((r) => r !== null));
 
@@ -114,7 +117,7 @@ const byPlace = (a: Site, b: Site) => a.filePath.localeCompare(b.filePath) || a.
 const callerName = (owner: Node | null) => (owner === null ? '(top level)' : owner.kind === 'component' ? owner.name : shortName(owner));
 
 /** `path — App.run:12,40 | ~App.stop:51`, one line a file. */
-function fileLines(sites: readonly Site[]): string[] {
+export function fileLines(sites: readonly Site[]): string[] {
   return [...groupBy([...sites].sort(byPlace), (site) => site.filePath)].map(([filePath, inFile]) => {
     const label = (site: Site) => `${site.guess ? '~' : ''}${callerName(site.owner)}`;
     const callers = [...groupBy(inFile, label)].map(([name, all]) => {
@@ -150,7 +153,7 @@ const readerOf = (ctx: OutlineContext) => (filePath: string): readonly string[] 
 };
 
 /** Every place that calls one of `definitions`, each credited to one of them or to none. */
-function findCallers(ctx: OutlineContext, definitions: readonly Node[]): FoundCallers {
+export function findCallers(ctx: OutlineContext, definitions: readonly Node[]): FoundCallers {
   const { cg, isTest } = ctx;
   const readLines = readerOf(ctx);
   const inTest = (site: Site) => isTest(site.owner ?? ({ id: `${site.filePath}:${site.line}`, filePath: site.filePath, startLine: site.line } as Node));
@@ -183,6 +186,7 @@ function findCallers(ctx: OutlineContext, definitions: readonly Node[]): FoundCa
       line: site.line || (site.owner?.startLine ?? 1),
       owner: site.owner?.kind === 'file' ? null : site.owner,
       guess: isGuess(site.edge),
+      confidence: confidenceOf(site.edge),
       named: site.relation !== 'calls' && site.relation !== 'instantiates',
     }));
     // A call the resolver gave up on, on a receiver it tied to this definition elsewhere and to no other one.
@@ -298,20 +302,25 @@ function overridden(cg: CodeGraph, def: Node): Node[] {
   return ancestors.flatMap(({ node }) => cg.getChildren(node.id).filter((child) => child.name === def.name && CALLABLE_KINDS.has(child.kind))).slice(0, 3);
 }
 
-/** One level further up, when there are few enough callers to list theirs. */
-function nextCallers(ctx: OutlineContext, sites: readonly Site[]): string[] {
+/** The functions `sites` stand in, each with the places that call it, when there are few enough callers to follow. */
+export function callersOfCallers(ctx: OutlineContext, sites: readonly Site[]): Array<{ caller: Node; sites: Site[] }> {
   const callers = [...new Map(sites.flatMap((site) => (site.owner && CALLABLE_KINDS.has(site.owner.kind) ? [[site.owner.id, site.owner] as const] : []))).values()];
   if (callers.length === 0 || callers.length > MAX_CALLERS_FOLLOWED) return [];
   const edges = groupBy(ctx.cg.getIncomingEdgesTo(callers.map((node) => node.id), CALL_KINDS), (edge) => edge.target);
   const sources = ctx.cg.getNodesByIds([...edges.values()].flat().map((edge) => edge.source));
-  const found = callers.map((caller) => (edges.get(caller.id) ?? []).flatMap((edge): Site[] => {
+  return callers.map((caller) => ({ caller, sites: (edges.get(caller.id) ?? []).flatMap((edge): Site[] => {
     const from = sources.get(edge.source);
     if (!from || from.id === caller.id || isConfigNode(from) || ctx.isTest(from)) return [];
-    return [{ filePath: from.filePath, line: edge.line ?? from.startLine, owner: from.kind === 'file' ? null : from, guess: isGuess(edge), named: false }];
-  }));
-  const total = found.flat().length;
+    return [{ filePath: from.filePath, line: edge.line ?? from.startLine, owner: from.kind === 'file' ? null : from, guess: isGuess(edge), confidence: confidenceOf(edge), named: false }];
+  }) }));
+}
+
+/** One level further up, when that is short. */
+function nextCallers(ctx: OutlineContext, direct: readonly Site[]): string[] {
+  const found = callersOfCallers(ctx, direct);
+  const total = found.flatMap(({ sites }) => sites).length;
   if (total === 0) return [];
   if (total > MAX_NEXT_CALLERS) return [`\nThose callers are themselves called from ${total} places; ask about one of them.`];
-  const lines = callers.flatMap((caller, i) => (found[i]!.length > 0 ? [`${shortName(caller)} ←`, ...fileLines(found[i]!).map((line) => `  ${line}`)] : []));
+  const lines = found.flatMap(({ caller, sites }) => (sites.length > 0 ? [`${shortName(caller)} ←`, ...fileLines(sites).map((line) => `  ${line}`)] : []));
   return ['\nWho calls those (tests left out):', ...lines];
 }

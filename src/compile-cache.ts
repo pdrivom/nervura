@@ -10,7 +10,8 @@ import { makePrivateFolder, nervuraHome } from './directory';
 try {
   // In Nervura's own folder, so that uninstalling takes it too, and only once
   // there is one: `nervura uninstall`, or `--help` after it, leaves nothing.
-  if (fs.existsSync(nervuraHome()) && process.argv[2] !== 'uninstall') {
+  // The grep hook writes nothing at all.
+  if (fs.existsSync(nervuraHome()) && !['uninstall', 'grep-hook'].includes(process.argv[2]!)) {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     (require('node:module') as { enableCompileCache?: (dir: string) => void }).enableCompileCache?.(makePrivateFolder('compile-cache'));
   }

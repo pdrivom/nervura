@@ -21,6 +21,24 @@ describe('plugin manifests', () => {
     expect(json('.claude-plugin/marketplace.json').plugins[0].source).toBe('./plugin');
     expect(json('.agents/plugins/marketplace.json').plugins[0].source.path).toBe('./plugin');
   });
+
+  it('run the same hook in Claude Code and Codex, and only after a tool call', () => {
+    const claude = json('plugin/hooks/hooks.json').hooks;
+    // Codex would read hooks/hooks.json as well, but its manifest names a file of its own: it has no `if` and no `args`.
+    expect(json('plugin/.codex-plugin/plugin.json').hooks).toBe('./hooks/codex.json');
+    const codex = json('plugin/hooks/codex.json').hooks;
+    expect(Object.keys(claude)).toEqual(['PostToolUse']);
+    expect(Object.keys(codex)).toEqual(['PostToolUse']);
+    const handlers = claude.PostToolUse.flatMap((group: { matcher: string; hooks: object[] }) => group.hooks.map((hook) => ({ matcher: group.matcher, ...hook })));
+    expect(handlers.map((hook: { matcher: string; if?: string; args: string[] }) => [hook.matcher, hook.if, ...hook.args])).toEqual([
+      ['Bash', 'Bash(grep *)', 'grep-hook', 'grep'],
+      ['Bash', 'Bash(rg *)', 'grep-hook', 'rg'],
+      ['Bash', 'Bash(git grep *)', 'grep-hook', 'git'],
+      ['Grep', undefined, 'grep-hook'],
+    ]);
+    for (const hook of handlers) expect(hook).toMatchObject({ type: 'command', command: '${CLAUDE_PLUGIN_ROOT}/bin/nervura', timeout: 5 });
+    expect(codex.PostToolUse).toEqual([{ matcher: '^Bash$', hooks: [{ type: 'command', command: '"${PLUGIN_ROOT}/bin/nervura" grep-hook', timeout: 5 }] }]);
+  });
 });
 
 describe.runIf(process.platform !== 'win32')('plugin launcher', () => {
@@ -57,6 +75,28 @@ describe.runIf(process.platform !== 'win32')('plugin launcher', () => {
     expect(first.stdout).toBe('ran serve a b\n');
     const again = spawnSync(launcher(), ['status'], { env: { ...env, NERVURA_DOWNLOAD_BASE: 'file:///nowhere' }, encoding: 'utf8' });
     expect(again.stdout).toBe('ran status\n');
+  });
+
+  it('never downloads for the hook, and says nothing', () => {
+    pin(realSha());
+    const hook = (extra: NodeJS.ProcessEnv = {}) => {
+      const { status, stdout, stderr } = spawnSync(launcher(), ['grep-hook', 'grep'], { env: { ...env, ...extra }, encoding: 'utf8', input: '{}' });
+      return { status, stdout, stderr };
+    };
+    const silent = { status: 0, stdout: '', stderr: '' };
+    expect(hook()).toEqual(silent);
+    expect(fs.readdirSync(env.HOME!)).toEqual([]);
+    // Whatever else stops the launcher is silent too: here, a system it does not know.
+    const shim = path.join(temp, 'shim');
+    fs.mkdirSync(shim);
+    fs.writeFileSync(path.join(shim, 'uname'), '#!/bin/sh\necho Other\n', { mode: 0o755 });
+    expect(hook({ PATH: `${shim}:${env.PATH}` })).toEqual(silent);
+    spawnSync(launcher(), ['serve'], { env });
+    expect(hook()).toEqual({ ...silent, stdout: 'ran grep-hook grep\n' });
+    // A store others can write to is not run, and is left for the server to repair.
+    fs.chmodSync(path.join(env.HOME!, '.nervura', 'runtime'), 0o777);
+    expect(hook()).toEqual(silent);
+    expect(fs.statSync(path.join(env.HOME!, '.nervura', 'runtime')).mode & 0o777).toBe(0o777);
   });
 
   it('keeps other accounts out of the folders it runs the program from', () => {

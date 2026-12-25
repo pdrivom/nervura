@@ -15,6 +15,8 @@ Nervura reads repositories you may not trust. The content of a repository must n
 
 Another user of the computer must not reach your index or the background process. The plugin runs only the release whose SHA-256 it carries.
 
+After an agent's grep in Claude Code or Codex, a hook runs `nervura grep-hook`. It reads that one tool call and the index, opened read-only, and checks the project's files that are named in either. It adds names, paths and line numbers to the conversation, never a line of a file. It downloads nothing, changes no file of yours, and ends within a second. `CODEGRAPH_NO_GREP_HOOK=1` turns it off.
+
 An answer contains source code from the repository. Text in that code can try to instruct your agent, as it can when the agent opens the file.
 
 ## Dependencies
