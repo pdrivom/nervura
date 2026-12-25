@@ -10111,7 +10111,9 @@ function rubyNamespacesNamed(qn: string, context: ResolutionContext): Node[] {
  *
  * A call outside any method is on the class or module around it, or on the
  * top level's `self`, which has no project class's methods: `puts` in a
- * script is not sinatra's `ShowExceptions#puts`. Nor does it reach a `def`
+ * script is not sinatra's `ShowExceptions#puts`. Right in a class body it
+ * reaches no instance method the class doesn't `extend`; in a block there it
+ * may, since the block can run on an instance. Nor does it reach a `def`
  * nested in another file's block (a spec's helper), which that block's
  * object alone has.
  */
@@ -10120,13 +10122,49 @@ function isRubyCallableInScope(target: Node, ref: UnresolvedRef, context: Resolu
   const inMethod = !caller || caller.kind === 'method' || caller.kind === 'function';
   // `error(…)` calls a method even where a local variable is named `error`.
   if (target.kind === 'variable' || target.kind === 'constant') return false;
-  if (target.kind === 'function') return inMethod || target.filePath === ref.filePath || target.startColumn === 0;
+  if (target.kind === 'function') {
+    // A method of `Point = Struct.new(:x) do … end` is called bare only in there.
+    const block = target.qualifiedName.slice(0, -target.name.length - 2);
+    if (block && context.getNodesByQualifiedName(block).some((n) => n.filePath === target.filePath && (n.kind === 'variable' || n.kind === 'constant'))) {
+      return caller?.filePath === target.filePath && `${caller.qualifiedName}::`.startsWith(`${block}::`);
+    }
+    return inMethod || target.filePath === ref.filePath || target.startColumn === 0;
+  }
   const cut = target.kind === 'method' ? target.qualifiedName.lastIndexOf('::') : -1;
   if (cut < 0) return true;
   const here = rubyInnermostScope(ref, context);
   if (!here || (inMethod && here.kind !== 'class')) return inMethod;
-  return isRubyDeclarationVisible(target, ref.filePath) &&
-    rubyAncestry(here.qualifiedName, context, false, ref.filePath).has(target.qualifiedName.slice(0, cut));
+  const owner = target.qualifiedName.slice(0, cut);
+  if (!inMethod && target.isStatic !== true && rubyAncestry(here.qualifiedName, context, true, ref.filePath).has(owner) &&
+    isRubyClassBodyStatement(here, ref, context) && !isRubyMethodExtended(owner, here.qualifiedName, target.filePath, ref, context)) return false;
+  return isRubyDeclarationVisible(target, ref.filePath) && rubyAncestry(here.qualifiedName, context, false, ref.filePath).has(owner);
+}
+
+/** Whether the class `qn` itself has the instance methods of `owner`, declared in `file`: by `extend`, or `module_function`. */
+function isRubyMethodExtended(owner: string, qn: string, file: string, ref: UnresolvedRef, context: ResolutionContext): boolean {
+  if (fileScan(context, `ruby-own-module\0${file}`, () => /^[ \t]*(?:module_function|extend[ \t]+self)\b/m.test(context.readFile(file) ?? ''))) return true;
+  return fileScan(context, `ruby-extended\0${rubyRunOf(ref.filePath)}\0${qn}\0${owner}`, () =>
+    [...rubyAncestry(qn, context, true, ref.filePath)].some((up) => rubyNamespacesNamed(up, context).some((decl) =>
+      rubyMixinsOf(decl, context).extended.some((mixed) => rubyAncestry(mixed, context, true, ref.filePath).has(owner)))));
+}
+
+/** Whether `ref` is a statement of the class or module `here` itself, not in a block there: by its indentation, and nothing opening a block before it on its line. */
+function isRubyClassBodyStatement(here: Node, ref: UnresolvedRef, context: ResolutionContext): boolean {
+  const lines = context.getFileLines?.(ref.filePath) ?? context.readFile(ref.filePath)?.split(/\r?\n/) ?? [];
+  if (/\{|\bdo\b/.test((lines[ref.line - 1] ?? '').slice(0, ref.column))) return false;
+  // For each line, the nearest one above it that is indented less.
+  const above = fileScan(context, `ruby-outer-line\0${ref.filePath}`, () => {
+    const open: { indent: number; line: number }[] = [];
+    return lines.map((text, i) => {
+      const indent = text.search(/\S/);
+      if (indent < 0 || text[indent] === '#') return -1;
+      while (open.length > 0 && open[open.length - 1]!.indent >= indent) open.pop();
+      const outer = open[open.length - 1]?.line ?? -1;
+      open.push({ indent, line: i + 1 });
+      return outer;
+    });
+  });
+  return above[ref.line - 1] === here.startLine;
 }
 
 /**
@@ -23902,7 +23940,11 @@ const CAST_LINK = /^\(\(\s*((?:\w+\.)*[A-Z]\w*)\s*\)/;
 /** Whether `(new B`, the start of `link` up to `at`, closes after the constructor's arguments: `(new B().foo())` is what `foo` returns. */
 function isBracketedNew(link: string, at: number): boolean {
   const rest = link.slice(at).replace(/^\s*<[^()]*>/, '').trimStart();
-  return /^\)?\s*\)$/.test(rest.startsWith('(') ? rest.slice(closingParen(rest, 0)) : rest);
+  const args = rest.startsWith('(') ? closingInSource(rest, 0) : -1;
+  // C#'s `{ Depth = 3 }`, or the body of Java's anonymous class.
+  const body = /^\s*\{/.exec(rest.slice(args + 1))?.[0].length;
+  const end = body === undefined ? args : closingInSource(rest, args + body);
+  return (end >= 0 || (args < 0 && body === undefined)) && /^\s*\)$/.test(rest.slice(end + 1));
 }
 
 /** The class a chain's first link constructs or casts to: `new a.B()`, `(new B)`, Kotlin's and Swift's `B()`, `((B) x)`. */
@@ -23966,12 +24008,13 @@ function returnTypeAsWritten(method: Node, type: string, context: ResolutionCont
   if (method.language === 'java' || method.language === 'csharp') {
     return new RegExp(`(?<![\\w.])${qualified}(?:\\s*<[^;{}()]*>)?[\\s?\\[\\]]*\\s(?:[\\w.<>]+\\.)?${name}\\s*[(<]`).exec(text)?.[1] ?? type;
   }
-  const params = new RegExp(`\\bfunc?\\b[^(]*\\b${name}\\s*(?:<[^()]*>\\s*)?\\(`).exec(text);
-  const close = params ? closingParen(text, params.index + params[0].length - 1) : -1;
+  const declared = text.slice(Math.max(0, text.search(/\bfunc?\b/)));
+  const params = new RegExp(`^[^(]*\\b${name}\\s*(?:<[^()]*>\\s*)?\\(`).exec(declared);
+  const close = params ? closingInSource(declared, params[0].length - 1) : -1;
   if (close < 0) return type;
   // Of Kotlin's `dto.Row` the index holds the first name, not the last.
   const written = method.language === 'swift' ? `^[^>{]*->\\s*(?:(?:some|any)\\s+)?${qualified}` : `^\\s*:\\s*(${escapeRegExp(type)}(?:\\.\\w+)+)`;
-  return new RegExp(written).exec(text.slice(close + 1))?.[1] ?? type;
+  return new RegExp(written).exec(declared.slice(close + 1))?.[1] ?? type;
 }
 
 /**
@@ -24000,15 +24043,16 @@ const KOTLIN_CALL_LINES = 8;
 /** An unqualified Kotlin call's head, up to its `(`: `repository(`, `this.repository(`, `make<Foo>(`. */
 const KOTLIN_UNQUALIFIED_CALL = /^(?:this\s*\.\s*)?([a-z_]\w*)\s*(?:<[^<>()]*>)?\s*\(/;
 
-/** The index of the `)` closing the `(` at `open` in source, string literals skipped; -1 when it doesn't close. */
-function closingParen(text: string, open: number): number {
+/** The index of the bracket closing the `(` or `{` at `open` in source, string literals skipped; -1 when it doesn't close. */
+function closingInSource(text: string, open: number): number {
   let depth = 0;
+  const [opens, closes] = text[open] === '{' ? '{}' : '()';
   for (let i = open; i < text.length; i++) {
     const c = text[i]!;
     if (c === '"' || c === "'") {
       for (i++; i < text.length && text[i] !== c; i++) if (text[i] === '\\') i++;
-    } else if (c === '(') depth++;
-    else if (c === ')' && --depth === 0) return i;
+    } else if (c === opens) depth++;
+    else if (c === closes && --depth === 0) return i;
   }
   return -1;
 }
@@ -24030,7 +24074,7 @@ function kotlinCallResultCallee(ref: UnresolvedRef, context: ResolutionContext):
   const text = [first.slice(Math.max(0, ref.column)), ...lines.slice(ref.line, ref.line + KOTLIN_CALL_LINES)].join('\n');
   const head = KOTLIN_UNQUALIFIED_CALL.exec(text);
   if (!head) return null;
-  const close = closingParen(text, head[0].length - 1);
+  const close = closingInSource(text, head[0].length - 1);
   if (close < 0) return null;
   const outer = new RegExp(`^\\s*(?:!!\\s*)?\\??\\.\\s*${escapeRegExp(ref.referenceName)}\\s*[({<]`);
   return outer.test(text.slice(close + 1)) ? head[1]! : null;
@@ -24107,7 +24151,7 @@ function kotlinScopedReturnType(fn: Node, context: ResolutionContext): string | 
 function kotlinDeclaredReturnType(fn: Node): string | undefined {
   const sig = fn.signature?.trim();
   if (!sig?.startsWith('(')) return undefined;
-  const close = closingParen(sig, 0);
+  const close = closingInSource(sig, 0);
   const written = close < 0 ? undefined : /^\s*:\s*([\s\S]+)$/.exec(sig.slice(close + 1))?.[1];
   const path = written?.trim().replace(/\?+$/, '').replace(/<[\s\S]*>$/, '').trim().split('.').map((p) => p.trim());
   if (!path || !path.every((p) => /^[A-Za-z_]\w*$/.test(p))) return undefined;
@@ -24195,7 +24239,7 @@ function kotlinLocalCallResultType(receiver: string, ref: UnresolvedRef, context
     const text = [line.slice(at.index), ...lines.slice(i + 1, i + 1 + KOTLIN_CALL_LINES)].join('\n');
     const call = initializer.exec(text);
     if (!call) return undefined;
-    const close = closingParen(text, call[0].length - 1);
+    const close = closingInSource(text, call[0].length - 1);
     if (close < 0 || !/^[ \t]*(?:!![ \t]*)?(?:;|\/\/|\r?\n|$)/.test(text.slice(close + 1))) return undefined;
     // Only a type of the project's (see matchKotlinCallResultCall), and a
     // nested one only when no other type shares its name: the type is looked

@@ -216,6 +216,14 @@ public class Mapper {
     expect(calls('Fresh')).toEqual(['Other::End', 'Other::Go', 'U::newItem']);
   });
 
+  it('takes a new object with an initializer or a body of its own for its class', async () => {
+    await index({
+      'A.cs': 'class Opt { public int Depth; public void Build() {} }\nclass Far { public void Build() {} }\nclass U { void Set() { (new Opt { Depth = 3 }).Build(); } void Both() { (new Opt() { Depth = 3 }).Build(); } }',
+      'T.java': 'class Task { void start() {} }\nclass Else { void start() {} }\nclass V { void body() { (new Task() { void inner() {} }).start(); } }',
+    });
+    expect([calls('Set'), calls('Both'), calls('body')]).toEqual([['Opt::Build'], ['Opt::Build'], ['Task::start']]);
+  });
+
   it('is not misled by quotes in comments between the arguments', async () => {
     await index({ 'a.php': "<?php\nclass X { function end() {}\n function two($a): Y {} }\nclass Y { function end() {} }\nclass B { function one($a): X {} }\nclass U { function noted(B $b) { $b->one(1 /* don't */)->two(2 /* can't */)->end();\n $b->one(1 // it's\n )->two(2 # (\n )->end(); } }" });
     expect([...new Set(calls('noted'))]).toEqual(['B::one', 'X::two', 'Y::end']);
@@ -238,6 +246,7 @@ public class Mapper {
     await index({
       'A.java': `class B { B one(String s) ${BODY} }\nclass U { void run(B b) {\n${`${long};\n`.repeat(20)}} }`,
       'A.php': `<?php\nclass P { /** @return ${'P<@return P<'.repeat(20_000)} */ function p() {} }\nclass V { function go(P $p) {\n${`$p->p()->p${spaces}()->p();\n`.repeat(40)}} }`,
+      'K.kt': `class X { fun end() {} }\nclass K {\n${Array.from({ length: 1_000 }, (_, i) => `  fun /* ${'fun '.repeat(200)}${`k${i}<>`.repeat(250)} */ k${i}(): X = X()\n`).join('')}}\nfun go(k: K) {\n${Array.from({ length: 1_000 }, (_, i) => `  K().k${i}().end()\n`).join('')}}\n`,
       'C.java': `class C { C two() ${BODY} }\nclass W { void run(C b) {\n${`((C)(${'x'.repeat(8_000)}))${'.two()'.repeat(60)};\n`.repeat(40)}b.one("${'a<'.repeat(40_000)}").two();\n} }`,
     });
   }, 20_000);

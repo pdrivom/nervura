@@ -114,6 +114,20 @@ describe('what a call outside a method links to', () => {
     })).toEqual(['7 Base::error']);
   });
 
+  it('is no method of a Ruby `Struct.new` block it stands outside of', async () => {
+    expect(await links({
+      'point.rb': 'Point = Struct.new(:x) do\n  def label\n    "p"\n  end\n  def shown\n    label\n  end\nend\n',
+      'page.rb': 'class Page\n  def title(label)\n    if label\n      label\n    end\n  end\nend\n',
+    })).toEqual(['6 Point::label']);
+  });
+
+  it('is an instance method in a Ruby class body only where the class has it too', async () => {
+    expect(await links({
+      'a.rb': 'module Dsl\n  def field(x); end\nend\nclass Yes\n  include Dsl\n  extend Dsl\n  field 7\nend\nclass No\n  include Dsl\n  field 11\n  before do\n    field 13\n  end\nend\n',
+      'b.rb': 'module Own\n  module_function\n  def make(x); end\n  MADE = make 4\nend\n',
+    })).toEqual(['13 Dsl::field', '4 Own::make', '7 Dsl::field']);
+  });
+
   it('is a method of what the Dart cascade is on, or nothing', async () => {
     expect(await links({
       'sock.dart': 'class Socket { void close() {} }\nclass Box { Box add(int x) => this; void seal() {} }\nclass Other { void add(int x) {} }\n',
