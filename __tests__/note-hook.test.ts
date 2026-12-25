@@ -145,7 +145,7 @@ describe('a note on a function', () => {
 });
 
 describe('a session that starts', () => {
-  it('gets the notes on the project, newest first, in 600 characters', () => {
+  it('gets the notes on the project, newest first, in 1500 characters', () => {
     expect(start()).toBe('');
     addProjectNote(project, 'Use pnpm, not npm.');
     addProjectNote(project, 'Dates are UTC.');
@@ -154,7 +154,7 @@ describe('a session that starts', () => {
     expect(start('/a folder/nervura')).toContain('`"/a folder/nervura" note add');
     for (let i = 0; i < 40; i++) addProjectNote(project, `Rule ${i}: ${'x'.repeat(40)}`);
     const many = start();
-    expect(many.length).toBeLessThanOrEqual(600);
+    expect(many.length).toBeLessThanOrEqual(1500);
     const shown = many.split('\n').filter((line) => line.startsWith('- ')).length;
     expect(many).toContain('- "Rule 39');
     expect(many).toContain(`${42 - shown} more not shown`);

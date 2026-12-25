@@ -15,7 +15,7 @@ import { readSourceFile } from './explore-outline';
 import { isConfigNode } from './explore-targets';
 
 /** The longest text at the start of a session. */
-const MAX_SESSION_CHARS = 600;
+const MAX_SESSION_CHARS = 1500;
 /** How much of a session's own record is looked at for notes it already holds. */
 const TAIL_BYTES = 2_000_000;
 /** A line of code this short says little about where it stands. */
