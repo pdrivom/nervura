@@ -696,7 +696,7 @@ function pythonMembers(cls: Node, member: string, ref: UnresolvedRef, context: R
   seen.add(cls.id);
   // Instance assignments also shadow methods, even though they are not nodes.
   const body = pythonMemberLines(cls.filePath, context).slice(cls.startLine - 1, cls.endLine).join('\n');
-  if (new RegExp(`^\\s*(?:(?:self|cls)\\.)?${escapeRegExp(member)}\\s*(?:=|:)`, 'm').test(body)) return [cls];
+  if (namePattern(member, `^\\s*(?:(?:self|cls)\\.)?${escapeRegExp(member)}\\s*(?:=|:)`, 'm')(body)) return [cls];
   const own = context.getNodesByQualifiedName(`${cls.qualifiedName}::${member}`).filter(n => n.filePath === cls.filePath);
   if (own.length) return own;
   return [...new Map(pythonBases(cls, context).flatMap(p => pythonMembers(p, member, ref, context, seen)).map(n => [n.id, n])).values()];
@@ -731,6 +731,7 @@ function pythonLocalType(receiver: string, ref: UnresolvedRef, context: Resoluti
   const annotation = new RegExp(`^\\s*${receiver}\\s*:\\s*["']?([\\w.]+)`);
   for (let i = ref.line - 1; i >= (caller?.startLine ?? 1) - 1; i--) {
     const line = lines[i] ?? '';
+    if (!line.includes(receiver)) continue;
     const assigned = line.match(declaration);
     if (assigned) return assigned[1] ?? assigned[2]!.match(/^([A-Z][\w.]*)\s*\(/)?.[1] ?? '<unknown>';
     const declared = line.match(annotation)?.[1];
@@ -1056,7 +1057,7 @@ function pythonTopLevelAs(code: string, from: number, to: number): number {
 function pythonBindsLocally(name: string, ref: UnresolvedRef, context: ResolutionContext, importsBind: boolean): boolean {
   const lines = pythonMemberLines(ref.filePath, context);
   const statements = pythonStatementStarts(ref.filePath, context);
-  const param = new RegExp(`[(,]\\s*\\*{0,2}${escapeRegExp(name)}\\s*[:=,)]`);
+  const param = namePattern(name, `[(,]\\s*\\*{0,2}${escapeRegExp(name)}\\s*[:=,)]`);
   const scopes = pythonScopesAround(ref, context);
   for (const scope of scopes) {
     const own = pythonOwnLines(scope, ref.filePath, context);
@@ -1065,7 +1066,7 @@ function pythonBindsLocally(name: string, ref: UnresolvedRef, context: Resolutio
     const def = own.find(i => /^\s*(?:async\s+)?def\b/.test(lines[i]!));
     let header = scope.signature ?? '';
     for (let j = def ?? lines.length; j < lines.length && (j === def || !statements[j]); j++) header += lines[j];
-    if (param.test(header)) return true;
+    if (param(header)) return true;
     if (bindings.some(b => b.kind !== 'global' && (b.kind !== 'import' || importsBind))) return true;
   }
   return false;
@@ -1338,15 +1339,14 @@ function pythonImportBinds(statement: string, name: string): Exclude<PythonRecei
 function pythonStatementBinds(statement: string, name: string): boolean {
   // Whatever binds the name spells it, after neither a dot nor a word character.
   if (bareWordAt(statement, name) < 0) return false;
-  const n = escapeRegExp(name);
   if (pythonAssignTargets(statement).some((t) => pythonTargetBinds(t, name))) return true;
   // `name: T` declares a local without assigning it.
-  if (new RegExp(`^${n}\\s*:(?!=)`).test(statement)) return true;
+  if (statement.startsWith(name) && /^\s*:(?!=)/.test(statement.slice(name.length))) return true;
   const loop = /^(?:async\s+)?for\s+([\s\S]+?)\s+in\b/.exec(statement);
   if (loop && pythonTargetBinds(loop[1]!, name)) return true;
   // `with … as name`, `except … as name`, `case … as name`, `as (a, name)`.
   for (const m of statement.matchAll(/\bas\s+(\([^)]*\)|[\w.]+)/g)) if (pythonTargetBinds(m[1]!, name)) return true;
-  if (new RegExp(`(?<![.\\w])${n}\\s*:=`).test(statement)) return true;
+  if (statement.includes(':=') && new RegExp(`(?<![.\\w])${escapeRegExp(name)}\\s*:=`).test(statement)) return true;
   const del = /^del\s+([\s\S]+)$/.exec(statement);
   if (del && pythonTopLevelParts(del[1]!).some((t) => pythonTargetBinds(t, name))) return true;
   return pythonCaseCaptures(statement, name);
@@ -1673,8 +1673,18 @@ function pythonModuleFiles(dotted: string, fromFile: string, context: Resolution
   const rel = [dir, ...parts].filter(Boolean).join('/');
   const matches = (file: string, want: string) => dots ? file === want : file === want || file.endsWith(`/${want}`);
   const last = parts[parts.length - 1]!;
+  // Only a package's directory of the module's own name can be it: Django has 900 packages to ask of each import.
+  const packages = last === '__init__' ? context.getNodesByName('__init__.py') : pythonNameScan(context, 'packages', () => {
+    const byDirectory = new Map<string, Node[]>();
+    for (const n of context.getNodesByName('__init__.py')) {
+      const directory = n.filePath.split('/').at(-2) ?? '';
+      const named = byDirectory.get(directory);
+      if (named) named.push(n); else byDirectory.set(directory, [n]);
+    }
+    return byDirectory;
+  }).get(last) ?? [];
   return [
-    ...context.getNodesByName(`${last}.py`), ...context.getNodesByName(`${last}.pyi`), ...context.getNodesByName('__init__.py'),
+    ...context.getNodesByName(`${last}.py`), ...context.getNodesByName(`${last}.pyi`), ...packages,
   ].filter(n => n.kind === 'file' && (matches(n.filePath, `${rel}.py`) || matches(n.filePath, `${rel}.pyi`) || matches(n.filePath, `${rel}/__init__.py`)))
     .map(n => n.filePath);
 }
@@ -5098,6 +5108,8 @@ export function isVisibleAcrossFiles(candidate: Node, ref: UnresolvedRef, contex
  */
 const JS_FAMILY = new Set<string>(['typescript', 'tsx', 'javascript', 'jsx', 'vue', 'svelte', 'astro']);
 const JS_TS = new Set<string>(['typescript', 'tsx', 'javascript', 'jsx']);
+/** What stands between a call's name and its arguments: type arguments, or none. */
+const CALL_AFTER_NAME = /\s*(?:<[^<>()]*>|\[(?:[^\[\]]|\[[^\[\]]*\])*\])?\s*[({]/y;
 
 /** Languages whose identifiers resolve regardless of case. */
 export const CASE_INSENSITIVE_LANGUAGES = new Set<string>(['php', 'pascal', 'cfml', 'cfscript', 'cfquery', 'cobol', 'vbnet']);
@@ -5127,8 +5139,6 @@ function bareCallReceiver(ref: UnresolvedRef, context: ResolutionContext): { rec
   if (ref.referenceKind !== 'calls' || !/^[A-Za-z_$][\w$]*$/.test(ref.referenceName)) return null;
   const lines = context.getFileLines?.(ref.filePath) ?? context.readFile(ref.filePath)?.split(/\r?\n/);
   if (!lines) return null;
-  const name = ref.referenceName.replace(/\$/g, '\\$');
-  const call = new RegExp(`(?<![\\w$])${name}\\s*(?:<[^<>()]*>|\\[(?:[^\\[\\]]|\\[[^\\[\\]]*\\])*\\])?\\s*[({]`);
   // Search the ref's own line first: a minified bundle is one line, and
   // joining it to the lines after it copied all of it for every call on it
   // (about 1 MB a call on go-ethereum's graphiql.min.js). Every match starts
@@ -5138,13 +5148,13 @@ function bareCallReceiver(ref: UnresolvedRef, context: ResolutionContext): { rec
   const span = lines.slice(ref.line - 1, ref.line + 7);
   const from = Math.max(0, ref.column);
   let text = span[0]?.slice(from) ?? '';
-  let at = call.exec(text);
-  if (!at || text.indexOf(ref.referenceName) < at.index) {
+  let at = nameBefore(text, ref.referenceName, CALL_AFTER_NAME);
+  if (at < 0 || text.indexOf(ref.referenceName) < at) {
     text = span.join('\n').slice(from);
-    at = call.exec(text);
+    at = nameBefore(text, ref.referenceName, CALL_AFTER_NAME);
   }
-  if (!at) return null;
-  const before = text.slice(0, at.index).replace(/\s+$/, '');
+  if (at < 0) return null;
+  const before = text.slice(0, at).replace(/\s+$/, '');
   if (!/\??\.$/.test(before)) return null;
   const head = before.replace(/\??\.$/, '').replace(/\s+$/, '');
   // A JS `self` the file doesn't bind is the global object's own `self` — a
@@ -5665,11 +5675,14 @@ function pythonCallShape(ref: UnresolvedRef, context: ResolutionContext): Python
   if (line === undefined) return null;
   const text = line.slice(ref.column);
   if (text.startsWith(name) && /^\s*\(/.test(text.slice(name.length))) return { kind: 'bare' };
-  if (new RegExp(String.raw`^(?:self|cls)\s*\.\s*${name}\s*\(`).test(text)) return null;
   // The call starts at its receiver, so everything up to `.name(` is the receiver chain.
-  const chain = new RegExp(String.raw`^(.*?)\.\s*${name}\s*\(`).exec(text);
-  if (!chain) return null;
-  const owner = /(\w+)\s*(?:\([^()]*\)|\[[^\[\]]*\])?\s*$/.exec(chain[1]!)?.[1];
+  let chain: string | undefined;
+  for (let at = text.indexOf(name); at >= 0 && chain === undefined; at = text.indexOf(name, at + 1)) {
+    const before = text.slice(0, at).trimEnd();
+    if (before.endsWith('.') && /^\s*\(/.test(text.slice(at + name.length))) chain = before.slice(0, -1);
+  }
+  if (chain === undefined || /^(?:self|cls)\s*$/.test(chain)) return null;
+  const owner = /(\w+)\s*(?:\([^()]*\)|\[[^\[\]]*\])?\s*$/.exec(chain)?.[1];
   return owner ? { kind: 'chained', owner } : null;
 }
 
@@ -5776,7 +5789,7 @@ function pythonFixtureReturnType(receiver: string, ref: UnresolvedRef, context: 
   // The receiver must be the test's own parameter.
   const signature = caller && (caller.kind === 'function' || caller.kind === 'method')
     ? lines.slice(caller.startLine - 1, caller.startLine + 4).join(' ').split(/\)\s*(?:->[^:]*)?:/)[0] ?? '' : '';
-  if (new RegExp(`[(,]\\s*${escapeRegExp(receiver)}\\s*(?:[:=,)]|$)`).test(signature)) {
+  if (signature.includes(receiver) && new RegExp(`[(,]\\s*${escapeRegExp(receiver)}\\s*(?:[:=,)]|$)`).test(signature)) {
     const fixtures = context.getNodesByName(receiver)
       .filter((n) => n.kind === 'function' && n.language === 'python' && isFixtureInReach(n, ref.filePath, context))
       .sort((a, b) => (a.filePath === ref.filePath ? -1 : 0) - (b.filePath === ref.filePath ? -1 : 0) || b.filePath.length - a.filePath.length);
@@ -5890,9 +5903,9 @@ function pythonBoundBelow(name: string, fn: Node | undefined, filePath: string, 
   }
   const lines = file.lines;
   const n = escapeRegExp(name);
-  const assigns = new RegExp(`^\\s*(?:[\\w\\s,*()\\[\\]]*,\\s*)?\\(?\\*?${n}\\)?\\s*(?:,[\\w\\s,*()\\[\\]]*)?(?::[^=]+)?=(?!=)`);
-  const targets = new RegExp(`\\bfor\\s+[\\w\\s,()]*\\b${n}\\b[\\w\\s,()]*\\s+in\\b|\\bas\\s+${n}\\b`);
-  const params = new RegExp(`[(,]\\s*\\*{0,2}${n}\\s*(?:[:=,)]|$)`);
+  const assigns = namePattern(name, `^\\s*(?:[\\w\\s,*()\\[\\]]*,\\s*)?\\(?\\*?${n}\\)?\\s*(?:,[\\w\\s,*()\\[\\]]*)?(?::[^=]+)?=(?!=)`);
+  const targets = namePattern(name, `\\bfor\\s+[\\w\\s,()]*\\b${n}\\b[\\w\\s,()]*\\s+in\\b|\\bas\\s+${n}\\b`);
+  const params = namePattern(name, `[(,]\\s*\\*{0,2}${n}\\s*(?:[:=,)]|$)`);
   let below = Infinity;
   if (fn) {
     // The signature up to its `:` (it may span lines), then the body.
@@ -5902,13 +5915,13 @@ function pythonBoundBelow(name: string, fn: Node | undefined, filePath: string, 
       signature += lines[i] ?? '';
       if (/\)\s*(?:->[^:]*)?:\s*(?:#.*)?$/.test(lines[i] ?? '')) break;
     }
-    if (params.test(signature.replace(/^[^(]*/, ''))) return -1;
+    if (params(signature.replace(/^[^(]*/, ''))) return -1;
     // (A line inside a call isn't an assignment: `Fan, through="Invitation"` is
     // arguments, however much it reads like a tuple.)
     const starts = pythonStatementStarts(filePath, context);
     for (let line = i + 1; line < fn.endLine; line++) {
       const text = lines[line] ?? '';
-      if ((starts[line] !== false && assigns.test(text)) || targets.test(text)) {
+      if ((starts[line] !== false && assigns(text)) || targets(text)) {
         below = line;
         break;
       }
@@ -5917,8 +5930,7 @@ function pythonBoundBelow(name: string, fn: Node | undefined, filePath: string, 
   // A module-level binding (`view = api_view(['GET'])(handler)`).
   let module = file.module.get(n);
   if (module === undefined) {
-    const top = new RegExp(`^(?:[\\w,\\s]*,\\s*)?${n}\\s*(?:,[\\w\\s,]*)?(?::[^=]+)?=(?!=)`);
-    module = lines.some(line => top.test(line));
+    module = lines.some(namePattern(name, `^(?:[\\w,\\s]*,\\s*)?${n}\\s*(?:,[\\w\\s,]*)?(?::[^=]+)?=(?!=)`));
     file.module.set(n, module);
   }
   return module ? -1 : below;
@@ -7642,6 +7654,8 @@ function matchDartTypeMemberCall(
     ? { original: ref, targetNodeId: own.id, confidence: 0.85, resolvedBy: 'qualified-name' } : null;
 }
 
+const RUST_GO_CALL_AFTER_NAME = /\s*(?:\(|::<|!)/y;
+
 /**
  * How a bare Rust or Go name is written at its call: `path` after `::` (left
  * to the path strategies), `chained` after a `.` — with the receiver it is
@@ -7654,23 +7668,18 @@ function rustGoCallShape(ref: UnresolvedRef, context: ResolutionContext): { shap
   let line = lines?.[ref.line - 1];
   if (line === undefined) return null;
   const name = ref.referenceName;
-  const at = new RegExp(`(?<![\\w$])${escapeRegExp(name)}\\s*(?:\\(|::<|!)`);
-  let start = line.startsWith(name, ref.column) ? ref.column : -1;
-  if (start < 0) {
-    const m = at.exec(line);
-    start = m ? m.index : -1;
-  }
+  let start = line.startsWith(name, ref.column) ? ref.column : nameBefore(line, name, RUST_GO_CALL_AFTER_NAME);
   // A link further down a chain the call's line starts — `bat()\n  .arg(…)\n  .stdout(…)` —
   // is recorded at the chain's first line.
   for (let next = ref.line; start < 0 && lines && next < Math.min(lines.length, ref.line + 20); next++) {
-    const m = /^\s*\./.test(lines[next]!) ? at.exec(lines[next]!) : null;
-    if (m) {
+    const at = /^\s*\./.test(lines[next]!) ? nameBefore(lines[next]!, name, RUST_GO_CALL_AFTER_NAME) : -1;
+    if (at >= 0) {
       // Named after the chain's head: `Command::new("true")` for its `.stdout(…)`.
-      if (/^\s*\.\s*$/.test(lines[next]!.slice(0, m.index))) {
+      if (/^\s*\.\s*$/.test(lines[next]!.slice(0, at))) {
         return { shape: 'chained', receiver: rustGoReceiverName(line.trimEnd().replace(/[?;]+$/, '')) };
       }
       line = lines[next]!;
-      start = m.index;
+      start = at;
     }
   }
   if (start < 0) return null;
@@ -16682,14 +16691,17 @@ function callReceiverKind(ref: UnresolvedRef, context: ResolutionContext): 'bare
   const line = context.getFileLines?.(ref.filePath)?.[ref.line - 1]
     ?? context.readFile(ref.filePath)?.split('\n')[ref.line - 1];
   if (line === undefined) return null;
-  const nameEsc = ref.referenceName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   // The ref's column is the call expression's start, except in Dart, where it
   // is the argument list right after the name: take the first occurrence at
   // or after the column, else the last one before it.
+  const { referenceName: name } = ref;
+  if (name === '') return null;
+  const isName = (code: number): boolean => isWordCode(code) || code === 36;
   let at = -1;
-  for (const m of line.matchAll(new RegExp('(?<![\\w$])' + nameEsc + '(?![\\w$])', 'g'))) {
-    at = m.index;
-    if (at >= ref.column) break;
+  for (let i = line.indexOf(name); i >= 0 && at < ref.column; ) {
+    const whole = !isName(line.charCodeAt(i - 1)) && !isName(line.charCodeAt(i + name.length));
+    if (whole) at = i;
+    i = line.indexOf(name, i + (whole ? name.length : 1));
   }
   if (at < 0) return null;
   const before = line.slice(0, at);
@@ -19379,6 +19391,26 @@ export function namesBareWord(text: string, name: string): boolean {
     if (!READ_FURTHER_AT.test(text)) return true;
   }
   return false;
+}
+
+/**
+ * Tests a text for `source`, a pattern that holds `name` as it is: compiled for
+ * the first text that spells the name, which most names asked about never have.
+ */
+function namePattern(name: string, source: string, flags = ''): (text: string) => boolean {
+  let pattern: RegExp | undefined;
+  return (text) => text.includes(name) && (pattern ??= new RegExp(source, flags)).test(text);
+}
+
+/** Where `(?<![\w$])name` first matches in `text` with `after`, a sticky pattern, matching right behind it, or -1. */
+export function nameBefore(text: string, name: string, after: RegExp): number {
+  if (name === '') return -1;
+  for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1)) {
+    const before = text.charCodeAt(at - 1);
+    after.lastIndex = at + name.length;
+    if (!isWordCode(before) && before !== 36 && after.test(text)) return at;
+  }
+  return -1;
 }
 
 /** Where `\bname\b` first matches in `text`, or -1. */
@@ -34169,21 +34201,16 @@ function pythonBoundInDef(lines: string[], defLine: number, upto: number, name: 
     const paramNames = list.split(',').map((p) => p.trim().replace(/^\*{1,2}/, '').split(/[:=]/)[0]!.trim());
     if (paramNames.includes(name)) return true;
   }
-  // Compiled for the first statement that spells the name: in most defs none does.
-  let patterns: { loop: RegExp; as: RegExp; walrus: RegExp } | undefined;
-  const compile = () => ({
-    loop: new RegExp(`^(?:async\\s+)?for\\s+[\\w\\s,()\\[\\]]*(?<![.\\w])${n}\\b[\\w\\s,()\\[\\]]*\\bin\\b`),
-    as: new RegExp(`\\bas\\s+\\(?\\s*${n}\\b`),
-    walrus: new RegExp(`(?<![.\\w])${n}\\s*:=`),
-  });
+  const loop = namePattern(name, `^(?:async\\s+)?for\\s+[\\w\\s,()\\[\\]]*(?<![.\\w])${n}\\b[\\w\\s,()\\[\\]]*\\bin\\b`);
+  const as = namePattern(name, `\\bas\\s+\\(?\\s*${n}\\b`);
+  const walrus = namePattern(name, `(?<![.\\w])${n}\\s*:=`);
   for (const { statements, nested } of body) {
     if (nested === name) return true;
     for (const st of statements) {
       if (!st.includes(name)) continue;
-      const { loop, as, walrus } = (patterns ??= compile());
       if (pythonAssignTargets(st).some((t) => pythonTargetBinds(t, name))) return true;
-      if (loop.test(st) || walrus.test(st)) return true;
-      if (!/^(?:from|import)\b/.test(st) && as.test(st)) return true;
+      if (loop(st) || walrus(st)) return true;
+      if (!/^(?:from|import)\b/.test(st) && as(st)) return true;
     }
   }
   return false;

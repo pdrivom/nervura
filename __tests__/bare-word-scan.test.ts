@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { bareWordAt, namesBareWord } from '../src/resolution/name-matcher';
+import { bareWordAt, nameBefore, namesBareWord } from '../src/resolution/name-matcher';
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -19,6 +19,8 @@ describe('the scans that replaced a regex per name', () => {
       expect([text, name, bareWordAt(text, name, from)]).toEqual([text, name, re.exec(text)?.index ?? -1]);
       expect([text, name, namesBareWord(text, name)])
         .toEqual([text, name, new RegExp(`(?<![\\w.])${escape(name)}\\b(?!\\s*[.\\[])`).test(text)]);
+      expect([text, name, nameBefore(text, name, /\s*[(,]/y)])
+        .toEqual([text, name, text.search(new RegExp(`(?<![\\w$])${escape(name)}\\s*[(,]`))]);
     }
   });
 });
