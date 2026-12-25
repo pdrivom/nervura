@@ -1919,7 +1919,7 @@ program
 /**
  * codegraph grep-hook  (hidden)
  *
- * A `PostToolUse` hook for Claude Code and Codex: after a grep for one name it
+ * A `PostToolUse` hook for Claude Code and Codex: after a grep for a name it
  * adds which function each call stands in. See ../mcp/grep-hook.
  */
 program
