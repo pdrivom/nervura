@@ -35820,6 +35820,22 @@ export function rustChainedCallByName(ref: UnresolvedRef): UnresolvedRef | null 
 }
 
 /**
+ * What a C# call written with its type arguments is resolved as: the call
+ * without them, `Assert.Throws` for `Assert.Throws<IOException>(…)`, since no
+ * method's name holds them. Null for any other reference.
+ */
+export function csharpCallWithoutTypeArguments(ref: UnresolvedRef): UnresolvedRef | null {
+  const name = ref.referenceName;
+  if (ref.language !== 'csharp' || ref.referenceKind !== 'calls' || !name.endsWith('>')) return null;
+  let depth = 0;
+  for (let i = name.length - 1; i > 0; i--) {
+    if (name[i] === '>') depth++;
+    else if (name[i] === '<' && --depth === 0) return { ...ref, referenceName: name.slice(0, i).trimEnd() };
+  }
+  return null;
+}
+
+/**
  * The receiver of the Rust call `name(…)` whose expression starts at `start`,
  * where its reference keeps the receiver's chain (`chain`, root first — `self`,
  * `store()`): that chain as the file's blanked text writes it, a call's

@@ -54,7 +54,9 @@ export function referenceNameTail(referenceName: string, referenceKind?: string)
   }
   // Erlang refs carry a written arity (`f/1`, `mod::fn/2` — #1610); the tail a
   // new symbol's plain name could match is the arity-less function name.
-  const base = referenceName.replace(/\/\d{1,3}$/, '') || referenceName;
+  let base = referenceName.replace(/\/\d{1,3}$/, '') || referenceName;
+  // Nor does it hold a call's type arguments (`Assert.Throws<IOException>`), but `operator<=>` is a name.
+  if (referenceKind === 'calls') base = base.replace(/(?<=\w)<[^=<].*>$/s, '');
   const idx = Math.max(base.lastIndexOf('.'), base.lastIndexOf(':'));
   return idx >= 0 ? base.slice(idx + 1) : base;
 }
