@@ -5681,7 +5681,7 @@ function pythonCallShape(ref: UnresolvedRef, context: ResolutionContext): Python
     const before = text.slice(0, at).trimEnd();
     if (before.endsWith('.') && /^\s*\(/.test(text.slice(at + name.length))) chain = before.slice(0, -1);
   }
-  if (chain === undefined || /^(?:self|cls)\s*$/.test(chain)) return null;
+  if (chain === undefined || /[\r\n\u2028\u2029]|^(?:self|cls)\s*$/.test(chain)) return null;
   const owner = /(\w+)\s*(?:\([^()]*\)|\[[^\[\]]*\])?\s*$/.exec(chain)?.[1];
   return owner ? { kind: 'chained', owner } : null;
 }
