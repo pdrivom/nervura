@@ -12,6 +12,11 @@ if [ "${1:-}" = grep-hook ]; then
   hook=1
   exec 2>/dev/null
   trap 'exit 0' EXIT
+  # Codex runs this after every shell command: what holds no search ends here,
+  # before any other program starts.
+  [ "${CODEGRAPH_NO_GREP_HOOK:-}" != 1 ] || exit 0
+  call="$(cat)"
+  case "$call" in *[gG]rep* | *"rg "*) ;; *) exit 0 ;; esac
 fi
 
 PLUGIN="$(cd "$(dirname "$0")/.." && pwd)"
@@ -95,7 +100,7 @@ fi
 
 if [ -n "$hook" ]; then
   # Not exec: a program that fails, or is too old to know the hook, stays silent.
-  "$app/bin/nervura" "$@" || :
+  printf '%s' "$call" | "$app/bin/nervura" "$@" || :
   exit 0
 fi
 exec "$app/bin/nervura" "$@"

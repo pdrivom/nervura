@@ -79,8 +79,8 @@ describe.runIf(process.platform !== 'win32')('plugin launcher', () => {
 
   it('never downloads for the hook, and says nothing', () => {
     pin(realSha());
-    const hook = (extra: NodeJS.ProcessEnv = {}) => {
-      const { status, stdout, stderr } = spawnSync(launcher(), ['grep-hook', 'grep'], { env: { ...env, ...extra }, encoding: 'utf8', input: '{}' });
+    const hook = (extra: NodeJS.ProcessEnv = {}, input = '{"tool_input":{"command":"grep -rn total src"}}') => {
+      const { status, stdout, stderr } = spawnSync(launcher(), ['grep-hook', 'grep'], { env: { ...env, ...extra }, encoding: 'utf8', input });
       return { status, stdout, stderr };
     };
     const silent = { status: 0, stdout: '', stderr: '' };
@@ -93,6 +93,9 @@ describe.runIf(process.platform !== 'win32')('plugin launcher', () => {
     expect(hook({ PATH: `${shim}:${env.PATH}` })).toEqual(silent);
     spawnSync(launcher(), ['serve'], { env });
     expect(hook()).toEqual({ ...silent, stdout: 'ran grep-hook grep\n' });
+    // A command that searches nothing never starts the program, nor does a hook that is off.
+    expect(hook({}, '{"tool_input":{"command":"npm test"}}')).toEqual(silent);
+    expect(hook({ CODEGRAPH_NO_GREP_HOOK: '1' })).toEqual(silent);
     // Nor does the program itself fail aloud, such as one too old to know the hook.
     const runtime = path.join(env.HOME!, '.nervura', 'runtime');
     const installed = (fs.readdirSync(runtime, { recursive: true }) as string[]).find((file) => file.endsWith(path.join('bin', 'nervura')))!;
