@@ -258,7 +258,8 @@ function readOutput(search: Search, root: string, cg: CodeGraph, readFile: (file
       if (isCall) printed.unindexed++;
       continue;
     }
-    if (file === 'several') continue;
+    // Which of two files it shows cannot be told, and the list below would seem to answer it.
+    if (file === 'several') return null;
     const line = Number(number);
     const read = readFile(file);
     if (read.state === 'current' && text.trim() !== '' && read.lines[line - 1]?.trim().startsWith(text.trim())) {

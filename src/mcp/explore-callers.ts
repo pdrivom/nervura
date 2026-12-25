@@ -21,6 +21,7 @@ export const MAX_DEFINITIONS = 40;
 const SECTIONS_WITHOUT_CALLERS = 3;
 /** Callers whose own callers are added, and how many of those at most. */
 const MAX_CALLERS_FOLLOWED = 10;
+const INTERFACE_KINDS: ReadonlySet<string> = new Set(['interface', 'protocol', 'trait']);
 const MAX_NEXT_CALLERS = 40;
 /** Calls of a caller's name that the index tied to nothing are counted up to here. */
 const MAX_UNPLACED_READ = 20;
@@ -233,6 +234,8 @@ export function findCallers(ctx: OutlineContext, definitions: readonly Node[]): 
 
   const sections = definitions.slice(0, MAX_DEFINITIONS).map((def): Section => {
     const { sites, imported } = sitesOf(def);
+    // A call of an interface's method runs one of the types that satisfy it, which may be another of these.
+    if (definitions.length > 1 && INTERFACE_KINDS.has(memberContainer(cg, def)?.kind ?? '')) for (const site of sites) site.guess = true;
     return { def, sites: sites.filter((site) => !inTest(site)), testSites: sites.filter(inTest), importedOnly: imported, inherited: [] };
   });
   if (sections.length <= SECTIONS_WITHOUT_CALLERS) {

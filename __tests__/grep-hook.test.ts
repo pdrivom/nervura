@@ -220,8 +220,8 @@ describe('grep-hook is honest about what the index holds', () => {
 
   it('names no function when a printed path can mean two files', async () => {
     const caller = (name: string) => `import { netPrice } from './price';\nexport function ${name}() {\n  return netPrice(1);\n}\n`;
-    const dir = await indexed('twofolders', { 'src/price.ts': FILES['src/price.ts']!, 'src/a.ts': caller('alpha'), 'pkg/src/a.ts': caller('pkgAlpha') });
-    expect(run(bash('(cd pkg && true); grep -rn "netPrice(" src', grep('netPrice(1)', ['src/a.ts'], dir), dir)).note).not.toMatch(/lpha:3/);
+    const dir = await indexed('twofolders', { 'src/price.ts': FILES['src/price.ts']!, 'src/a.ts': caller('alpha'), 'pkg/src/a.ts': caller('pkgAlpha'), 'pkg/src/only.ts': caller('pkgOnly') });
+    expect(run(bash('cd pkg && grep -rn "netPrice(" src', `${grep('netPrice(1)', ['src/a.ts'], dir)}src/only.ts:3:  return netPrice(1);\n`, dir)).note).toBe('');
   });
 
   it('leaves tests out of the level above, a test callback too', async () => {
