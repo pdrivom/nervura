@@ -927,7 +927,9 @@ program
         warn('The git hooks could not be checked or changed. Delete the block marked "nervura" in them, if there is one.');
       }
 
+      const noteCount = (await import('../notes')).storedNotes(projectPath).length;
       success(`Removed Nervura from ${projectPath}`);
+      if (noteCount > 0) info(`Its ${noteCount} note${noteCount === 1 ? ' stays' : 's stay'}, and new sessions still get those on the project: see "nervura note list" and "nervura note remove <id>".`);
     } catch (err) {
       error(`Failed to uninitialize: ${err instanceof Error ? err.message : String(err)}`);
       process.exit(1);
@@ -3180,20 +3182,31 @@ const CLI_CYCLE_FILES_SHOWN = 12;
  */
 const note = program.command('note').description('Keep short notes on symbols or the project, outside the project, for the next agent');
 
-async function withNotes(pathArg: string | undefined, run: (cg: import('../index').CodeGraph, notes: typeof import('../notes')) => void): Promise<void> {
+/** Notes on the project need no index, which may be gone while they stay. */
+async function withNotes(pathArg: string | undefined, run: (cg: import('../index').CodeGraph | null, projectPath: string, notes: typeof import('../notes')) => void): Promise<void> {
   const projectPath = resolveProjectPath(pathArg);
   try {
-    if (!isInitialized(projectPath)) throw new Error(`Nervura not initialized in ${projectPath}`);
-    const cg = await openIndexToRead(projectPath);
+    const cg = isInitialized(projectPath) ? await openIndexToRead(projectPath) : null;
     try {
-      run(cg, await import('../notes'));
+      run(cg, projectPath, await import('../notes'));
     } finally {
-      cg.destroy();
+      cg?.destroy();
     }
   } catch (err) {
     error(err instanceof Error ? err.message : String(err));
     process.exitCode = 1;
   }
+}
+
+/** A note is often written right after the edit it is about. Where the index cannot be updated now, addNote says so. */
+async function syncQuietly(pathArg: string | undefined): Promise<void> {
+  try {
+    const projectPath = resolveProjectPath(pathArg);
+    if (!isInitialized(projectPath)) return;
+    const { default: CodeGraph } = await loadCodeGraph();
+    const cg = await CodeGraph.open(projectPath);
+    try { await cg.sync(); } finally { cg.destroy(); }
+  } catch { /* a server or another command is updating it */ }
 }
 
 note
@@ -3202,27 +3215,32 @@ note
   .option('--project', 'The note is about the project: give its text alone')
   .option('-p, --path <path>', 'Project path')
   .option('-f, --file <file>', 'The file that defines it, when several symbols share the name')
-  .action((symbol: string, text: string | undefined, options: { path?: string; file?: string; project?: boolean }) =>
-    withNotes(options.path, (cg, notes) => {
+  .action(async (symbol: string, text: string | undefined, options: { path?: string; file?: string; project?: boolean }) => {
+    if (!options.project) await syncQuietly(options.path);
+    await withNotes(options.path, (cg, projectPath, notes) => {
       if (options.project) {
         if (text !== undefined) throw new Error('With --project, give the text of the note alone, in quotes.');
-        success(`Saved note ${notes.addProjectNote(cg.getProjectRoot(), symbol).id} on the project`);
+        success(`Saved note ${notes.addProjectNote(projectPath, symbol).id} on the project`);
         return;
       }
       if (text === undefined) throw new Error('Give a symbol and the text of the note, or --project and the text.');
+      if (!cg) throw new Error(`Nervura not initialized in ${projectPath}`);
       const added = notes.addNote(cg, symbol, text, options.file);
       success(`Saved note ${added.id} on ${added.qualifiedName} (${added.file})`);
-    }));
+    });
+  });
 
 note
   .command('list')
   .description("The repository's notes, and which to check again")
   .option('-p, --path <path>', 'Project path')
   .action((options: { path?: string }) =>
-    withNotes(options.path, (cg, notes) => {
-      const all = [...notes.storedNotes(cg.getProjectRoot()).filter((one) => !('hash' in one)), ...notes.readNotes(cg)];
+    withNotes(options.path, (cg, projectPath, notes) => {
+      const stored = notes.storedNotes(projectPath);
+      const all = cg ? [...stored.filter((one) => !('hash' in one)), ...notes.readNotes(cg)] : stored;
       if (all.length === 0) console.log('No notes.');
       for (const one of all) console.log(notes.describeNote(one));
+      if (!cg && all.some((one) => 'hash' in one)) console.log('There is no index here, so whether the code changed after these notes is not known.');
     }));
 
 note
@@ -3230,8 +3248,8 @@ note
   .description('Delete a note by the id `note list` shows')
   .option('-p, --path <path>', 'Project path')
   .action((id: string, options: { path?: string }) =>
-    withNotes(options.path, (cg, notes) => {
-      if (!notes.removeNote(cg.getProjectRoot(), id)) throw new Error(`No note has the id ${id}.`);
+    withNotes(options.path, (_cg, projectPath, notes) => {
+      if (!notes.removeNote(projectPath, id)) throw new Error(`No note has the id ${id}.`);
       success(`Removed note ${id}`);
     }));
 

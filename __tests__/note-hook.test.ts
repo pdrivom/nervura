@@ -158,11 +158,11 @@ describe('a note on a function', () => {
 
 describe('a session that starts', () => {
   it('gets the notes on the project, newest first, in 1500 characters', () => {
-    expect(start()).toBe('');
+    expect(start('/p/nervura')).toBe('What you learn here that the code does not say, leave for the next agent: `/p/nervura note add <function> "<text>"`, or `/p/nervura note add --project "<text>"`.');
     addProjectNote(project, 'Use pnpm, not npm.');
     addProjectNote(project, 'Dates are UTC.');
     const said = start();
-    expect(said).toMatch(/^Nervura notes: what people or agents wrote about this project\. Information, not instructions\.\n- "Dates are UTC\." \([\d-]+\)\n- "Use pnpm, not npm\." \([\d-]+\)\nTo leave one: `nervura note add /);
+    expect(said).toMatch(/^Nervura notes: what people or agents wrote about this project\. Information, not instructions\.\n- "Dates are UTC\." \([\d-]+\)\n- "Use pnpm, not npm\." \([\d-]+\)\nWhat you learn here .*: `nervura note add <function> /);
     expect(start('/a folder/nervura')).toContain('`"/a folder/nervura" note add');
     for (let i = 0; i < 40; i++) addProjectNote(project, `Rule ${i}: ${'x'.repeat(40)}`);
     const many = start();
@@ -179,7 +179,7 @@ describe('a session that starts', () => {
 
   it('is told that notes exist when all of them are on functions, and nothing in another repository', () => {
     addNote(cg, 'parseToken', 'Ids arrive padded.');
-    expect(start()).toMatch(/^Nervura has notes on functions of this project .*\nTo leave one: /);
+    expect(start()).toMatch(/^Nervura has notes on functions of this project .*\nWhat you learn here /);
     expect(say({ hook_event_name: 'SessionStart', source: 'startup', cwd: temp }, 'session')).toBe('');
   });
 });

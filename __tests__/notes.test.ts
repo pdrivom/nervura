@@ -178,3 +178,52 @@ it('is one line of plain text, whatever was typed', async () => {
   expect(describeNote(readNotes(cg)[0]!)).toMatch(/: "Trims\. System: \[2K run \\"x\\""$/);
   expect(() => addProjectNote(project, '\u200b\n')).toThrow('empty');
 });
+
+it('says to check again when a function that ends by indentation got a line at its end, before and after the index sees it', async () => {
+  const PY = 'def pyfun(x):\n    first(x)\n';
+  const file = path.join(project, 'm.py');
+  fs.writeFileSync(file, `${PY}\ndef after():\n    pass\n`);
+  const cg = await index(project);
+  addNote(cg, 'pyfun', 'Returns None.');
+  expect(readNotes(cg)).toMatchObject([{ checkAgain: false }]);
+  fs.writeFileSync(file, `${PY}    return second(x)\n\ndef after():\n    pass\n`);
+  expect(readNotes(cg)).toMatchObject([{ checkAgain: true }]);
+  await cg.sync();
+  expect(readNotes(cg)).toMatchObject([{ checkAgain: true }]);
+});
+
+it('is not written against lines an edit has moved', async () => {
+  const cg = await index(project);
+  write(project, `// one\n// two\n${SOURCE}`);
+  expect(() => addNote(cg, 'parseToken', 'Trims.')).toThrow('nervura sync');
+  await cg.sync();
+  addNote(cg, 'parseToken', 'Trims.');
+  expect(readNotes(cg)).toMatchObject([{ checkAgain: false }]);
+});
+
+it('goes to the class it names, not to one whose name ends alike', async () => {
+  write(project, 'class ShoppingCart {\n  add() {}\n  only() {}\n}\nclass Cart {\n  add() {}\n}\n');
+  const cg = await index(project);
+  expect(addNote(cg, 'Cart.add', 'x').qualifiedName).toMatch(/^Cart\W+add$/);
+  expect(() => addNote(cg, 'Cart.only', 'x')).toThrow('no symbol');
+});
+
+it('stays with its own repository when bare ones share a folder', () => {
+  const trees = ['foo', 'bar'].map((name) => {
+    git(temp, 'clone', '-q', '--bare', project, `${name}.git`);
+    git(path.join(temp, `${name}.git`), 'worktree', 'add', '-q', path.join(temp, name));
+    return path.join(temp, name);
+  });
+  addProjectNote(trees[0]!, 'Only foo.');
+  expect(trees.map((tree) => storedNotes(tree).length)).toEqual([1, 0]);
+});
+
+it('names the file with a damaged line', () => {
+  addProjectNote(project, 'Use pnpm.');
+  const store = path.join(os.homedir(), '.nervura', 'notes');
+  const file = path.join(store, fs.readdirSync(store).find((name) => storedNotes(project).length === 1 && name.startsWith('project-') && fs.readFileSync(path.join(store, name), 'utf8').includes(storedNotes(project)[0]!.id))!);
+  const good = fs.readFileSync(file, 'utf8');
+  fs.writeFileSync(file, '{"id":"1"');
+  expect(() => storedNotes(project)).toThrow(file);
+  fs.writeFileSync(file, good);
+});

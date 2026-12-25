@@ -10,12 +10,13 @@
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { isPrivateFolder, nervuraHome } from './directory';
+import { canonicalProjectRoot, isPrivateFolder, nervuraHome } from './directory';
 import { readRegularFileSync } from './file-limits';
+import { fileDrift } from './graph/file-drift';
 import { wholeNamePattern } from './graph/symbol-references';
 import { gitCommonDir } from './sync/worktree';
 import { isRegisteredWorktree } from './sync/worktree-seed';
-import type { Node } from './types';
+import type { FileRecord, Node } from './types';
 import { FileLock, isConfigLeafNode, plainName, plainPath } from './utils';
 
 /** A note is a hint in an answer, so it is one short paragraph. */
@@ -46,22 +47,23 @@ const isOnSymbol = (note: Note): note is SymbolNote => 'hash' in note;
 /** A note, whether its symbol has changed or gone since it was written, and where the symbol is now. */
 export type ReadNote = SymbolNote & { checkAgain: boolean; node?: Node };
 
-type Project = { getProjectRoot(): string; getNodesByName(name: string): Node[] };
+type Project = { getProjectRoot(): string; getNodesByName(name: string): Node[]; getFile(filePath: string): FileRecord | null };
 
 /**
  * The checkout's top folder, and the folder that names its repository. A `.git`
  * file is only a claim, which any project could make about any other, so it
- * counts when the repository lists this checkout as its own.
+ * counts when the repository lists this checkout as its own. A bare repository
+ * and a submodule's are named by their own folder, which others can stand beside.
  */
 function repositoryOf(projectRoot: string): { top: string; repository: string } {
-  const root = fs.realpathSync(projectRoot);
+  const root = canonicalProjectRoot(projectRoot);
   for (let dir = root; ; dir = path.dirname(dir)) {
     const entry = fs.lstatSync(path.join(dir, '.git'), { throwIfNoEntry: false });
     if (entry?.isFile()) {
       const common = gitCommonDir(dir);
       let registered = false;
       try { registered = !!common && isRegisteredWorktree(dir, common); } catch { /* a claim nothing confirms */ }
-      return { top: dir, repository: registered ? path.dirname(common!) : dir };
+      return { top: dir, repository: !registered ? dir : path.basename(common!) === '.git' ? path.dirname(common!) : common! };
     }
     if (entry) return { top: dir, repository: dir };
     if (dir === path.dirname(dir)) return { top: root, repository: root };
@@ -81,7 +83,11 @@ function readStore(file: string): Note[] {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw err;
   }
-  return text.split('\n').filter(Boolean).map((line) => JSON.parse(line) as Note);
+  try {
+    return text.split('\n').filter(Boolean).map((line) => JSON.parse(line) as Note);
+  } catch {
+    throw new Error(`${file} has a line that is not a note. Repair or delete that line.`);
+  }
 }
 
 /** The repository's notes, newest first. None when another account could have written them. */
@@ -102,18 +108,36 @@ export function countNotes(): number {
   }, 0);
 }
 
+/** Another agent's note takes a moment to write, so it is waited for. */
+function acquireSoon(lock: FileLock, file: string): void {
+  for (let tries = 0; ; tries++) {
+    try {
+      return lock.acquire();
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code) throw err; // no lock could be made at all
+      if (tries === 40) throw new Error(`Another process is still writing notes. Try again, or delete ${file}.lock if none is.`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  }
+}
+
 function changeStore<T>(projectRoot: string, change: (notes: Note[]) => { notes: Note[]; result: T }): T {
   const file = storeOf(repositoryOf(projectRoot).repository);
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   // Refused, never emptied as an index folder is: notes cannot be rebuilt.
   if (!isPrivateFolder('notes')) throw new Error(`Another account could write to ${path.dirname(file)}. Take that permission away first (chmod go-w).`);
   const lock = new FileLock(`${file}.lock`);
-  lock.acquire();
+  acquireSoon(lock, file);
   try {
     const { notes, result } = change(readStore(file));
     const draft = `${file}.${crypto.randomBytes(6).toString('hex')}.tmp`;
-    fs.writeFileSync(draft, notes.map((note) => `${JSON.stringify(note)}\n`).join(''), { mode: 0o600, flag: 'wx' });
-    fs.renameSync(draft, file);
+    try {
+      fs.writeFileSync(draft, notes.map((note) => `${JSON.stringify(note)}\n`).join(''), { mode: 0o600, flag: 'wx' });
+      fs.renameSync(draft, file);
+    } catch (err) {
+      fs.rmSync(draft, { force: true });
+      throw err;
+    }
     return result;
   } finally {
     lock.release();
@@ -121,7 +145,7 @@ function changeStore<T>(projectRoot: string, change: (notes: Note[]) => { notes:
 }
 
 const repositoryPath = (top: string, projectRoot: string, file: string): string =>
-  path.relative(top, path.join(fs.realpathSync(projectRoot), file)).split(path.sep).join('/');
+  path.relative(top, path.join(canonicalProjectRoot(projectRoot), file)).split(path.sep).join('/');
 
 /** Of the symbol's lines, whatever their indentation. */
 const hashOf = (lines: readonly string[]): string =>
@@ -154,7 +178,12 @@ function lineOf(project: Project, node: Node, hash: string): number | null {
   const lines = linesOnDisk(project.getProjectRoot(), node);
   if (!lines) return null;
   const length = node.endLine - node.startLine + 1;
-  const isAt = (start: number) => start > 0 && hashOf(lines.slice(start - 1, start - 1 + length)) === hash;
+  const changed = fileDrift(project, node.filePath) !== 'current';
+  const indent = (line: string) => line.length - line.trimStart().length;
+  // Where indentation ends a function, a line added at its end leaves the text above it as it was.
+  const goesOn = (start: number) => changed
+    && indent(lines.slice(start - 1 + length).find((line) => line.trim() !== '') ?? '') > indent(lines[start - 1]!);
+  const isAt = (start: number) => start > 0 && hashOf(lines.slice(start - 1, start - 1 + length)) === hash && !goesOn(start);
   if (isAt(node.startLine)) return node.startLine;
   const file = project.getNodesByName(path.posix.basename(node.filePath)).find((one) => one.kind === 'file' && one.filePath === node.filePath);
   if (!file || file.endLine === lines.length) return null;
@@ -183,10 +212,11 @@ export function addProjectNote(projectRoot: string, text: string): ProjectNote {
 export function addNote(project: Project, name: string, text: string, inFile?: string): SymbolNote {
   const root = project.getProjectRoot();
   const written = newNote(text);
-  const wanted = name.split(/\.|::|#/).pop()!;
+  const asked = name.split(/\.|::|#/);
+  const wanted = asked.at(-1)!;
   const found = project.getNodesByName(wanted).filter((node) =>
     !['file', 'import', 'export'].includes(node.kind) &&
-    (name === wanted || node.qualifiedName.replace(/::|#/g, '.').endsWith(name.replace(/::|#/g, '.'))) &&
+    (name === wanted || node.qualifiedName.replace(/::|#/g, '.').split('.').slice(-asked.length).join('.') === asked.join('.')) &&
     (!inFile || node.filePath === inFile || node.filePath.endsWith(`/${inFile}`)));
   // The answer that would show the note must not lead to the value of a key.
   if (found.some(isConfigLeafNode)) throw new Error(`${name} is a configuration key, which takes no notes.`);
@@ -197,6 +227,8 @@ export function addNote(project: Project, name: string, text: string, inFile?: s
   const node = found[0]!;
   const lines = linesOnDisk(root, node);
   if (!lines) throw new Error(`${node.filePath} cannot be read.`);
+  // The index would say which lines are the symbol's as they stood before the edit.
+  if (fileDrift(project, node.filePath) !== 'current') throw new Error(`${node.filePath} changed after it was last indexed. Run "nervura sync" first.`);
   const note: SymbolNote = {
     ...written,
     name: node.name,

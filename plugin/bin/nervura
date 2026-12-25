@@ -11,11 +11,12 @@ set -eu
 hook=
 notes="${HOME:-}/.nervura/notes"
 # Whether the call names a file that holds a function with a note, or shows the
-# name of one, which the code printed may call.
+# name of one, which the code printed may call. The keys of the call are left
+# out: a function named "command" would be in every one.
 noted() {
   [ -d "$notes" ] || return 1
-  names="$(sed -n -e 's/.*,"name":"\([^"]*\)".*/\1/p' -e 's/.*"file":"\([^"]*\)".*/\1/p' "$notes"/*.jsonl | sed 's|.*/||' | sort -u)"
-  [ -n "$names" ] && printf '%s' "$call" | LC_ALL=C grep -qF -- "$names"
+  names="$(sed -n -e h -e 's/.*,"name":"\([^"]*\)".*/\1/p' -e g -e 's/.*"file":"\([^"]*\)".*/\1/p' "$notes"/*.jsonl | sed 's|.*/||' | sort -u)"
+  [ -n "$names" ] && printf '%s' "$call" | LC_ALL=C sed 's/"[A-Za-z_]*"://g' | LC_ALL=C grep -qF -- "$names"
 }
 if [ "${1:-}" = grep-hook ]; then
   hook=1
@@ -24,9 +25,13 @@ if [ "${1:-}" = grep-hook ]; then
   # Codex runs this after every shell command, and Claude Code after every file
   # read: what cannot lead to a note ends here, before Nervura starts.
   [ "${CODEGRAPH_NO_GREP_HOOK:-}" != 1 ] || exit 0
+  case "${2:-}" in
+    session) [ -d "$notes" ] || [ -d "${HOME:-}/.nervura/indexes" ] || exit 0 ;;
+    read | cat | nl | sed | head | tail) [ -d "$notes" ] || exit 0 ;;
+  esac
   call="$(cat)"
   case "${2:-}" in
-    session) [ -n "$(find "$notes" -name '*.jsonl' -size +0 2>/dev/null)" ] || exit 0 ;;
+    session) ;;
     read | cat | nl | sed | head | tail) noted || exit 0 ;;
     *) case "$call" in *[gG]rep* | *"rg "*) ;; *) noted || exit 0 ;; esac ;;
   esac

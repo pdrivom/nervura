@@ -115,9 +115,19 @@ describe.runIf(process.platform !== 'win32')('plugin launcher', () => {
     fs.writeFileSync(path.join(notes, 'q.jsonl'), '{"id":"2","file":"src/b.ts"}\n{"id":"3","file":"src/a.ts"}\n');
     expect(hook({}, read, 'read')).toEqual({ ...silent, stdout: 'ran grep-hook read\n' });
     expect(hook({}, read.replace('a.ts', 'c.ts'), 'read')).toEqual(silent);
+    // A new session is told how to leave a first note, where there is an index.
+    fs.rmSync(notes, { recursive: true });
+    expect(hook({}, '{}', 'session')).toEqual(silent);
+    fs.mkdirSync(path.join(env.HOME!, '.nervura', 'indexes'));
+    expect(hook({}, '{}', 'session')).toEqual({ ...silent, stdout: 'ran grep-hook session\n' });
+    fs.mkdirSync(notes);
     // A caller of the noted function, in a file of its own.
     fs.writeFileSync(path.join(notes, 'q.jsonl'), '{"id":"2","text":"x","date":"d","name":"parseToken","qualifiedName":"A::parseToken","file":"src/b.ts"}\n');
     expect(hook({}, read.replace('grep x', 'x\\nparseToken(y)'), 'read')).toEqual({ ...silent, stdout: 'ran grep-hook read\n' });
+    expect(hook({}, read, 'read')).toEqual(silent);
+    // The noted file, read in a part that does not name the function; and a name every call has as a key.
+    expect(hook({}, read.replace('a.ts', 'b.ts'), 'read')).toEqual({ ...silent, stdout: 'ran grep-hook read\n' });
+    fs.writeFileSync(path.join(notes, 'q.jsonl'), '{"id":"2","text":"x","date":"d","name":"content","qualifiedName":"content","file":"src/b.ts"}\n');
     expect(hook({}, read, 'read')).toEqual(silent);
     // Nor does the program itself fail aloud, such as one too old to know the hook.
     const runtime = path.join(env.HOME!, '.nervura', 'runtime');

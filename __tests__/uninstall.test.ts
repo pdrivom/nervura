@@ -243,6 +243,22 @@ describe.runIf(process.platform !== 'win32')('nervura uninstall', () => {
     expect(tree(home)).toEqual([]);
   });
 
+  it('leaves the notes when only the index goes, and still lists and removes them', () => {
+    run('init', '--yes', project);
+    // Written right after an edit the index has not seen.
+    const file = path.join(project, fs.readdirSync(project).find((name) => name.endsWith('.ts'))!);
+    fs.writeFileSync(file, `// one\n// two\n${fs.readFileSync(file, 'utf8')}`);
+    expect(run('note', 'add', 'here', 'Says where.', '--path', project).status).toBe(0);
+    run('sync', project);
+    expect(run('note', 'list', '--path', project).stdout).not.toContain('check again');
+    expect(run('uninit', '--force', project).stdout).toContain('1 note stays');
+    expect(run('note', 'add', '--project', 'Use pnpm.', '--path', project).status).toBe(0);
+    const listed = run('note', 'list', '--path', project).stdout;
+    expect(listed).toMatch(/Use pnpm[^]*Says where[^]*no index here/);
+    for (const [, id] of listed.matchAll(/note ([0-9a-f]{8})/g)) expect(run('note', 'remove', id!, '--path', project).status).toBe(0);
+    expect(run('note', 'list', '--path', project).stdout).toBe('No notes.\n');
+  });
+
   it('keeps the folder a link of the user led to, and says where it is', () => {
     const elsewhere = path.join(base, 'elsewhere');
     const photo = path.join(elsewhere, 'indexes', 'photos', 'v');
