@@ -939,7 +939,7 @@ program
  */
 program
   .command('uninstall')
-  .description('Remove everything Nervura stored on this computer: every index, background servers, git hooks and the downloaded program')
+  .description('Remove everything Nervura stored on this computer: every index and note, background servers, git hooks and the downloaded program')
   .option('-y, --yes', 'Skip the confirmation prompt')
   .action(async (options: { yes?: boolean }) => {
     try {
@@ -947,7 +947,9 @@ program
       const { uninstall } = await import('../uninstall');
       if (!options.yes) {
         const projects = indexedProjects();
-        console.log(`This stops Nervura's servers and permanently deletes ${nervuraHome()}, with ${projects.length} project index${projects.length === 1 ? '' : 'es'}:`);
+        const noteCount = (await import('../notes')).countNotes();
+        const noted = noteCount > 0 ? ` and ${noteCount} note${noteCount === 1 ? '' : 's'} you or an agent wrote, which cannot be rebuilt` : '';
+        console.log(`This stops Nervura's servers and permanently deletes ${nervuraHome()}, with ${projects.length} project index${projects.length === 1 ? '' : 'es'}${noted}:`);
         for (const { project } of projects) console.log(`  ${printable(project)}`);
         if (!process.stdin.isTTY) {
           error('Nothing was removed. Run it again with --yes to confirm.');
@@ -1920,14 +1922,14 @@ program
  * codegraph grep-hook  (hidden)
  *
  * A `PostToolUse` hook for Claude Code and Codex: after a grep for a name it
- * adds which function each call stands in. See ../mcp/grep-hook.
+ * adds which function each call stands in, and it delivers notes. See ../mcp/grep-hook.
  */
 program
-  .command('grep-hook [program]', { hidden: true })
-  .description('PostToolUse hook (Claude Code, Codex): say which function each call a grep printed stands in (reads the tool call as JSON on stdin)')
-  .action(async (searchProgram: string | undefined) => {
+  .command('grep-hook [program] [command]', { hidden: true })
+  .description('PostToolUse and SessionStart hook (Claude Code, Codex): say which function each call a grep printed stands in, and what notes there are on the code shown and on the project (reads the event as JSON on stdin)')
+  .action(async (searchProgram: string | undefined, command: string | undefined) => {
     const { runGrepHook } = await import('../mcp/grep-hook');
-    await runGrepHook(searchProgram);
+    await runGrepHook(searchProgram, command);
   });
 
 /**
@@ -3173,10 +3175,10 @@ program
 const CLI_CYCLE_FILES_SHOWN = 12;
 
 /**
- * nervura note: what someone learned about one symbol, kept in the user's home
- * folder and never in the project.
+ * nervura note: what someone learned about one symbol or decided about the
+ * project, kept in the user's home folder and never in the project.
  */
-const note = program.command('note').description('Keep short notes on symbols, outside the project');
+const note = program.command('note').description('Keep short notes on symbols or the project, outside the project, for the next agent');
 
 async function withNotes(pathArg: string | undefined, run: (cg: import('../index').CodeGraph, notes: typeof import('../notes')) => void): Promise<void> {
   const projectPath = resolveProjectPath(pathArg);
@@ -3195,14 +3197,21 @@ async function withNotes(pathArg: string | undefined, run: (cg: import('../index
 }
 
 note
-  .command('add <symbol> <text>')
-  .description('Write a note on a function, method, class or other symbol')
+  .command('add <symbol> [text]')
+  .description('Write a note on a function, method, class or other symbol, or with --project "<text>" on the project')
+  .option('--project', 'The note is about the project: give its text alone')
   .option('-p, --path <path>', 'Project path')
   .option('-f, --file <file>', 'The file that defines it, when several symbols share the name')
-  .action((symbol: string, text: string, options: { path?: string; file?: string }) =>
+  .action((symbol: string, text: string | undefined, options: { path?: string; file?: string; project?: boolean }) =>
     withNotes(options.path, (cg, notes) => {
+      if (options.project) {
+        if (text !== undefined) throw new Error('With --project, give the text of the note alone, in quotes.');
+        success(`Saved note ${notes.addProjectNote(cg.getProjectRoot(), symbol).id} on the project`);
+        return;
+      }
+      if (text === undefined) throw new Error('Give a symbol and the text of the note, or --project and the text.');
       const added = notes.addNote(cg, symbol, text, options.file);
-      success(`Note ${added.id} on ${added.qualifiedName} (${added.file})`);
+      success(`Saved note ${added.id} on ${added.qualifiedName} (${added.file})`);
     }));
 
 note
@@ -3211,9 +3220,9 @@ note
   .option('-p, --path <path>', 'Project path')
   .action((options: { path?: string }) =>
     withNotes(options.path, (cg, notes) => {
-      const all = notes.readNotes(cg);
+      const all = [...notes.storedNotes(cg.getProjectRoot()).filter((one) => !('hash' in one)), ...notes.readNotes(cg)];
       if (all.length === 0) console.log('No notes.');
-      for (const one of all) console.log(`${one.id} ${notes.describeNotes([one]).slice(2)}`);
+      for (const one of all) console.log(notes.describeNote(one));
     }));
 
 note

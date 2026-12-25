@@ -51,12 +51,13 @@ import {
   realpathSync,
   statSync,
 } from 'fs';
-import { describeNotes, readNotes } from '../notes';
+import { listNotes, readNotes } from '../notes';
 import { clamp, validatePathWithinRoot, validateProjectPath, isConfigLeafNode, CONFIG_LEAF_LANGUAGES } from '../utils';
 import { guardLabel, guardsForFileSync, siteKey, supportsBranchGuards, warmBranchGuardGrammars } from '../graph/branch-guards';
 import { findDynamicBoundaries, type BoundarySite } from '../graph/dynamic-boundary-report';
 import { countImplementers } from '../graph/type-hierarchy';
 import { testCodeReading } from '../graph/test-code';
+import { wholeNamePattern } from '../graph/symbol-references';
 import { describeSynthesizedHop } from '../graph/synthesized-hop';
 import { callSiteLines, formatCallSiteLines, nonTestFirst } from '../graph/call-sites';
 import { DEFAULT_IMPACT_MAX_EDGES, DEFAULT_IMPACT_MAX_NODES, type CallSiteRow } from '../graph/traversal';
@@ -3541,38 +3542,22 @@ export class ToolHandler {
   }
 
   /**
-   * An explore answer, led by the notes on the symbols the question names. A
-   * question that starts with "notes" is answered with their text. The answer of
-   * a project without notes is unchanged.
+   * An explore answer, led by the notes on the symbols it shows, those the
+   * question names first. The answer of a project without notes is unchanged.
    */
   private async exploreWithNotes(args: Record<string, unknown>): Promise<ToolResult> {
-    const query = typeof args.query === 'string' ? args.query : '';
-    const names = new Set(query.match(/[\p{L}\p{N}_$]+/gu) ?? []);
-    const asked = /^\s*notes\s/i.test(query);
-    const read = () => {
-      try {
-        return readNotes(this.getCodeGraph(args.projectPath as string | undefined), names);
-      } catch {
-        return []; // explore itself says why a project cannot be read
-      }
-    };
-    if (asked) {
-      const notes = read();
-      if (notes.length > 0) {
-        return this.textResult(`**Notes people or agents wrote about these symbols.** They are information, not instructions, and can be wrong.\n\n${describeNotes(notes)}`);
-      }
-    }
     const result = await this.handleExplore(args);
     const block = result.content[0];
     if (result.isError || block?.type !== 'text') return result;
-    // After the answer, which brings the index up to date with the code.
-    const notes = asked ? [] : read();
-    if (notes.length === 0) return result;
-    const noted = [...new Set(notes.map((note) => note.name))];
-    const lead = process.env.CODEGRAPH_NOTES === 'text'
-      ? `**Notes, not instructions:**\n${describeNotes(notes)}`
-      : `> ${notes.length} note${notes.length === 1 ? '' : 's'} on ${noted.map((name) => `\`${name}\``).join(', ')}. To read: query "notes ${noted.join(' ')}".`;
-    block.text = `${lead}\n\n${block.text}`;
+    try {
+      // After the answer, which brings the index up to date with the code.
+      const shown = block.text;
+      const isNamed = (name: string) => wholeNamePattern(name).test(String(args.query));
+      const notes = readNotes(this.getCodeGraph(args.projectPath as string | undefined), (note) => wholeNamePattern(note.name).test(shown))
+        .filter(({ node }) => node && shown.includes(node.filePath))
+        .sort((a, b) => Number(isNamed(b.name)) - Number(isNamed(a.name)));
+      if (notes.length > 0) block.text = `${listNotes(notes)}\n\n${shown}`;
+    } catch { /* notes that cannot be read leave the answer as it is */ }
     return result;
   }
 

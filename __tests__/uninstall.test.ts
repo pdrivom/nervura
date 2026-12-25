@@ -230,10 +230,17 @@ describe.runIf(process.platform !== 'win32')('nervura uninstall', () => {
 
   it('asks first, and removes nothing without an answer', () => {
     run('init', '--yes', project);
+    expect(run('uninstall').stdout).not.toContain('note');
+    expect(run('note', 'add', 'here', 'Says where.', '--path', project).status).toBe(0);
+    expect(run('note', 'add', '--project', 'Use pnpm.', '--path', project).status).toBe(0);
     const refused = run('uninstall');
     expect(refused.status).toBe(1);
     expect(refused.stdout).toContain(project);
+    expect(refused.stdout).toContain('2 notes');
     expect(fs.existsSync(path.join(home, '.nervura', 'indexes'))).toBe(true);
+    expect(run('note', 'list', '--path', project).stdout.trim().split('\n')).toHaveLength(2);
+    expect(run('uninstall', '--yes').status).toBe(0);
+    expect(tree(home)).toEqual([]);
   });
 
   it('keeps the folder a link of the user led to, and says where it is', () => {

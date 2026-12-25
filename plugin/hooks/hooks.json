@@ -1,5 +1,5 @@
 {
-  "description": "After an agent's grep for a name or a few, add a note saying which function each call stands in. Set CODEGRAPH_NO_GREP_HOOK=1 to turn it off.",
+  "description": "After an agent's grep for a name or a few, add a note saying which function each call stands in. After a search or a file read, and when a session starts, add the notes people and agents left with `nervura note`. Set CODEGRAPH_NO_GREP_HOOK=1 to turn it off.",
   "hooks": {
     "PostToolUse": [
       {
@@ -34,6 +34,46 @@
               "git"
             ],
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(cat *)",
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/nervura",
+            "args": [
+              "grep-hook",
+              "cat"
+            ],
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(sed *)",
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/nervura",
+            "args": [
+              "grep-hook",
+              "sed"
+            ],
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(head *)",
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/nervura",
+            "args": [
+              "grep-hook",
+              "head"
+            ],
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(tail *)",
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/nervura",
+            "args": [
+              "grep-hook",
+              "tail"
+            ],
+            "timeout": 5
           }
         ]
       },
@@ -45,6 +85,36 @@
             "command": "${CLAUDE_PLUGIN_ROOT}/bin/nervura",
             "args": [
               "grep-hook"
+            ],
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Read",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/nervura",
+            "args": [
+              "grep-hook",
+              "read"
+            ],
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/nervura",
+            "args": [
+              "grep-hook",
+              "session"
             ],
             "timeout": 5
           }

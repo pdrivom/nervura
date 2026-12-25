@@ -23,6 +23,7 @@ Nervura indexes a repository into a small SQLite graph of symbols, calls and fil
 - **No stale answers after an edit.** A question asked right after an edit waits for that file to be indexed.
 - **Cheap worktrees.** A new git worktree starts from a copy of another worktree's index. On Django that took about 5 seconds and 40 MB, against about 21 seconds and 186 MB for a full build.
 - **Help inside a search.** When an agent greps for a name or a few, a hook adds a short note saying which function each call stands in, so the agent does not open the files to find out. It stays silent when it has nothing to add. It never blocks or changes a tool call; the agent waits about half a second for it, and 5 seconds at the very most. `CODEGRAPH_NO_GREP_HOOK=1` turns it off. In Codex you approve it once with `/hooks`. Antigravity has no way for a hook to add a note, so it has none there.
+- **Notes for the next agent.** `nervura note add parseToken "ids arrive padded"` keeps a short note on a function, and `nervura note add --project "use pnpm, not npm"` one on the project. The next agent gets the first when it searches for, reads or asks about that function, marked "check again" once the code has changed, and the second when its session starts. Notes stay in your home folder, shared by the repository's worktrees and by Claude Code and Codex. In Antigravity only the notes on functions arrive, with the answers of `nervura_explore`.
 - **Nothing in the way.** No blocked tools, no telemetry, no background model calls.
 
 ## Measured
@@ -68,7 +69,7 @@ Then build the graph for a project with the plugin's `setup` skill (`/nervura:se
 
 ## Uninstall
 
-Run the plugin's `setup` skill (`/nervura:setup` in Claude Code) and ask it to uninstall Nervura from this computer. It runs `nervura uninstall`, which lists what it will delete, stops the background servers, and removes every index, the git hooks, the temporary sockets and the downloaded program. Nothing else in your projects changes.
+Run the plugin's `setup` skill (`/nervura:setup` in Claude Code) and ask it to uninstall Nervura from this computer. It runs `nervura uninstall`, which lists what it will delete, stops the background servers, and removes every index, every note, the git hooks, the temporary sockets and the downloaded program. Nothing else in your projects changes.
 
 Then remove the plugin itself, or the next session downloads Nervura again:
 
@@ -100,11 +101,11 @@ nervura callers someFunction
 nervura serve --mcp
 ```
 
-Everything Nervura stores is in `~/.nervura/`, one index for each checkout, so your projects stay as they are. The MCP tool is `nervura_explore`. Nervura can sit beside a CodeGraph install without touching it. <!-- rebrand-keep --> Settings still use `CODEGRAPH_` environment variables, as the engine does. For the commands, run `nervura --help`.
+Everything Nervura stores is in `~/.nervura/`, one index for each checkout and one file of notes for each repository, so your projects stay as they are. The MCP tool is `nervura_explore`. Nervura can sit beside a CodeGraph install without touching it. <!-- rebrand-keep --> Settings still use `CODEGRAPH_` environment variables, as the engine does. For the commands, run `nervura --help`.
 
 ## Where it is going
 
-Next is a layer of lessons: short, reviewed notes tied to symbols and flagged when the code they describe changes. It ships only if it measurably helps. Details and the rules we hold ourselves to are in [ROADMAP.md](ROADMAP.md).
+Next is measuring the notes: they ship only if they beat the same text in a file every session loads. Details and the rules we hold ourselves to are in [ROADMAP.md](ROADMAP.md).
 
 ## Privacy
 

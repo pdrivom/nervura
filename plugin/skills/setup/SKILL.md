@@ -25,7 +25,8 @@ To remove it from one project, run `<plugin>/bin/nervura uninit --force <project
 To remove it from the computer:
 
 1. Run `<plugin>/bin/nervura uninstall`. Without `--yes` it deletes nothing and lists
-   the projects whose graphs would go. Show the user that list and ask them to confirm.
+   the projects whose graphs would go and how many notes go with them, which cannot be
+   rebuilt. Show the user that and ask them to confirm.
 2. Run `<plugin>/bin/nervura uninstall --yes`.
 3. Give the user the command it prints for removing the plugin from this app. Until they
    run it, the next session downloads Nervura again.

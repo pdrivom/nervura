@@ -11,10 +11,11 @@
 
 ## Next
 
-1. **Lessons learned.** Markdown notes in the user's own repository, tied to symbols, reviewed like code,
-   and marked "check again" when the symbol changes. We found no public measurement showing that such
-   notes help an agent, so a small one must show it before this ships.
-   The first version adds only "1 note" to an answer about that symbol, and sends the text when asked.
+1. **Lessons learned.** Short notes on a symbol or the project, kept in the user's home folder and marked
+   "check again" when the symbol changes. We found no public measurement showing that such
+   notes help an agent, so a small one must show it before this ships: they must beat the same notes in a
+   file every session loads. The first version only said "1 note" in an answer, and agents that search and
+   read files never saw it, so the text now comes with the search, the read or the start of the session.
    Notes are written on purpose. Memory taken from chat transcripts records guesses as facts, and
    transcripts hold private text that must not reach a repository.
 2. **Agents that search first.** On short tasks agents often use text search and never ask the graph.

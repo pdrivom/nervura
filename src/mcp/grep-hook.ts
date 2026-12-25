@@ -3,18 +3,23 @@
  * agent's grep for a name, or a few, it adds a short note saying which function each
  * call stands in, so the agent does not open the files to find out.
  *
+ * It also delivers the notes people and agents wrote (./note-hook): after a
+ * search, after a file read, and, as a SessionStart hook, when a session starts.
+ *
  * It only ever adds text. Whatever goes wrong (no index, a rebuild, a locked
  * database, input it does not know, its own time limit) ends in silence.
  *
  * The repository is untrusted, so the note holds names, paths and line numbers
  * and never a line of a file, and nothing in it can start a line of its own.
+ * A note someone wrote is quoted, on one line.
  */
 import * as fs from 'fs';
 import * as path from 'path';
 import { Worker, isMainThread, parentPort, workerData } from 'worker_threads';
 import type CodeGraph from '../index';
-import { findNearestCodeGraphRoot } from '../directory';
+import { findNearestCodeGraphRoot, isPrivateFolder } from '../directory';
 import type { Language, Node } from '../types';
+import { plainName, plainPath } from '../utils';
 import type { Site } from './explore-callers';
 import type { OutlineContext, SourceFile } from './explore-outline';
 
@@ -30,7 +35,7 @@ const LOCK_WAIT_MS = 100;
 const MAX_INPUT_CHARS = 2_000_000;
 const MAX_COMMAND_CHARS = 10_000;
 /** What is read of a grep's output. */
-const MAX_OUTPUT_CHARS = 200_000;
+export const MAX_OUTPUT_CHARS = 200_000;
 const MAX_ROW_CHARS = 2_000;
 /**
  * The resolver's score from which a call of a shared name is surely one definition's: its type, its import or its
@@ -64,7 +69,7 @@ const SHORT_WITH_VALUE = { grep: 'ABCmdDef', rg: 'ABCMmdefgtTjrE' };
 const LONG_WITH_VALUE = /^--(regexp|file|include|exclude|exclude-dir|glob|iglob|type|type-not|max-count|max-depth|context|after-context|before-context)$/;
 
 /** The words of each command in a shell line that is not fed by a pipe. Reads each character once. */
-function commandsOf(line: string): string[][] {
+export function commandsOf(line: string): string[][] {
   const commands: string[][] = [];
   let words: string[] = [];
   let word: string | null = null;
@@ -156,9 +161,9 @@ function grepOf(words: readonly string[]): { program: string; pattern: string; o
   return pattern === null ? null : { program: program === 'rg' || program === 'git' ? program : 'grep', pattern, operands };
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+export const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
-function outputOf(response: unknown): string | null {
+export function outputOf(response: unknown): string | null {
   if (typeof response === 'string') return response;
   if (!isRecord(response)) return null;
   // Claude Code: Bash gives `stdout`; Grep gives `content`, or `filenames` alone.
@@ -170,6 +175,19 @@ function outputOf(response: unknown): string | null {
 const OPENING_CD = /^\s*cd\s+(?:'([^']+)'|"([^"$`\\]+)"|([^\s'"$`\\;&|<>(){}[\]*?~#!-][^\s'"$`\\;&|<>(){}[\]*?~#!]*))\s*(&&|;|\n)/;
 /** Anything else that may run a command in another folder, whose output then names files the hook cannot place. */
 const OTHER_FOLDER = /(?:^|[^\w./-])(?:cd|pushd|popd|chdir|eval|git\s+(?:-c\s+\S+\s+|-\S+\s+){0,5}(?:-C|--git-dir|--work-tree))(?![\w./-])|(?:^|[^\w.-])(?:ba|z|da|k)?sh\s+-\w{0,9}c(?![\w./-])/;
+
+/** The folders a command's paths may be relative to, likeliest first, or null when that cannot be told. */
+export function foldersOf(command: string, cwd: string): string[] | null {
+  if (command.length > MAX_COMMAND_CHARS) return null;
+  const start = OPENING_CD.exec(command);
+  if (OTHER_FOLDER.test(command.slice(start?.[0].length ?? 0))) return null;
+  if (!start) return [cwd];
+  // The host may give the folder from before the `cd` or from after it, which only an absolute path settles.
+  const written = start[1] ?? start[2] ?? start[3]!;
+  const folder = path.resolve(cwd, written);
+  if (fs.existsSync(folder)) return path.isAbsolute(written) ? [folder] : [...new Set([folder, cwd])];
+  return start[4] === '&&' ? [cwd] : null;
+}
 
 /**
  * The names a tool call searched for, or null when it did anything else.
@@ -185,16 +203,9 @@ export function searchIn(input: unknown, program?: string): Search | null {
     const names = namesInPattern(pattern);
     return names.length === 0 || names.length > MAX_NAMES ? null : { names, bases: [input.cwd], operands: typeof searched === 'string' ? [searched] : [], declares: declares(pattern), output };
   }
-  if (input.tool_name !== 'Bash' || typeof command !== 'string' || command.length > MAX_COMMAND_CHARS) return null;
-  const start = OPENING_CD.exec(command);
-  if (OTHER_FOLDER.test(command.slice(start?.[0].length ?? 0))) return null;
-  let bases = [input.cwd];
-  if (start) {
-    // The host may give the folder from before the `cd` or from after it, which only an absolute path settles.
-    const folder = path.resolve(input.cwd, start[1] ?? start[2] ?? start[3]!);
-    if (fs.existsSync(folder)) bases = path.isAbsolute(start[1] ?? start[2] ?? start[3]!) ? [folder] : [...new Set([folder, input.cwd])];
-    else if (start[4] !== '&&') return null;
-  }
+  if (input.tool_name !== 'Bash' || typeof command !== 'string') return null;
+  const bases = foldersOf(command, input.cwd);
+  if (!bases) return null;
   const found: Array<{ names: string[]; program: string; operands: string[]; declares: boolean }> = [];
   for (const words of commandsOf(command)) {
     const grep = grepOf(words);
@@ -227,7 +238,7 @@ const pathInside = (root: string, full: string): string | null => {
 };
 
 /** The printed lines that lie in files of the index, or null when none of them does: another project was searched. */
-function readOutput(search: Search, root: string, cg: CodeGraph, readFile: (filePath: string) => SourceFile, call: RegExp, isConfigNode: (node: Node) => boolean): Printed | null {
+export function readOutput(search: Search, root: string, cg: CodeGraph, readFile: (filePath: string) => SourceFile, call: RegExp, isConfigNode: (node: Node) => boolean): Printed | null {
   const printed: Printed = { lines: new Map(), numbered: false, changed: new Set(), unindexed: 0 };
   const known = new Map<string, string | null | 'several'>();
   /** The indexed file a printed path means: null for none, 'several' when it exists below more than one folder. */
@@ -275,9 +286,6 @@ function readOutput(search: Search, root: string, cg: CodeGraph, readFile: (file
 
 /** Text of the repository as part of one line: no character in it can end the line or reorder it. */
 const clean = (text: string) => text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
-/** A name or path the agent may not have seen: a quoted method name can hold a sentence, which is then left out. */
-const plainName = (name: string) => (/^[^\s\p{C}\u2800\u3164\u115F\u1160\uFFA0]{1,80}$/u.test(name) ? name : '(unnamed)');
-const plainPath = (filePath: string) => (/^[^\s\p{C}]{1,200}$/u.test(filePath) ? filePath : '(a file with an odd name)');
 const some = (items: Iterable<string>) => {
   const all = [...items].map((item) => (item.length > 150 ? `${item.slice(0, 149)}…` : item));
   return `${all.slice(0, MAX_NAMED).join(', ')}${all.length > MAX_NAMED ? ` +${all.length - MAX_NAMED}` : ''}`;
@@ -313,19 +321,19 @@ function assemble(head: string, blocks: readonly Block[], closing: (string | fal
 }
 
 /* eslint-disable @typescript-eslint/no-require-imports -- loaded only once there is a search to answer */
-export function noteFor(cg: CodeGraph, root: string, search: Search): string | null {
+function noteFor(cg: CodeGraph, root: string, search: Search, limit: number, listed: Map<string, string>): string | null {
   const { readSourceFile } = require('./explore-outline') as typeof import('./explore-outline');
   const files = new Map<string, SourceFile>();
   const readFile = (filePath: string) => files.get(filePath) ?? files.set(filePath, readSourceFile(cg, root, filePath)).get(filePath)!;
   let note = '';
   for (const name of search.names) {
-    const more = noteOn(cg, root, search, name, readFile, Math.min(MAX_NOTE_CHARS, (search.names.length > 1 ? MAX_NOTES_CHARS : MAX_NOTE_CHARS) - note.length - 2));
+    const more = noteOn(cg, root, search, name, readFile, Math.min(MAX_NOTE_CHARS, limit - note.length - 2), listed);
     if (more) note += `${note && '\n\n'}${more}`;
   }
   return note || null;
 }
 
-function noteOn(cg: CodeGraph, root: string, search: Search, name: string, readFile: (filePath: string) => SourceFile, limit: number): string | null {
+function noteOn(cg: CodeGraph, root: string, search: Search, name: string, readFile: (filePath: string) => SourceFile, limit: number, listed: Map<string, string>): string | null {
   const callers = require('./explore-callers') as typeof import('./explore-callers');
   const { groupBy, shortName } = require('./explore-outline') as typeof import('./explore-outline');
   const { isConfigNode } = require('./explore-targets') as typeof import('./explore-targets');
@@ -346,6 +354,7 @@ function noteOn(cg: CodeGraph, root: string, search: Search, name: string, readF
   const printed = readOutput(search, root, cg, readFile, call, isConfigNode);
   if (!printed) return null;
 
+  const list = (...nodes: Array<Node | null>) => { for (const node of nodes) if (node) listed.set(node.id, node.name); };
   const plainNode = (node: Node): Node => ({ ...node, name: plainName(node.name), qualifiedName: plainName(shortName(node)) });
   const seen = new Set([...printed.changed, ...[...printed.lines.values()].map(({ filePath }) => filePath)]);
   const shownPath = (filePath: string) => (seen.has(filePath) ? filePath : plainPath(filePath));
@@ -369,6 +378,7 @@ function noteOn(cg: CodeGraph, root: string, search: Search, name: string, readF
       const outside = current(method, callers.findCallers(ctx, [method]).sections[0]!.sites.filter((site) => site.filePath !== owner.filePath && !site.named));
       const places = [...groupBy(outside, (site) => site.filePath)]
         .map(([file, sites]) => `${shownPath(file)}:${[...new Set(sites.map((site) => `${site.guess ? '~' : ''}${site.line}`))].join(',')}`);
+      if (places.length > 0) list(owner, method);
       return places.length > 0 ? [{ lines: [`${plainName(method.name)} ← ${places.join(' | ')}`], places: outside.length }] : [];
     });
     return assemble(`Nervura index: calls of the methods of \`${name}\` from other files (tests left out):`, blocks,
@@ -413,14 +423,14 @@ function noteOn(cg: CodeGraph, root: string, search: Search, name: string, readF
 
   // What the grep printed and the note does not list, told by the text alone: whether such a line is a comment
   // or a call the index missed is for the reader to see above, and never for this note to claim.
-  const listed = new Set([...sites, ...sections.flatMap((section) => section.testSites)].map(writtenAt));
+  const placed = new Set([...sites, ...sections.flatMap((section) => section.testSites)].map(writtenAt));
   const unlisted: string[] = [];
   let others = false;
   const calls = new RegExp(call.source, 'gu');
   for (const [place, { filePath, line, text, isCall }] of printed.lines) {
     // A line that defines the name can call it too: `save(n) { return super.save(n); }`.
     const defines = defined.has(place) && (text.match(calls)?.length ?? 0) < 2;
-    if (listed.has(place) || defines || !named.test(text) || isTest({ id: place, filePath, startLine: line } as Node)) continue;
+    if (placed.has(place) || defines || !named.test(text) || isTest({ id: place, filePath, startLine: line } as Node)) continue;
     if (isCall && !isConfigNode(cg.getFile(filePath)! as { language: Language } as Node)) unlisted.push(place);
     else others = true;
   }
@@ -434,7 +444,9 @@ function noteOn(cg: CodeGraph, root: string, search: Search, name: string, readF
   if (unplaced.length > 0) blocks.push(...under(`The index cannot tell which \`${name}\` these call:`, perFile(unplaced, '  ')));
   const next = one ? callers.callersOfCallers(ctx, [...sites, ...unprinted.flatMap((section) => section.sites)]).map((level) => ({ ...level, sites: current(level.caller, level.sites) })) : [];
   const further = next.filter((level) => level.sites.length > 0).flatMap(({ caller, sites: all }) => under(`${shortName(plainNode(caller))} ←`, perFile(all, '  ')).flatMap(({ lines }) => lines));
+  list(...shown.map(({ def }) => def), ...sites.map((site) => site.owner));
   if (elsewhere <= MAX_UNPRINTED) {
+    list(...unprinted.flatMap(({ def, sites: all }) => [def, ...all.map((site) => site.owner)]));
     blocks.push(...unprinted.flatMap(({ def, sites: all }) => under(one ? 'Other calls in the index:' : `Other calls in the index, ${heading(def)}`, perFile(all, '  '))));
   }
   return assemble(`Nervura index: the function each call of \`${name}\` stands in, as function:line (tests left out).`, blocks, [
@@ -452,19 +464,47 @@ function noteOn(cg: CodeGraph, root: string, search: Search, name: string, readF
 /* ------------------------------------------------------------- the process */
 
 if (!isMainThread && isRecord(workerData) && workerData.grepHook) {
-  const { raw, program } = workerData.grepHook as { raw: string; program?: string };
-  parentPort!.postMessage(answer(raw, program));
+  const { raw, program, command } = workerData.grepHook as { raw: string; program?: string; command?: string };
+  parentPort!.postMessage(answer(JSON.parse(raw), program, command));
 }
 
-function answer(raw: string, program?: string): string | null {
-  const search = searchIn(JSON.parse(raw), program);
-  const root = search?.bases.map(findNearestCodeGraphRoot).find((found) => found !== null);
-  if (!search || !root) return null;
+/** What the hook says, as the hosts' output, or null. */
+function answer(input: unknown, program?: string, command?: string): object | null {
+  if (!isRecord(input)) return null;
+  const isStart = input.hook_event_name === 'SessionStart';
+  const text = isStart ? answerStart(input, command) : answerCall(input, program);
+  return text === null ? null : { hookSpecificOutput: { hookEventName: isStart ? 'SessionStart' : 'PostToolUse', additionalContext: text } };
+}
+
+function answerStart(input: Record<string, unknown>, command?: string): string | null {
+  if (typeof input.cwd !== 'string' || !path.isAbsolute(input.cwd) || !isPrivateFolder('notes')) return null;
+  return (require('./note-hook') as typeof import('./note-hook')).notesForSession(input.cwd, command);
+}
+
+function answerCall(input: Record<string, unknown>, program?: string): string | null {
+  const search = searchIn(input, program);
+  // Without a notes folder nothing below is loaded, and a file read opens no index.
+  const notes = isPrivateFolder('notes') ? require('./note-hook') as typeof import('./note-hook') : null;
+  const read = notes?.readIn(input, program) ?? null;
+  const root = (search?.bases ?? read?.files.map((file) => path.dirname(file)) ?? []).map(findNearestCodeGraphRoot).find((found) => found !== null);
+  if (!root || (!search && (require('../notes') as typeof import('../notes')).storedNotes(root).length === 0)) return null;
   const { isRebuildInProgress } = require('./writer-lock') as typeof import('./writer-lock');
   if (isRebuildInProgress(root)) return null;
   const { CodeGraph } = require('../index') as typeof import('../index');
   const cg = CodeGraph.openSync(root, { readOnly: true, busyTimeoutMs: LOCK_WAIT_MS });
-  try { return noteFor(cg, root, search); } finally { cg.close(); }
+  try {
+    const limit = (search?.names.length ?? 0) > 1 ? MAX_NOTES_CHARS : MAX_NOTE_CHARS;
+    const listed = new Map<string, string>();
+    const calls = search && noteFor(cg, root, search, limit, listed);
+    let written: string | null = null;
+    try {
+      written = notes && notes.notesOnCall(cg, root, input, search, listed, read);
+    } catch { /* what the index says stands without them */ }
+    if (!written || !calls) return written ?? calls;
+    const room = limit - written.length - 2;
+    const rest = calls.length <= room ? calls : noteFor(cg, root, search!, room, listed);
+    return rest ? `${written}\n\n${rest}` : written;
+  } finally { cg.close(); }
 }
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -479,26 +519,23 @@ function readStdin(): Promise<string | null> {
   });
 }
 
-/** Run the hook: a note on stdout as the hosts' JSON, or nothing. Never fails, and ends the process. */
-export async function runGrepHook(program?: string): Promise<void> {
+/** Run the hook, for one `program` when the host runs it once for each; `command` is how the agent starts Nervura. A note on stdout as the hosts' JSON, or nothing. Never fails, and ends the process. */
+export async function runGrepHook(program?: string, command?: string): Promise<void> {
   // Killed, not ended: an exit waits for the thread, which can be stuck reading a file.
   setTimeout(() => process.kill(process.pid, 'SIGKILL'), Math.max(1, TIME_LIMIT_MS - process.uptime() * 1000));
   try {
-    const note = process.env.CODEGRAPH_NO_GREP_HOOK === '1' || process.stdin.isTTY ? null : await answerInTime(program);
-    if (note) {
-      const json = JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: note } });
-      await new Promise((resolve) => process.stdout.write(json, resolve));
-    }
+    const note = process.env.CODEGRAPH_NO_GREP_HOOK === '1' || process.stdin.isTTY ? null : await answerInTime(program, command);
+    if (note) await new Promise((resolve) => process.stdout.write(JSON.stringify(note), resolve));
   } catch { /* silent by contract */ }
   process.exit(0);
 }
 
 /** On a thread of its own, so that the time limit holds whatever the search runs into. */
-async function answerInTime(program?: string): Promise<string | null> {
+async function answerInTime(program?: string, command?: string): Promise<object | null> {
   const raw = await readStdin();
   if (raw === null) return null;
   return new Promise((resolve) => {
-    const worker = new Worker(__filename, { workerData: { grepHook: { raw, program } }, stderr: true });
+    const worker = new Worker(__filename, { workerData: { grepHook: { raw, program, command } }, stderr: true });
     worker.on('message', resolve);
     worker.on('error', () => resolve(null));
     worker.on('exit', () => resolve(null));

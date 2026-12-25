@@ -452,6 +452,10 @@ export function normalizePath(filePath: string): string {
   return filePath.replace(/\\/g, '/');
 }
 
+/** A name for one line of text: a quoted method name can hold a sentence, which is then left out. */
+export const plainName = (name: string): string => (/^[^\s\p{C}\u2800\u3164\u115F\u1160\uFFA0]{1,80}$/u.test(name) ? name : '(unnamed)');
+export const plainPath = (filePath: string): string => (/^[^\s\p{C}]{1,200}$/u.test(filePath) ? filePath : '(a file with an odd name)');
+
 const REGEXP_SYNTAX = /[.*+?^${}()|[\]\\]/;
 
 /**

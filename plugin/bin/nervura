@@ -5,18 +5,30 @@
 # stderr only.
 set -eu
 
-# The hook runs after an agent's searches, unasked. It never downloads, says
-# nothing on stderr, and whatever stops this script counts as success.
+# The hook runs after an agent's searches and file reads and at the start of a
+# session, unasked. It never downloads, says nothing on stderr, and whatever
+# stops this script counts as success.
 hook=
+notes="${HOME:-}/.nervura/notes"
+# Whether the call names a file that holds a function with a note.
+noted() {
+  [ -d "$notes" ] || return 1
+  files="$(sed -n 's/.*"file":"\([^"]*\)".*/\1/p' "$notes"/*.jsonl | sed 's|.*/||' | sort -u)"
+  [ -n "$files" ] && printf '%s' "$call" | LC_ALL=C grep -qF -- "$files"
+}
 if [ "${1:-}" = grep-hook ]; then
   hook=1
   exec 2>/dev/null
   trap 'exit 0' EXIT
-  # Codex runs this after every shell command: what holds no search ends here,
-  # before any other program starts.
+  # Codex runs this after every shell command, and Claude Code after every file
+  # read: what cannot lead to a note ends here, before Nervura starts.
   [ "${CODEGRAPH_NO_GREP_HOOK:-}" != 1 ] || exit 0
   call="$(cat)"
-  case "$call" in *[gG]rep* | *"rg "*) ;; *) exit 0 ;; esac
+  case "${2:-}" in
+    session) [ -n "$(find "$notes" -name '*.jsonl' -size +0 2>/dev/null)" ] || exit 0 ;;
+    read | cat | sed | head | tail) noted || exit 0 ;;
+    *) case "$call" in *[gG]rep* | *"rg "*) ;; *) noted || exit 0 ;; esac ;;
+  esac
 fi
 
 PLUGIN="$(cd "$(dirname "$0")/.." && pwd)"
