@@ -153,7 +153,7 @@ const readerOf = (ctx: OutlineContext) => (filePath: string): readonly string[] 
 function findCallers(ctx: OutlineContext, definitions: readonly Node[]): FoundCallers {
   const { cg, isTest } = ctx;
   const readLines = readerOf(ctx);
-  const inTest = (site: Site) => isTest(site.owner ?? ({ filePath: site.filePath, startLine: site.line } as Node));
+  const inTest = (site: Site) => isTest(site.owner ?? ({ id: `${site.filePath}:${site.line}`, filePath: site.filePath, startLine: site.line } as Node));
   const sameName = cg.getNodesByName(definitions[0]!.name);
   const incoming = groupBy(cg.getIncomingEdgesTo(sameName.map((node) => node.id), CALL_KINDS), (edge) => edge.target);
 
@@ -192,6 +192,7 @@ function findCallers(ctx: OutlineContext, definitions: readonly Node[]): FoundCa
       const isPlaced = placed.has(`${site.filePath}:${site.line}`);
       if (!isPlaced && !receivers.has(receiverOf(written) ?? '')) continue;
       if (!isPlaced) sites.push(site);
+      placed.add(`${site.filePath}:${site.line}`);
       unplaced.delete(site);
     }
     const held = new Set(sites.map((site) => site.filePath));
@@ -223,6 +224,7 @@ export function renderCallers(ctx: OutlineContext, targets: CallerTargets): { te
   const room = ctx.maxChars - CLOSING_CHARS - MOVED_RESERVE_CHARS;
   let used = 0;
   const leftOut: Site[] = [];
+  const unnamed: Section[] = [];
   const add = (line: string): boolean => {
     if (used + line.length + 1 > room) return false;
     used += line.length + 1;
@@ -237,21 +239,28 @@ export function renderCallers(ctx: OutlineContext, targets: CallerTargets): { te
 
   if (targets.ownerNotFound) add(`No \`${targets.name}\` in the index. A guess: these are the definitions of \`${definitions[0]!.name}\`.`);
   else if (definitions.length > SECTIONS_WITHOUT_CALLERS) add(`${definitions.length} definitions of \`${targets.name}\`; name its class to get one.`);
-  for (const { def, sites, testSites, importedOnly, inherited } of sections) {
+  for (const section of sections) {
+    const { def, sites, testSites, importedOnly, inherited } = section;
     const line = readLines(def.filePath)?.[def.startLine - 1]?.trim();
     const listed = sites.length > 0 ? sites : testSites;
-    add(`${out.length > 0 ? '\n' : ''}${clip(`${shortName(def)} — ${def.filePath}:${def.startLine}-${def.endLine}${line ? `  ${line}` : ''}`, 300)}\n${listed.length === 0 ? 'No call in the index is tied to it.'
+    const headed = add(`${out.length > 0 ? '\n' : ''}${clip(`${shortName(def)} — ${def.filePath}:${def.startLine}-${def.endLine}${line ? `  ${line}` : ''}`, 300)}\n${listed.length === 0 ? 'No call in the index is tied to it.'
       : `Called from ${plural(listed.length, 'place')} in ${plural(new Set(listed.map((site) => site.filePath)).size, 'file')}${sites.length === 0 ? ', all in tests' : ''}:`}`);
+    // Without its heading, a place would read as a call of the definition above.
+    if (!headed) {
+      unnamed.push(section);
+      leftOut.push(...listed);
+      continue;
+    }
     addSites(listed);
-    if (sites.length > 0 && testSites.length > 0) add(listLine(`Tests, ${plural(testSites.length, 'place')}`, [...new Set(testSites.map((site) => site.filePath))], 300));
+    if (sites.length > 0 && testSites.length > 0 && !add(listLine(`Tests, ${plural(testSites.length, 'place')}`, [...new Set(testSites.map((site) => site.filePath))], 300))) leftOut.push(...testSites);
     if (importedOnly.length > 0) add(listLine('Imported, with no call found', importedOnly, 300));
     for (const { base, sites: through } of inherited) {
       if (through.length === 0) continue;
-      add(`It overrides ${shortName(base)} ${base.filePath}:${base.startLine}; calls tied to that may land here:`);
-      addSites(through);
+      if (add(`It overrides ${shortName(base)} ${base.filePath}:${base.startLine}; calls tied to that may land here:`)) addSites(through);
+      else leftOut.push(...through);
     }
   }
-  if (sections.length === 1) for (const line of nextCallers(ctx, sections[0]!.sites)) if (!add(line)) break;
+  const nextLevelCut = sections.length === 1 && !nextCallers(ctx, sections[0]!.sites).every(add);
 
   const everySite = read.flatMap((section) => [...section.sites, ...section.inherited.flatMap((i) => i.sites)]);
   const closing = [
@@ -259,7 +268,9 @@ export function renderCallers(ctx: OutlineContext, targets: CallerTargets): { te
     uncalled.length > 0 ? listLine(`No call tied to (${uncalled.length})`, placesOf(uncalled), 300) : '',
     definitions.length > MAX_DEFINITIONS ? `Incomplete: ${definitions.length - MAX_DEFINITIONS} more definitions were not read.` : '',
     leftOut.length > 0 ? listLine(`Incomplete: ${plural(leftOut.length, 'place')} not listed, for size`,
-      [...groupBy(leftOut, (site) => site.filePath)].map(([file, all]) => `${file} (${all.length})`), 300) : '',
+      [...groupBy(leftOut, (site) => site.filePath)].map(([file, all]) => `${file} (${all.length})`), 200) : '',
+    unnamed.length > 0 ? listLine(`Definitions with no list, for size (${unnamed.length})`, placesOf(unnamed), 200) : '',
+    nextLevelCut ? 'Incomplete: who calls those is cut, for size.' : '',
     loose.length + unread > 0 ? listLine(`May or may not be it, the index cannot tell, tests left out (${loose.length}${unread > 0 ? ` of the first ${MAX_UNLINKED} read, ${unread} more` : ''})`,
       [...groupBy(loose, ([, written]) => (/^[\p{L}\p{N}_$.:?!>-]+$/u.test(written) ? `${clip(written, 60)} ` : ''))]
         .map(([written, all]) => `${written}${all[0]![0].filePath}:${all[0]![0].line}${all.length > 1 ? ` +${all.length - 1}` : ''}`), 400) : '',

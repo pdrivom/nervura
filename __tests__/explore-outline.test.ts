@@ -431,6 +431,17 @@ describe('hostile input', () => {
 });
 
 describe('hostile lines of other languages', () => {
+  it('reads a Rust file once, however many of its functions are called', async () => {
+    const steps = Array.from({ length: 3000 }, (_, i) => `pub fn step_${i}(x: u32) -> u32 {\n${'    let q = 1;\n'.repeat(38)}    x\n}\n`);
+    await index({
+      'src/steps.rs': steps.join(''),
+      'src/go.rs': `use crate::steps::*;\npub fn run_all() {\n${steps.map((_, i) => `    step_${i}(1);\n`).join('')}}\npub fn other_thing() { run_all(); }\n`,
+    });
+    const started = Date.now();
+    expect(await explore('run_all other_thing')).toContain('run_all');
+    expect(Date.now() - started).toBeLessThan(3000);
+  }, 60_000);
+
   it('reads a line of many comments, or of many spaces, in one pass', async () => {
     const start = performance.now();
     expect(codeLines([`${'/**/'.repeat(1_000_000)}x`, 'y'], 'typescript')).toEqual([true, true]);
@@ -452,6 +463,8 @@ describe('codeLines', () => {
       .toEqual(['def f(', '    a,', '):', '    sql = """', '    # not a comment', '    """', '    return sql']);
     expect(kept("class A:\n    '''One line.'''\n    x = 1", 'python')).toEqual(['class A:', '    x = 1']);
     expect(kept('def f(): return """a"""\n"""b"""', 'python')).toHaveLength(2);
+    expect(kept('def f():\n    """Doc."""; x = \'a\\\nb\'; return x', 'python')).toEqual(['def f():', "b'; return x"]);
+    expect(kept('def f():\n    """Doc.\n    """; x = """\n    data"""\n    return x', 'python')).toEqual(['def f():', '    data"""', '    return x']);
     for (const [quote, other] of [['"', "'''"], ["'", '"""']]) {
       const lines = [`x = ${quote}a \\`, '  # b \\', `  c${quote} + ${other}`, 'def g():', other, 'y = 1'];
       expect(kept([...lines, '# note', 'z = 2'].join('\n'), 'python')).toEqual([...lines, 'z = 2']);

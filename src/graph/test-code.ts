@@ -24,14 +24,21 @@ const CFG_TEST = /^#\[cfg\((?:test\)|all\((?:.*,\s*)?test\s*[,)])/;
 /** A project file's source, or undefined when it can't be read. */
 export type SourceReader = (filePath: string) => string | undefined;
 
+/** Which lines of each Rust file read so far are test code. */
+type RustFilesRead = Map<string, (line: number) => boolean>;
+
 /** `node` is test code. `readSource` reads project files, for the Rust readings; without it they are skipped. */
-export function isTestCode(node: Node, readSource?: SourceReader): boolean {
+export function isTestCode(node: Node, readSource?: SourceReader, read: RustFilesRead = new Map()): boolean {
   if (isTestFile(node.filePath)) return true;
   if (node.qualifiedName && isTestScope(node.qualifiedName)) return true;
   if (node.language !== 'rust' || !readSource) return false;
-  const source = readSource(node.filePath);
-  if (source !== undefined && inCfgTestModule(source, node.startLine)) return true;
-  return inCfgTestFile(node.filePath.replace(/\\/g, '/'), readSource);
+  let inTest = read.get(node.filePath);
+  if (!inTest) {
+    const source = readSource(node.filePath);
+    inTest = inCfgTestFile(node.filePath.replace(/\\/g, '/'), readSource) ? () => true : source === undefined ? () => false : cfgTestLines(source);
+    read.set(node.filePath, inTest);
+  }
+  return inTest(node.startLine);
 }
 
 /**
@@ -55,9 +62,10 @@ export function testCodeReading(projectRoot: string): (node: Node) => boolean {
     return sources.get(filePath);
   };
   const verdicts = new Map<string, boolean>();
+  const read: RustFilesRead = new Map();
   return (node) => {
     let v = verdicts.get(node.id);
-    if (v === undefined) verdicts.set(node.id, (v = isTestCode(node, readSource)));
+    if (v === undefined) verdicts.set(node.id, (v = isTestCode(node, readSource, read)));
     return v;
   };
 }
@@ -117,28 +125,32 @@ function rustModDeclaration(source: string, name: string): 'cfg-test' | 'plain' 
  * needs to go.
  */
 export function inCfgTestModule(source: string, line: number): boolean {
+  return cfgTestLines(source)(line);
+}
+
+/** {@link inCfgTestModule} for any line of `source`, which is read once. */
+function cfgTestLines(source: string): (line: number) => boolean {
   const lines = blankRustCode(source).split('\n');
+  // One up where a module's body starts, one down after it ends.
+  const steps = new Int32Array(lines.length + 1);
+  const open: Array<{ line: number; depth: number }> = [];
   let armed = false;
-  for (let i = 0; i < lines.length && i < line; i++) {
-    const text = lines[i]!.trim();
-    if (CFG_TEST.test(text)) { armed = true; continue; }
-    if (!armed) continue;
-    if (text.startsWith('#[') || text === '') continue;
-    armed = false;
-    if (!/^(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{/.test(text)) continue;
-    // Walk the block: it ends on the line where its braces close.
-    let depth = 0;
-    for (let j = i; j < lines.length; j++) {
-      for (const ch of lines[j]!) {
-        if (ch === '{') depth++;
-        else if (ch === '}') depth--;
-      }
-      if (depth <= 0) {
-        if (line - 1 > i && line - 1 <= j) return true;
-        i = j;
-        break;
-      }
+  let depth = 0;
+  lines.forEach((raw, i) => {
+    const text = raw.trim();
+    if (CFG_TEST.test(text)) armed = true;
+    else if (armed && !text.startsWith('#[') && text !== '') {
+      armed = false;
+      if (/^(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{/.test(text)) open.push({ line: i, depth });
     }
-  }
-  return false;
+    for (const brace of text.match(/[{}]/g) ?? []) depth += brace === '{' ? 1 : -1;
+    for (let last = open.at(-1); last && depth <= last.depth; last = open.at(-1)) {
+      steps[last.line + 1]!++;
+      steps[i + 1]!--;
+      open.pop();
+      armed = false;
+    }
+  });
+  for (let i = 1; i < steps.length; i++) steps[i]! += steps[i - 1]!;
+  return (line) => (steps[line - 1] ?? 0) > 0;
 }

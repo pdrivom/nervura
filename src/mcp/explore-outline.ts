@@ -366,6 +366,18 @@ function readSection(ctx: OutlineContext, def: Node, around: Surroundings, codeO
   return section;
 }
 
+/** Its code is no longer than a helper may be. Read no further than that: a body can hold every function it calls. */
+function isShort(ctx: OutlineContext, def: Node, codeIn: CodeReader): boolean {
+  const file = ctx.readFile(def.filePath);
+  if (file.state !== 'current') return false;
+  const isCode = codeIn(def.language)(def.filePath, file.lines);
+  let size = 0;
+  for (let line = def.startLine; line <= Math.min(def.endLine, file.lines.length) && size <= HELPER_CHARS; line++) {
+    if (isCode[line - 1] || line === def.startLine) size += file.lines[line - 1]!.length;
+  }
+  return size <= HELPER_CHARS;
+}
+
 /**
  * The short functions the shown bodies call, then the ones those call, whole,
  * for as long as they fit in `room`: the next thing an agent opens a file for.
@@ -385,7 +397,7 @@ function helpersOf(ctx: OutlineContext, kept: readonly Node[], around: Surroundi
       const def = near.nodes.get(target);
       if (!def || seen.has(target) || helpers.length >= MAX_HELPERS) continue;
       seen.add(target);
-      if ((def.kind !== 'function' && def.kind !== 'method') || ctx.isTest(def)) continue;
+      if ((def.kind !== 'function' && def.kind !== 'method') || !isShort(ctx, def, codeIn) || ctx.isTest(def)) continue;
       const section = readSection(ctx, def, { ...near, callers: new Map() }, codeIn(def.language));
       const cost = section.heading.length + section.fullText.length + 3;
       if (section.file.state !== 'current' || section.fullText.length > HELPER_CHARS || cost > left) continue;

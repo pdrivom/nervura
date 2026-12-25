@@ -70,9 +70,9 @@ function pythonCodeLines(lines: readonly string[]): boolean[] {
   return lines.map((line) => {
     const text = line.trim();
     if (open) {
-      open = openQuoteAfter(line, open);
       const code = !inDocstring;
-      if (!open) inDocstring = false;
+      if (line.includes(open)) inDocstring = false;
+      open = openQuoteAfter(line, open);
       return code;
     }
     if (text === '' || text.startsWith('#')) return false;
@@ -80,7 +80,7 @@ function pythonCodeLines(lines: readonly string[]): boolean[] {
       header = 'none';
       if (/^[rRuU]?("""|''')/.test(text)) {
         open = openQuoteAfter(line, null);
-        inDocstring = open !== null;
+        inDocstring = open?.length === 3;
         return false;
       }
     }

@@ -170,3 +170,54 @@ it('leaves other questions to their own answers', async () => {
     expect(await explore(query)).not.toContain('Function:line of every place');
   }
 });
+
+it('tells a call at the top of a source file from one at the top of a test', async () => {
+  await index({
+    'src/reset.ts': 'export function resetAll(x: number) { return x; }\n',
+    '__tests__/a.test.ts': "import { resetAll } from '../src/reset';\nresetAll(1);\n",
+    'src/boot.ts': "import { resetAll } from './reset';\nresetAll(2);\n",
+  });
+  const text = await explore('who calls resetAll');
+  expect(text).toContain('Called from 1 place in 1 file:\nsrc/boot.ts');
+  expect(text).toContain('Tests, 1 place — __tests__/a.test.ts');
+});
+
+it('lists no call under another definition when a heading has no room', async () => {
+  const files: Record<string, string> = {};
+  for (let i = 0; i < 40; i++) files[`src/m${i}.ts`] = 'export function handle() { return 1; }\n';
+  for (let i = 0; i < 400; i++) files[`src/u${i}.ts`] = `import { handle } from './m${i % 40}';\nexport function use${i}() { handle(); }\n`;
+  await index(files);
+  const text = await explore('who calls handle');
+  let home = -1;
+  let listed = 0;
+  for (const line of text.split('\n')) {
+    home = Number(/^handle — src\/m(\d+)\.ts/.exec(line)?.[1] ?? home);
+    const caller = /^src\/u(\d+)\.ts — /.exec(line);
+    if (!caller) continue;
+    listed++;
+    expect(Number(caller[1]) % 40, line).toBe(home);
+  }
+  expect(listed).toBeGreaterThan(50);
+  expect(text).toMatch(/Incomplete: \d+ places not listed, for size/);
+  expect(text).toMatch(/Definitions with no list, for size \(\d+\) — handle src\/m/);
+});
+
+it('says when the list of the next callers up is cut', async () => {
+  const deep = `src/${'long_directory_name/'.repeat(9)}`;
+  const files: Record<string, string> = { 'src/t.ts': 'export function target() { return 1; }\n' };
+  for (let i = 0; i < 10; i++) {
+    files[`src/c${i}.ts`] = `import { target } from './t';\nexport function mid${i}() { target(); }\n`;
+    for (let j = 0; j < 4; j++) files[`${deep}u${i}_${j}.ts`] = `import { mid${i} } from '${'../'.repeat(9)}c${i}';\nexport function up${i}_${j}() { mid${i}(); }\n`;
+  }
+  await index(files);
+  expect(await explore('who calls target')).toContain('Incomplete: who calls those is cut, for size.');
+});
+
+it('counts two untied calls on one line as the one place it lists', async () => {
+  await index({
+    'src/a.ts': 'export class Cart { reset() { return 1; } }\nexport class Beta { reset() { return 2; } }\n',
+    'src/ok.ts': "import { Cart } from './a';\nexport class App { cart: Cart = new Cart();\n f() { this.cart.reset(); } }\n",
+    'src/z.ts': 'declare const o: any;\nexport function go() { o.a.cart.reset(); o.b.cart.reset(); }\n',
+  });
+  expect(await explore('Cart reset callers')).toContain('Called from 2 places in 2 files:');
+});
