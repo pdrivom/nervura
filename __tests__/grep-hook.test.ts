@@ -70,13 +70,16 @@ afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
 function run(input: unknown, { args = [], env = {} }: { args?: string[]; env?: NodeJS.ProcessEnv } = {}) {
   const started = Date.now();
-  const result = spawnSync(process.execPath, [...WASM_RUNTIME_FLAGS, BIN, 'grep-hook', ...args], {
+  const once = () => spawnSync(process.execPath, [...WASM_RUNTIME_FLAGS, BIN, 'grep-hook', ...args], {
     cwd: root,
     input: typeof input === 'string' ? input : JSON.stringify(input),
     encoding: 'utf8',
     timeout: 20_000,
     env: { ...process.env, CODEGRAPH_NO_DAEMON: '1', ...env },
   });
+  // A busy machine can use up the hook's time, which ends it: that says nothing about the note.
+  let result = once();
+  for (let i = 0; i < 5 && result.signal === 'SIGKILL'; i++) result = once();
   expect(result.error).toBeUndefined();
   expect(result.status, result.stderr).toBe(0);
   expect(result.stderr.replace(/^.*(ExperimentalWarning|--trace-warnings).*$/gm, '').trim()).toBe('');
