@@ -47,6 +47,16 @@
           },
           {
             "type": "command",
+            "if": "Bash(nl *)",
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/nervura",
+            "args": [
+              "grep-hook",
+              "nl"
+            ],
+            "timeout": 5
+          },
+          {
+            "type": "command",
             "if": "Bash(sed *)",
             "command": "${CLAUDE_PLUGIN_ROOT}/bin/nervura",
             "args": [

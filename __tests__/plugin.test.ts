@@ -35,6 +35,7 @@ describe('plugin manifests', () => {
       ['Bash', 'Bash(rg *)', 'grep-hook', 'rg'],
       ['Bash', 'Bash(git grep *)', 'grep-hook', 'git'],
       ['Bash', 'Bash(cat *)', 'grep-hook', 'cat'],
+      ['Bash', 'Bash(nl *)', 'grep-hook', 'nl'],
       ['Bash', 'Bash(sed *)', 'grep-hook', 'sed'],
       ['Bash', 'Bash(head *)', 'grep-hook', 'head'],
       ['Bash', 'Bash(tail *)', 'grep-hook', 'tail'],

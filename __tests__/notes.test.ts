@@ -1,5 +1,5 @@
 /** Notes on symbols: tied to the code, kept outside the project, silent when there are none. */
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -66,6 +66,50 @@ it('says to check again once its symbol changes, and not when the code above it 
   expect(await explore(cg, 'parseToken')).toContain('check again');
   expect(removeNote(project, id)).toBe(true);
   expect(readNotes(cg)).toEqual([]);
+});
+
+describe('an old copy of the function never makes its note current', () => {
+  const FN = 'export function parseToken(raw: string) {\n  return raw.trim();\n}\n';
+  const CHANGED = FN.replace('raw.trim()', 'raw');
+  const OTHER = 'export function other() {\n  return parseToken("x");\n}\n';
+  it.each([
+    ['a second definition below, where the first would have moved to', `${CHANGED}${FN}${OTHER}`],
+    ['one below a definition with new parameters', `${CHANGED.replace('raw: string', 'raw: string, strict = false')}${FN}${OTHER}`],
+    ['one below a definition of another form', `export const parseToken = (raw: string) => {\n  return raw;\n};\n${FN}${OTHER}`],
+    ['one in a comment', `${CHANGED}/*\n${FN}*/\n${OTHER}`],
+    ['one in a string', `${CHANGED}export const OLD = \`\n${FN}\`;\n${OTHER}`],
+    ['one above', `/*\n${FN}*/\n${CHANGED}${OTHER}`],
+    ['the whole function commented out', `/*\n${FN}*/\n${OTHER}`],
+  ])('%s', async (_case, text) => {
+    write(project, `${FN}${OTHER}`);
+    const cg = await index(project);
+    addNote(cg, 'parseToken', 'Trims.');
+    write(project, text);
+    expect(readNotes(cg)).toMatchObject([{ checkAgain: true }]);
+    await cg.sync();
+    expect(readNotes(cg)).toMatchObject([{ checkAgain: true }]);
+  });
+
+  it('in another class, whose method has the same text', async () => {
+    const method = '  parse(raw: string) {\n    return raw.trim();\n  }\n';
+    write(project, `class A {\n${method}}\n`);
+    const cg = await index(project);
+    addNote(cg, 'A.parse', 'Trims.');
+    write(project, `class A {\n${method.replace('raw.trim()', 'raw')}}\nclass B {\n${method}}\n`);
+    expect(readNotes(cg)).toMatchObject([{ checkAgain: true }]);
+    await cg.sync();
+    expect(readNotes(cg)).toMatchObject([{ checkAgain: true }]);
+  });
+
+  it('and one that only moved stays current, called in its file or not', async () => {
+    write(project, `${FN}${OTHER}`);
+    const cg = await index(project);
+    addNote(cg, 'parseToken', 'Trims.');
+    write(project, `// one\n// two\n${FN}${OTHER}`);
+    expect(readNotes(cg)).toMatchObject([{ checkAgain: false, node: { startLine: 3, endLine: 5 } }]);
+    await cg.sync();
+    expect(readNotes(cg)).toMatchObject([{ checkAgain: false, node: { startLine: 3 } }]);
+  });
 });
 
 it('is shared by the worktrees of a repository, and by no folder that only claims to be one', async () => {

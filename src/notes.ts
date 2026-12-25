@@ -12,6 +12,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { isPrivateFolder, nervuraHome } from './directory';
 import { readRegularFileSync } from './file-limits';
+import { wholeNamePattern } from './graph/symbol-references';
 import { gitCommonDir } from './sync/worktree';
 import { isRegisteredWorktree } from './sync/worktree-seed';
 import type { Node } from './types';
@@ -21,8 +22,6 @@ import { FileLock, isConfigLeafNode, plainName, plainPath } from './utils';
 export const MAX_NOTE_CHARS = 300;
 /** The longest list of notes on code, in an explore answer or after a search or a read. */
 export const MAX_LIST_CHARS = 800;
-/** Places in a file tried for a symbol whose lines moved since they were indexed. */
-const MAX_PLACES_TRIED = 50;
 
 /** On the project as a whole. */
 export interface ProjectNote {
@@ -94,8 +93,13 @@ export function storedNotes(projectRoot: string): Note[] {
 export function countNotes(): number {
   const folder = path.join(nervuraHome(), 'notes');
   if (!fs.existsSync(folder)) return 0;
-  return fs.readdirSync(folder).filter((name) => name.endsWith('.jsonl'))
-    .reduce((sum, name) => sum + readRegularFileSync(path.join(folder, name), 'utf8').split('\n').filter(Boolean).length, 0);
+  return fs.readdirSync(folder).filter((name) => name.endsWith('.jsonl')).reduce((sum, name) => {
+    try {
+      return sum + readRegularFileSync(path.join(folder, name), 'utf8').split('\n').filter(Boolean).length;
+    } catch {
+      return sum; // a file that cannot be read must not keep Nervura on the computer
+    }
+  }, 0);
 }
 
 function changeStore<T>(projectRoot: string, change: (notes: Note[]) => { notes: Note[]; result: T }): T {
@@ -131,14 +135,34 @@ export function linesOnDisk(projectRoot: string, node: Node): string[] | null {
   }
 }
 
-/** The line the source with this hash starts on, also when an edit above it is not indexed yet; null when it changed. */
-function lineOf(projectRoot: string, node: Node, hash: string): number | null {
-  const lines = linesOnDisk(projectRoot, node);
+/** What stands before a name that is used there and surely not defined. */
+const BEFORE_A_USE = /(?:[(,=!.]|=>|&&|\|\||(?<![\p{L}\p{N}_$])(?:return|await|yield|throw|new))\s*$/u;
+
+/** Whether a line can define `name` again, given what stands before it where it is defined. In doubt it can. */
+function canDefine(line: string, name: string, usual: string): boolean {
+  const parts = line.split(wholeNamePattern(name));
+  return parts.slice(0, -1).some((before) => before.trim() === usual || !BEFORE_A_USE.test(before));
+}
+
+/**
+ * The line the noted source starts on, or null when it is not sure to be the symbol's own. An index as new as
+ * the file says where that is. Until it has seen an edit, lines added or removed above move the symbol by as
+ * many as the file gained or lost: text found anywhere else, or beside what may be a newer definition, can be
+ * an old copy.
+ */
+function lineOf(project: Project, node: Node, hash: string): number | null {
+  const lines = linesOnDisk(project.getProjectRoot(), node);
   if (!lines) return null;
-  const isAt = (start: number) => hashOf(lines.slice(start - 1, start + node.endLine - node.startLine)) === hash;
+  const length = node.endLine - node.startLine + 1;
+  const isAt = (start: number) => start > 0 && hashOf(lines.slice(start - 1, start - 1 + length)) === hash;
   if (isAt(node.startLine)) return node.startLine;
-  const others = lines.flatMap((line, i) => (line.includes(node.name) ? [i + 1] : []));
-  return others.slice(0, MAX_PLACES_TRIED).find(isAt) ?? null;
+  const file = project.getNodesByName(path.posix.basename(node.filePath)).find((one) => one.kind === 'file' && one.filePath === node.filePath);
+  if (!file || file.endLine === lines.length) return null;
+  const start = node.startLine + lines.length - file.endLine;
+  if (!isAt(start)) return null;
+  const usual = lines[start - 1]!.split(wholeNamePattern(node.name))[0]!.trim();
+  const others = [...lines.slice(0, start - 1), ...lines.slice(start - 1 + length)];
+  return others.some((line) => line.includes(node.name) && canDefine(line, node.name, usual)) ? null : start;
 }
 
 /** One line of plain text: nothing in it can end the line, reorder it or hide. */
@@ -201,8 +225,10 @@ export function readNotes(project: Project, wanted: (note: SymbolNote) => boolea
     const same = project.getNodesByName(note.name)
       .filter((node) => node.kind === note.kind && node.qualifiedName === note.qualifiedName && !isConfigLeafNode(node));
     const inFile = same.filter((node) => repositoryPath(top, root, node.filePath) === note.file);
-    for (const node of inFile) {
-      const startLine = lineOf(root, node, note.hash);
+    // A note is written on the only definition of its name: which of several is that one cannot be told.
+    if (inFile.length === 1) {
+      const node = inFile[0]!;
+      const startLine = lineOf(project, node, note.hash);
       if (startLine) return { ...note, checkAgain: false, node: { ...node, startLine, endLine: startLine + node.endLine - node.startLine } };
     }
     return { ...note, checkAgain: true, node: inFile[0] ?? (same.length === 1 ? same[0] : undefined) };

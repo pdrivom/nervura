@@ -32,8 +32,8 @@ export function readIn(input: Record<string, unknown>, program?: string): FileRe
   const { cwd, tool_input: call, tool_response: response } = input;
   if (typeof cwd !== 'string' || !path.isAbsolute(cwd) || !isRecord(call)) return null;
   if (input.tool_name === 'Read') {
-    const file = isRecord(response) && isRecord(response.file) ? response.file : {};
-    return typeof call.file_path === 'string' && typeof file.content === 'string' ? { files: [path.resolve(cwd, call.file_path)], output: file.content } : null;
+    const output = isRecord(response) && isRecord(response.file) ? response.file.content : response;
+    return typeof call.file_path === 'string' && typeof output === 'string' ? { files: [path.resolve(cwd, call.file_path)], output } : null;
   }
   const output = outputOf(response);
   if (input.tool_name !== 'Bash' || typeof call.command !== 'string' || !output?.trim()) return null;
@@ -93,7 +93,7 @@ export function notesOnCall(cg: CodeGraph, root: string, input: Record<string, u
   if (candidates.length === 0) return null;
 
   const files = new Set(read?.files.map(realPath));
-  const rows = new Set(read?.output.slice(0, MAX_OUTPUT_CHARS).split('\n').flatMap((row) => [row.trim(), row.replace(/^\s*\d+[\s:|-]/, '').trim()]));
+  const rows = new Set(read?.output.slice(0, MAX_OUTPUT_CHARS).split('\n').flatMap((row) => [row.trim(), row.replace(/^\s*\d+[\s:|→-]/, '').trim()]));
   const searchedFor = (node: Node): boolean => {
     if (!search || !names.has(node.name)) return false;
     const printed = readOutput(search, root, cg, (file) => readSourceFile(cg, root, file), wholeNamePattern(node.name), isConfigNode);

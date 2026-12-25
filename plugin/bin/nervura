@@ -26,7 +26,7 @@ if [ "${1:-}" = grep-hook ]; then
   call="$(cat)"
   case "${2:-}" in
     session) [ -n "$(find "$notes" -name '*.jsonl' -size +0 2>/dev/null)" ] || exit 0 ;;
-    read | cat | sed | head | tail) noted || exit 0 ;;
+    read | cat | nl | sed | head | tail) noted || exit 0 ;;
     *) case "$call" in *[gG]rep* | *"rg "*) ;; *) noted || exit 0 ;; esac ;;
   esac
 fi

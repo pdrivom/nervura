@@ -90,6 +90,10 @@ describe('a note on a function', () => {
     expect(say(shell('cd src && sed -n 1,3p token.ts'), 'cat')).toBe('');
     const piped = shell('nl -ba src/token.ts | sed -n 1,3p');
     expect(say({ ...piped, tool_response: piped.tool_response.stdout })).toContain('Ids arrive padded.');
+    expect(say(piped, 'nl')).toContain('Ids arrive padded.');
+    // A read given as text, with its line numbers, and one that says nothing of what it printed.
+    expect(say({ ...read('src/token.ts'), tool_response: '     2→  const value = raw.trim();' }, 'read')).toContain('Ids arrive padded.');
+    expect(say({ ...read('src/token.ts'), tool_response: { type: 'image', file: {} } }, 'read')).toBe('');
     expect(say(shell('sed -n 6,8p src/token.ts'))).toBe('');
   });
 
