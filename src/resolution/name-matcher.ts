@@ -497,23 +497,52 @@ function pythonPatternTypeHolds(match: string, raw: string, ref: UnresolvedRef, 
   const cls = pythonRefClass(raw, ref, context);
   if (!cls) return false;
   if (!withItem) return true;
-  const enter = pythonClassMethod(cls, withItem[1] ? '__aenter__' : '__enter__', ref, context);
+  const enter = pythonClassMethod(cls, withItem[1] ? '__aenter__' : '__enter__', context);
   return !enter || pythonReturnsOnlySelf(enter, context);
 }
 
-/** A Python class's own method of that name, or else the nearest project base's. */
-function pythonClassMethod(cls: Node, name: string, ref: UnresolvedRef, context: ResolutionContext): Node | null {
-  const queue: Node[] = [cls];
-  const seen = new Set<string>();
-  while (queue.length > 0 && seen.size < 16) {
-    const c = queue.shift()!;
-    if (seen.has(c.id)) continue;
-    seen.add(c.id);
+/** The method of that name a Python class's instances run: its own, or else the first of its bases' in method order. */
+function pythonClassMethod(cls: Node, name: string, context: ResolutionContext, read?: Set<string>): Node | null {
+  for (const c of pythonMethodOrder(cls, context)) {
+    read?.add(c.filePath);
     const own = context.getNodesByQualifiedName(`${c.qualifiedName}::${name}`).find(n => n.kind === 'method' && n.filePath === c.filePath);
     if (own) return own;
-    queue.push(...pythonBases(c, ref, context));
   }
   return null;
+}
+
+/**
+ * A Python class and the project classes it derives from, in the order Python
+ * looks a method up (its C3 merge): a class before its bases, and every class's
+ * bases in the order that class lists them. Where Python would refuse the class
+ * the next one listed is taken. The classes past PY_MAX_LINEAGE are left out.
+ */
+function pythonMethodOrder(root: Node, context: ResolutionContext): readonly Node[] {
+  const memo = pyMemo(PY_METHOD_ORDER, context);
+  const known = memo.get(root.id);
+  if (known) return known;
+  const orders = new Map<string, Node[]>();
+  const orderOf = (cls: Node): Node[] => {
+    const done = orders.get(cls.id);
+    if (done) return done;
+    if (orders.size >= PY_MAX_LINEAGE) return [];
+    const order = [cls];
+    orders.set(cls.id, order); // a class met again below itself adds nothing new
+    const bases = pythonBases(cls, context).filter((b) => b.id !== cls.id);
+    const parts = bases.map((b) => [...orderOf(b)]);
+    parts.push(bases.filter((_, i) => parts[i]!.length > 0));
+    for (let lists = parts; (lists = lists.filter((l) => l.length > 0)).length > 0;) {
+      const later = new Set(lists.flatMap((l) => l.slice(1).map((n) => n.id)));
+      const next = (lists.find((l) => !later.has(l[0]!.id)) ?? lists[0]!)[0]!;
+      if (next.id !== cls.id) order.push(next);
+      lists = lists.map((l) => l.filter((n) => n.id !== next.id));
+    }
+    return order;
+  };
+  const order = orderOf(root);
+  if (memo.size >= PY_MEMO_CAP) memo.clear();
+  memo.set(root.id, order);
+  return order;
 }
 
 /** Whether a Python method returns, and every `return` in it gives `self` (a body on the `def` line too). */
@@ -598,20 +627,37 @@ function isPythonBaseFromOutside(cls: Node, sup: string, decl: Node, context: Re
   return isPythonNameFromOutside(written?.[1]?.split('.')[0] ?? sup, cls.filePath, decl, context);
 }
 
-function pythonBases(cls: Node, ref: UnresolvedRef, context: ResolutionContext): Node[] {
-  let bases = pythonBaseList(cls, context);
+/** The project classes a Python class names as its bases, in the order written, read as from the class's own line. */
+function pythonBases(cls: Node, context: ResolutionContext): readonly Node[] {
+  const memo = pyMemo(PY_BASE_CLASSES, context);
+  let bases = memo.get(cls.id);
+  if (!bases) {
+    bases = pythonBasesUncached(cls, context);
+    if (memo.size >= PY_MEMO_CAP) memo.clear();
+    memo.set(cls.id, bases);
+  }
+  return bases;
+}
+
+function pythonBasesUncached(cls: Node, context: ResolutionContext): Node[] {
   // A parameterized base, `Base[str]` or `Pair[str, Dict[str, int]]`, names its class before the brackets.
-  while (bases && /\[[^[\]]*\]/.test(bases)) bases = bases.replace(/\[[^[\]]*\]/g, '');
-  return (bases?.split(',') ?? []).flatMap(name => {
-    const base = pythonRefClass(name.trim(), { ...ref, filePath: cls.filePath }, context);
-    return base ? [base] : [];
-  });
+  let depth = 0;
+  let list = '';
+  for (const ch of pythonBaseList(cls, context) ?? '') {
+    if (ch === '[') depth++;
+    else if (ch === ']') depth--;
+    else if (depth === 0) list += ch;
+  }
+  const names = new Set(list.split(',').map((name) => name.trim()).filter(Boolean));
+  if (names.size > PY_MAX_LINEAGE) return []; // no class anyone wrote
+  const at = { fromNodeId: cls.id, referenceKind: 'references' as const, line: cls.startLine, column: 0, filePath: cls.filePath, language: cls.language };
+  return [...names].flatMap((name) => pythonRefClass(name, { ...at, referenceName: name }, context) ?? []);
 }
 
 function pythonDerivesFrom(cls: Node, base: Node, ref: UnresolvedRef, context: ResolutionContext, seen = new Set<string>()): boolean {
   if (seen.has(cls.id) || seen.size >= 16) return false;
   seen.add(cls.id);
-  return pythonBases(cls, ref, context).some(p => p.id === base.id || pythonDerivesFrom(p, base, ref, context, seen));
+  return pythonBases(cls, context).some(p => p.id === base.id || pythonDerivesFrom(p, base, ref, context, seen));
 }
 
 function pythonMembers(cls: Node, member: string, ref: UnresolvedRef, context: ResolutionContext, seen = new Set<string>()): Node[] {
@@ -622,7 +668,7 @@ function pythonMembers(cls: Node, member: string, ref: UnresolvedRef, context: R
   if (new RegExp(`^\\s*(?:(?:self|cls)\\.)?${escapeRegExp(member)}\\s*(?:=|:)`, 'm').test(body)) return [cls];
   const own = context.getNodesByQualifiedName(`${cls.qualifiedName}::${member}`).filter(n => n.filePath === cls.filePath);
   if (own.length) return own;
-  return [...new Map(pythonBases(cls, ref, context).flatMap(p => pythonMembers(p, member, ref, context, seen)).map(n => [n.id, n])).values()];
+  return [...new Map(pythonBases(cls, context).flatMap(p => pythonMembers(p, member, ref, context, seen)).map(n => [n.id, n])).values()];
 }
 
 function isPythonProperty(node: Node, context: ResolutionContext): boolean {
@@ -1844,7 +1890,7 @@ function pythonGlobalMembers(global: Node, member: string, ref: UnresolvedRef, c
     const cls = decl && owner(decl);
     if (!cls || declarations.has(decl.id)) continue;
     declarations.set(decl.id, { decl, cls });
-    queue.push(...pythonBases(cls, ref, context).flatMap(base => pythonMembers(base, member, ref, context)));
+    queue.push(...pythonBases(cls, context).flatMap(base => pythonMembers(base, member, ref, context)));
   }
   const inherits = (cls: Node, base: Node) => cls.id === base.id || pythonDerivesFrom(cls, base, ref, context);
   const shared = [...declarations.values()].filter(d => classes.every(c => inherits(c, d.cls)));
@@ -5174,23 +5220,23 @@ export function pythonSelfCallReaches(target: Node, ref: UnresolvedRef, context:
   if (target.kind === 'method') {
     const cut = target.qualifiedName.lastIndexOf('::');
     const holderName = cut > 0 ? target.qualifiedName.slice(0, cut) : '';
-    if (holderName && pythonClassLineage(owner, ref, context).has(`${target.filePath}\0${holderName}`)) return true;
+    if (holderName && pythonClassLineage(owner, context).has(`${target.filePath}\0${holderName}`)) return true;
     // A subclass's override is what the call runs on its instances: django's
     // ListMixin calls `self._set_single()`, which LineString defines.
     const holder = holderName ? context.getNodesByQualifiedName(holderName).find((n) => n.kind === 'class' && n.filePath === target.filePath) : undefined;
     if (holder && pythonDerivesFrom(holder, owner, ref, context)) return true;
   }
   const member = ref.referenceName;
-  const values = pythonNameScan(context, `attribute\0${owner.id}\0${member}`, () => pythonAttributeValues(owner, member, ref, context));
+  const values = pythonNameScan(context, `attribute\0${owner.id}\0${member}`, () => pythonAttributeValues(owner, member, context));
   if (values.length > 0) return values.some((v) => pythonValueNames(v, target, ref, context));
   if (target.qualifiedName.includes('::')) return true;
   return target.kind === 'function' && target.filePath === ref.filePath;
 }
 
 /** `file\0qualifiedName` of a Python class and of each project class it derives from. */
-function pythonClassLineage(cls: Node, ref: UnresolvedRef, context: ResolutionContext): Set<string> {
+function pythonClassLineage(cls: Node, context: ResolutionContext): Set<string> {
   return pythonNameScan(context, `lineage\0${cls.id}`, () =>
-    new Set([cls, ...pythonClassLineageNodes(cls, ref, context)].map((c) => `${c.filePath}\0${c.qualifiedName}`)));
+    new Set([cls, ...pythonClassLineageNodes(cls, context)].map((c) => `${c.filePath}\0${c.qualifiedName}`)));
 }
 
 /**
@@ -5199,10 +5245,10 @@ function pythonClassLineage(cls: Node, ref: UnresolvedRef, context: ResolutionCo
  * `member = value` in the class body. A tuple target (`self.repo, self.run =
  * f()`) gives each name a value nothing can name: ''.
  */
-function pythonAttributeValues(cls: Node, member: string, ref: UnresolvedRef, context: ResolutionContext): Array<{ value: string; filePath: string; line: number }> {
+function pythonAttributeValues(cls: Node, member: string, context: ResolutionContext): Array<{ value: string; filePath: string; line: number }> {
   const out: Array<{ value: string; filePath: string; line: number }> = [];
   const attr = new RegExp(`^\\(?\\s*(?:self|cls)\\s*\\.\\s*${escapeRegExp(member)}\\s*\\)?$`);
-  for (const c of [cls, ...pythonClassLineageNodes(cls, ref, context)]) {
+  for (const c of [cls, ...pythonClassLineageNodes(cls, context)]) {
     const lines = pythonMemberLines(c.filePath, context);
     const starts = pythonStatementStarts(c.filePath, context);
     const own = new Set(pythonOwnLines(c, c.filePath, context));
@@ -5222,17 +5268,17 @@ function pythonAttributeValues(cls: Node, member: string, ref: UnresolvedRef, co
 }
 
 /** The project classes a Python class derives from, nearest first, without the class itself. */
-function pythonClassLineageNodes(cls: Node, ref: UnresolvedRef, context: ResolutionContext): Node[] {
+function pythonClassLineageNodes(cls: Node, context: ResolutionContext): Node[] {
   return pythonNameScan(context, `bases\0${cls.id}`, () => {
     const out: Node[] = [];
-    const queue = pythonBases(cls, ref, context);
+    const queue = [...pythonBases(cls, context)];
     const seen = new Set<string>([cls.id]);
     while (queue.length > 0 && seen.size < 32) {
       const c = queue.shift()!;
       if (seen.has(c.id)) continue;
       seen.add(c.id);
       out.push(c);
-      queue.push(...pythonBases(c, ref, context));
+      queue.push(...pythonBases(c, context));
     }
     return out;
   });
@@ -25307,6 +25353,8 @@ export function clearNameMatcherMemos(context: ResolutionContext): void {
   PY_FACTORY_MEMO.delete(context);
   PY_STATEMENTS_MEMO.delete(context);
   PY_BASES_MEMO.delete(context);
+  PY_BASE_CLASSES.delete(context);
+  PY_METHOD_ORDER.delete(context);
   PY_FILE_CLASSES.delete(context);
   PY_ATTR_CALL_MEMO.delete(context);
   PY_SCOPE_BINDINGS.delete(context);
@@ -29255,11 +29303,18 @@ function matchMethodCallOn(
         : inferLocalReceiverType(objectOrClass!, ref, context, decl));
     // A Python local built through a module (`client = pkg.b.AsyncClient()`) is
     // of the class that path names, which its last name alone doesn't pick: the
-    // project may have another `AsyncClient` in another module (#2957).
-    if (ref.language === 'python' && dotMatch && inferredType && decl.raw && /^[a-z_]\w*\./.test(decl.raw)) {
-      const cls = pythonRefClass(decl.raw, ref, context);
-      const method = cls ? pythonClassMethod(cls, methodName!, ref, context) : null;
-      if (method) return { original: ref, targetNodeId: method.id, confidence: 0.9, resolvedBy: 'instance-method' };
+    // project may have another `AsyncClient` in another module (#2957). So is
+    // one of a class the file imports or declares: Django has fourteen `User`s.
+    // A name it does both with (`class Client(Client)`) is left to the strategies below.
+    if (ref.language === 'python' && dotMatch && inferredType) {
+      const path = decl.raw && /^[a-z_]\w*\./.test(decl.raw) ? decl.raw : undefined;
+      const twice = !path && context.getImportMappings(ref.filePath, 'python').some((i) => i.localName === inferredType) &&
+        context.getNodesByName(inferredType).some((n) => n.kind === 'class' && n.filePath === ref.filePath);
+      const cls = twice ? null : pythonRefClass(path ?? inferredType, ref, context);
+      const read = new Set<string>();
+      const method = cls ? pythonClassMethod(cls, methodName!, context, read) : null;
+      read.delete(ref.filePath);
+      if (method) return withTypeFrom({ original: ref, targetNodeId: method.id, confidence: 0.9, resolvedBy: 'instance-method' }, [...read]);
     }
     // Read on another line than the binding the call sees, it is another
     // binding's type: the strategies below guess, unless no project type has
@@ -33289,6 +33344,10 @@ const PY_FACTORY_MEMO = new WeakMap<ResolutionContext, Map<string, { answer: Pyt
  * each read from that class's file alone, so safe to memoize at any depth. */
 const PY_STATEMENTS_MEMO = new WeakMap<ResolutionContext, Map<string, { mentioned: boolean; evidence: PythonEvidence[] }>>();
 const PY_BASES_MEMO = new WeakMap<ResolutionContext, Map<string, Array<Node | null>>>();
+const PY_BASE_CLASSES = new WeakMap<ResolutionContext, Map<string, readonly Node[]>>();
+const PY_METHOD_ORDER = new WeakMap<ResolutionContext, Map<string, readonly Node[]>>();
+/** The most bases a Python class is read as having, and the most classes a method is looked for in. */
+const PY_MAX_LINEAGE = 64;
 const PY_LINES_CAP = 1024;
 const PY_MEMO_CAP = 65536;
 
