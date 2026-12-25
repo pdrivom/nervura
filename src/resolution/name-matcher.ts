@@ -23604,6 +23604,190 @@ export function matchDottedCallChain(
   return resolveMethodOnType(ret, method, ref, context, 0.85, 'instance-method', importedFqnOf(ret, ref, context));
 }
 
+/** Languages whose extractor keeps a chained call's whole receiver, `new B().with(1).plus(2).build`. */
+export const WHOLE_CHAIN_LANGUAGES: ReadonlySet<string> = new Set(['java', 'csharp', 'kotlin', 'swift', 'php']);
+
+/** The longest chained call read, in characters and in links: past it the text is generated. */
+const CALL_CHAIN_MAX_TEXT = 16_384;
+const CALL_CHAIN_MAX_LINKS = 200;
+
+/** The class a link of a call chain gives, by its qualified name, and the files that was read from. */
+interface ChainType { qn: string; from: string[] }
+
+/** What a link gives, by where the call is written and the links before it. Null when unknown. */
+const CALL_CHAIN_TYPES = new WeakMap<ResolutionContext, Map<string, ChainType | null>>();
+
+/** A chain's links, `['b', 'with()', 'plus()', 'build']` with arguments dropped, or null when the text isn't one. */
+function callChainLinks(text: string): string[] | null {
+  if (text.length > CALL_CHAIN_MAX_TEXT) return null;
+  const links: string[] = [];
+  let link = '';
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]!;
+    if (c === '"' || c === "'") {
+      for (i++; i < text.length && text[i] !== c; i++) if (text[i] === '\\') i++;
+      if (i >= text.length || depth === 0) return null;
+    } else if (c === '(' || c === '[' || c === '{') {
+      if (depth++ === 0) {
+        if (c !== '(') return null;
+        link += '(';
+      }
+    } else if (c === ')' || c === ']' || c === '}') {
+      if (--depth < 0) return null;
+      if (depth === 0) link += ')';
+    } else if (depth > 0) {
+      if (links.length === 0 && link.startsWith('(')) link += c; // `(new B)`: the receiver itself is in brackets
+    } else if (c === '.' || (c === '-' && text[i + 1] === '>') || ((c === '?' || c === '!') && /^[?!]+(?:\.|->)/.test(text.slice(i, i + 4)))) {
+      if (c === '?' || c === '!') continue;
+      links.push(link.trim());
+      link = '';
+      if (c === '-') i++;
+    } else link += c;
+  }
+  if (depth !== 0) return null;
+  links.push(link.trim());
+  return links.length <= CALL_CHAIN_MAX_LINKS && links.every(Boolean) ? links : null;
+}
+
+/**
+ * A call on what the call before it returns, any number of links along:
+ * `new B().with(1).plus(2).build()`, PHP's `$b->with(1)->plus(2)`. Each link's
+ * method is found on the type before it and gives the type it declares, `self`
+ * and the like giving that type again. A link whose method or type isn't known
+ * ends the reading: the call then links to nothing.
+ */
+export function matchCallResultChain(ref: UnresolvedRef, context: ResolutionContext): ResolvedRef | null {
+  if (!WHOLE_CHAIN_LANGUAGES.has(ref.language) || ref.referenceKind !== 'calls' || !ref.referenceName.includes(')')) return null;
+  const links = callChainLinks(ref.referenceName);
+  const method = links?.pop();
+  if (!links?.length || !method || !/^\w+$/.test(method)) return null;
+  const firstCall = links.findIndex((link) => link.endsWith(')'));
+  if (firstCall < 0) return null;
+  let memo = CALL_CHAIN_TYPES.get(context);
+  if (!memo) CALL_CHAIN_TYPES.set(context, (memo = new Map()));
+  let key = `${ref.fromNodeId}\0${ref.line}\0${ref.column}\0${links.slice(0, firstCall).join('.')}`;
+  let type: ChainType | null = null;
+  for (let i = firstCall; i < links.length; i++) {
+    const link = links[i]!;
+    key += `.${link}`;
+    const known = memo.get(key);
+    type = known !== undefined ? known
+      : i > firstCall ? calledInChain(link, type!, ref, context)
+        : (i === 0 ? constructedInChain(link, ref, context) : null) ?? startedInChain([...links.slice(0, i), link], ref, context);
+    if (known === undefined) {
+      if (memo.size >= PY_MEMO_CAP) memo.clear();
+      memo.set(key, type);
+    }
+    if (type === null) return null;
+  }
+  const target = methodInChain(type!.qn, method, ref, context);
+  return target && withTypeFrom(
+    { original: ref, targetNodeId: target.id, confidence: 0.8, resolvedBy: 'instance-method' },
+    type!.from.filter((file) => file !== ref.filePath));
+}
+
+/** What the first call of a chain gives, `b.with()` or `B::of()`: the call is found as it is where it stands alone. */
+function startedInChain(links: string[], ref: UnresolvedRef, context: ResolutionContext): ChainType | null {
+  const name = calledName(links.pop()!);
+  if (!name) return null;
+  const receiver = links.join(ref.language === 'php' ? '->' : '.');
+  const found = matchReference({ ...ref, referenceName: receiver ? `${receiver}.${name}` : name }, context);
+  const method = found && context.getNodeById?.(found.targetNodeId);
+  if (!method) return null;
+  // PHP's `Post::make()` gives a `Post` where the `make` it inherits says `static`.
+  const cls = ref.language === 'php' ? /^(?!(?:self|static|parent)::)(\w+)::/.exec(name)?.[1] : undefined;
+  const on = cls ? phpTypeQn(cls, ref.filePath, context) : method.qualifiedName.split('::').slice(0, -1).join('::');
+  const from = found.metadata?.typeFrom;
+  return returnedInChain(method, { qn: on, from: Array.isArray(from) ? (from as string[]) : [] }, context);
+}
+
+/** What a later call gives. A property of a known type ends the chain: its type isn't read here. */
+function calledInChain(link: string, on: ChainType, ref: UnresolvedRef, context: ResolutionContext): ChainType | null {
+  const name = calledName(link);
+  const method = name ? methodInChain(on.qn, name, ref, context) : null;
+  return method && returnedInChain(method, on, context);
+}
+
+/** The method a link calls, `with` of `with<T>()`; null for a link that is no plain call. */
+function calledName(link: string): string | null {
+  return /^(\w+(?:::\w+)*)\s*(?:<[^()]*>\s*)?\(\)$/.exec(link)?.[1] ?? null;
+}
+
+/** methodInChain's answers, by calling file, type and method. */
+const CALL_CHAIN_METHODS = new WeakMap<ResolutionContext, Map<string, Node | null>>();
+
+/** The method `name` of the class qualified `qn`, its own or one it inherits. */
+function methodInChain(qn: string, name: string, ref: UnresolvedRef, context: ResolutionContext): Node | null {
+  if (ref.language === 'php') return phpTypeMethod(qn, name, context)?.method ?? null;
+  let memo = CALL_CHAIN_METHODS.get(context);
+  if (!memo) CALL_CHAIN_METHODS.set(context, (memo = new Map()));
+  const key = `${ref.filePath}\0${qn}\0${name}`;
+  let found = memo.get(key);
+  if (found !== undefined) return found;
+  found = null;
+  const queue = new Set([qn]);
+  let walked = 0;
+  for (const type of queue) {
+    const bare = type.slice(type.lastIndexOf(':') + 1);
+    const methods = context.getMethodMatches?.(bare, name, ref.language) ?? [];
+    // An extension's member stands under the type's bare name, wherever it is declared: only one type may have that name.
+    found = methods.find((m) => m.qualifiedName === `${type}::${name}`) ??
+      (methods.length > 0 && classInChain(bare, '', ref.language, context) === type
+        ? methods.find((m) => ref.language !== 'kotlin' || isKotlinExtensionInScope(m, ref, context)) : undefined) ?? null;
+    if (found || ++walked >= CALL_CHAIN_MAX_SUPERTYPES) break;
+    for (const decl of context.getNodesByQualifiedName(type)) {
+      if (isMethodOwnerKind(decl)) for (const up of context.getSupertypeNodes?.(decl.id) ?? []) queue.add(up.qualifiedName);
+    }
+  }
+  if (memo.size >= PY_MEMO_CAP) memo.clear();
+  memo.set(key, found);
+  return found;
+}
+
+/** The most types a chain's method is looked for on, up from the one the call before it returns. */
+const CALL_CHAIN_MAX_SUPERTYPES = 64;
+
+/** The qualified name of the project's class that `name` means in `file`; null when several could be meant. */
+function classInChain(name: string, file: string, language: Language, context: ResolutionContext): string | null {
+  if (language === 'php') return phpTypeQn(name, file, context);
+  if (language === 'java' && file) {
+    const scoped = javaClassInScope(name, file, context);
+    if (scoped !== undefined) return scoped && scoped.qualifiedName;
+  }
+  const decls = context.getNodesByName(name).filter((n) => n.language === language && isMethodOwnerKind(n));
+  const one = (found: Node[]): string | null => (found.length > 0 && found.every((n) => n.qualifiedName === found[0]!.qualifiedName) ? found[0]!.qualifiedName : null);
+  return one(decls) ?? one(decls.filter((n) => n.filePath === file));
+}
+
+/** The class a chain's first link constructs: `new a.B()`, `(new B)`, Kotlin's and Swift's `B()`, C#'s `newB()` with its space dropped. */
+function constructedInChain(link: string, ref: UnresolvedRef, context: ResolutionContext): ChainType | null {
+  const written = (ref.language === 'kotlin' || ref.language === 'swift' ? /^([A-Z]\w*)\s*(?:<.*>\s*)?\(\)$/s
+    : ref.language === 'csharp' ? /^\(?new\s*([A-Z][\w.]*)/
+      : /^\(?\s*new\s+([\w\\.]+)/).exec(link)?.[1];
+  const qn = written ? classInChain(ref.language === 'php' ? written : written.slice(written.lastIndexOf('.') + 1), ref.filePath, ref.language, context) : null;
+  return qn ? { qn, from: [] } : null;
+}
+
+/** A PHP `@return` naming one type. */
+const PHP_DOC_RETURN = /^@return\s+(\$this|\\?\w+(?:\\\w+)*)(?:<[^\n]*>)?(?=\s|$)/;
+
+/**
+ * The type a call of `method` on a value of type `on` gives, as declared where
+ * `method` is, in PHP by its `@return` too: null when it declares none, or
+ * more than one.
+ */
+function returnedInChain(method: Node, on: ChainType, context: ResolutionContext): ChainType | null {
+  let type = method.returnType;
+  if (!type && method.language === 'php' && method.docstring) {
+    const at = method.docstring.indexOf('@return');
+    if (at >= 0) type = PHP_DOC_RETURN.exec(method.docstring.slice(at, at + 500))?.[1];
+  }
+  if (!type) return null;
+  const qn = /^(?:self|static|\$this|Self)$/.test(type) ? on.qn : classInChain(type, method.filePath, method.language, context);
+  return qn ? { qn, from: on.from.includes(method.filePath) ? on.from : [...on.from, method.filePath] } : null;
+}
+
 /**
  * When several classes share a simple type name, the caller file's import of
  * that type is the only signal that names WHICH one (#314). Returns the imported
@@ -25354,6 +25538,8 @@ export function clearNameMatcherMemos(context: ResolutionContext): void {
   PY_STATEMENTS_MEMO.delete(context);
   PY_BASES_MEMO.delete(context);
   PY_BASE_CLASSES.delete(context);
+  CALL_CHAIN_TYPES.delete(context);
+  CALL_CHAIN_METHODS.delete(context);
   PY_METHOD_ORDER.delete(context);
   PY_FILE_CLASSES.delete(context);
   PY_ATTR_CALL_MEMO.delete(context);

@@ -130,10 +130,11 @@ const RE_EXPORTING_LANGUAGES = new Set<string>(['typescript', 'tsx', 'javascript
 
 /**
  * Files a resolution answer's receiver type can be read from (`typeFrom`):
- * python modules and stubs, and TS/JS modules, whose signatures type the
- * callbacks other files pass them.
+ * python modules and stubs, TS/JS modules, whose signatures type the callbacks
+ * other files pass them, and the languages whose call chains are followed
+ * through return types (WHOLE_CHAIN_LANGUAGES).
  */
-const TYPE_FROM_FILE = /\.(?:pyi?|[mc]?[jt]sx?)$/;
+const TYPE_FROM_FILE = /\.(?:pyi?|[mc]?[jt]sx?|java|cs|kts?|swift|php|module|install|theme|inc)$/;
 
 /**
  * Result of a sync operation
