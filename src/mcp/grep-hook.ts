@@ -395,8 +395,8 @@ function noteOn(cg: CodeGraph, root: string, search: Search, name: string, readF
   // The silence rule. A note earns its place only by naming a function that the output does not show:
   // not when nothing calls the name, not when each call is at the top level or in a component named after
   // its file (the path says it), and not when the line that opens the function is itself printed.
-  const tellsMore = (site: Site) => !site.named && site.owner !== null && site.owner.kind !== 'component'
-    && !printed.lines.has(at(site.owner.filePath, site.owner.startLine));
+  const tellsMore = (site: Site) => !site.named && (site.inner !== undefined || (site.owner !== null && site.owner.kind !== 'component'
+    && !printed.lines.has(at(site.owner.filePath, site.owner.startLine))));
   if (!sites.some(tellsMore)) return null;
 
   const codeLines = require('./code-lines') as typeof import('./code-lines');

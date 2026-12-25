@@ -97,6 +97,46 @@ describe('who calls a method whose name others share', () => {
     expect(text).toContain('Shop.close ←\n  src/main.ts — run:4\n  src/shop.ts — Shop.leave:10');
   });
 
+  it('names the object method a call stands in, which the index does not hold', async () => {
+    await index({ 'src/walk.ts': `export function mark(n: number) {
+  return n;
+}
+export function walkAll(tree: unknown) {
+  mark(0);
+  walk(tree, {
+    Call(node, { next }) {
+      if (node.x) {
+        mark(1);
+      }
+    },
+    async Name(node): Promise<void> { 
+      each(node, () => {
+        mark(2);
+      });
+    },
+    Block: (node) => {
+      mark(3);
+    },
+    done: true,
+  });
+  tree.forEach(function (n) {
+    mark(4);
+  });
+}
+export default {
+  setup() {
+    mark(5);
+  },
+};
+export function above() {
+  walkAll(1);
+}
+` });
+    const text = await explore('who calls mark');
+    expect(text).toContain('src/walk.ts — walkAll:5,23 | walkAll.Call:9 | walkAll.Name:14 | walkAll.Block:18 | default.setup:28');
+    expect(text).toContain('walkAll ←');
+  });
+
   it('keeps the definitions of a bare name apart', async () => {
     await index(SHOP);
     const text = await explore('reset callers');

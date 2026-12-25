@@ -82,6 +82,8 @@ export interface Site {
   filePath: string;
   line: number;
   owner: Node | null;
+  /** The method of an object literal it stands in, inside `owner`: the index holds no such method. */
+  inner?: string;
   guess: boolean;
   /** The resolver's score for the call, where it gave one. */
   confidence?: number;
@@ -119,13 +121,36 @@ const callerName = (owner: Node | null) => (owner === null ? '(top level)' : own
 /** `path — App.run:12,40 | ~App.stop:51`, one line a file. */
 export function fileLines(sites: readonly Site[]): string[] {
   return [...groupBy([...sites].sort(byPlace), (site) => site.filePath)].map(([filePath, inFile]) => {
-    const label = (site: Site) => `${site.guess ? '~' : ''}${callerName(site.owner)}`;
+    const label = (site: Site) => (site.guess ? '~' : '') + (site.inner ? [site.owner && callerName(site.owner), site.inner].filter(Boolean).join('.') : callerName(site.owner));
     const callers = [...groupBy(inFile, label)].map(([name, all]) => {
       const lines = [...new Set(all.map((site) => `${site.line}${site.named ? '*' : ''}`))];
       return `${name}:${lines.join(',')}`;
     });
     return listLine(filePath, callers);
   });
+}
+
+const HAS_OBJECT_METHODS = /\.(?:[cm]?[jt]sx?|vue|svelte|astro)$/;
+const OBJECT_METHOD = /^(?:(?:async|get|set)\s+)?\*?\s*(?!(?:if|for|while|switch|catch|with|function)\b)([\w$]+)\s*\([^()]*\)\s*(?::[^={]*)?\{/;
+const FUNCTION_PROPERTY = /^(['"]?)([\w$]+)\1\s*:\s*(?:async\s*)?(?:function\b|\([^()]*\)\s*(?::[^=]*)?=>|[\w$]+\s*=>)/;
+/** Lines read above a call for the method it stands in. */
+const MAX_LINES_UP = 1000;
+
+/** `site` with the object method its line stands in, read from the indentation above it: `visitors({ Call() { … } })`. */
+function withInner(site: Site, lines: readonly string[] | null): Site {
+  if (!lines || !HAS_OBJECT_METHODS.test(site.filePath)) return site;
+  const indentOf = (line: string) => line.length - line.trimStart().length;
+  let indent = indentOf(lines[site.line - 1] ?? '');
+  const top = Math.max(site.owner?.startLine ?? 0, site.line - 1 - MAX_LINES_UP);
+  for (let i = site.line - 2; i >= top && indent > 0; i--) {
+    const line = lines[i]!.slice(0, 500);
+    const text = line.trim();
+    if (text === '' || indentOf(line) >= indent) continue;
+    const name = OBJECT_METHOD.exec(text)?.[1] ?? FUNCTION_PROPERTY.exec(text)?.[2];
+    if (name) return { ...site, inner: name };
+    indent = indentOf(line);
+  }
+  return site;
 }
 
 interface Section {
@@ -200,7 +225,7 @@ export function findCallers(ctx: OutlineContext, definitions: readonly Node[]): 
       unplaced.delete(site);
     }
     const held = new Set(sites.map((site) => site.filePath));
-    return { sites, imported: [...new Set(found.filter(isImport).map((site) => site.filePath))].filter((file) => !held.has(file) && file !== def.filePath) };
+    return { sites: sites.map((site) => withInner(site, readLines(site.filePath))), imported: [...new Set(found.filter(isImport).map((site) => site.filePath))].filter((file) => !held.has(file) && file !== def.filePath) };
   };
 
   const sections = definitions.slice(0, MAX_DEFINITIONS).map((def): Section => {
@@ -210,7 +235,7 @@ export function findCallers(ctx: OutlineContext, definitions: readonly Node[]): 
   if (sections.length <= SECTIONS_WITHOUT_CALLERS) {
     for (const section of sections) section.inherited = overridden(cg, section.def).map((base) => ({ base, sites: sitesOf(base).sites.filter((site) => !inTest(site)) }));
   }
-  return { sections, loose: [...unplaced].filter(([site]) => !inTest(site)), unread: Math.max(0, unlinked.total - unlinked.refs.length) };
+  return { sections, loose: [...unplaced].filter(([site]) => !inTest(site)).map(([site, written]) => [withInner(site, readLines(site.filePath)), written]), unread: Math.max(0, unlinked.total - unlinked.refs.length) };
 }
 
 export function renderCallers(ctx: OutlineContext, targets: CallerTargets): { text: string; files: string[] } {
@@ -304,14 +329,15 @@ function overridden(cg: CodeGraph, def: Node): Node[] {
 
 /** The functions `sites` stand in, each with the places that call it, when there are few enough callers to follow. */
 export function callersOfCallers(ctx: OutlineContext, sites: readonly Site[]): Array<{ caller: Node; sites: Site[] }> {
-  const callers = [...new Map(sites.flatMap((site) => (site.owner && CALLABLE_KINDS.has(site.owner.kind) ? [[site.owner.id, site.owner] as const] : []))).values()];
+  const callers = [...new Map(sites.flatMap((site) => (site.owner && !site.inner && CALLABLE_KINDS.has(site.owner.kind) ? [[site.owner.id, site.owner] as const] : []))).values()];
   if (callers.length === 0 || callers.length > MAX_CALLERS_FOLLOWED) return [];
   const edges = groupBy(ctx.cg.getIncomingEdgesTo(callers.map((node) => node.id), CALL_KINDS), (edge) => edge.target);
   const sources = ctx.cg.getNodesByIds([...edges.values()].flat().map((edge) => edge.source));
   return callers.map((caller) => ({ caller, sites: (edges.get(caller.id) ?? []).flatMap((edge): Site[] => {
     const from = sources.get(edge.source);
     if (!from || from.id === caller.id || isConfigNode(from) || ctx.isTest(from)) return [];
-    return [{ filePath: from.filePath, line: edge.line ?? from.startLine, owner: from.kind === 'file' ? null : from, guess: isGuess(edge), confidence: confidenceOf(edge), named: false }];
+    const site = { filePath: from.filePath, line: edge.line ?? from.startLine, owner: from.kind === 'file' ? null : from, guess: isGuess(edge), confidence: confidenceOf(edge), named: false };
+    return [withInner(site, readerOf(ctx)(site.filePath))];
   }) }));
 }
 
