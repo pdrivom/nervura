@@ -31464,15 +31464,18 @@ function goCaseTypeAt(index: GoScopeIndex, guard: number, at: number): string | 
     block.lastIndex = guard;
     const start = block.test(code) ? block.lastIndex : code.length;
     const end = close.get(start - 1) ?? start;
-    const next = /[{]|\b(?:case\b([^:{]*(?:\{[^{}]*\}[^:{]*)*)|default[ \t]*):/g;
+    // A `{` is jumped over, a case's own (`case interface{ M(struct{}) }:`) as much as a body's.
+    const next = /[{:]|\b(?:case|default)\b/g;
     next.lastIndex = start;
+    let clause: RegExpExecArray | undefined;
     for (let m = next.exec(code); m && m.index < end; m = next.exec(code)) {
-      if (m[0] === '{') {
-        next.lastIndex = close.get(m.index) ?? end;
-        continue;
+      if (m[0] === '{') next.lastIndex = close.get(m.index) ?? end;
+      else if (m[0] !== ':') clause = m;
+      else if (clause) {
+        const types = goSplitTopLevel(code.slice(clause.index + clause[0].length, m.index), ',').map((type) => type.trim());
+        cases.push([clause.index, types.length === 1 && types[0] !== '' && types[0] !== 'nil' ? types[0] : undefined]);
+        clause = undefined;
       }
-      const types = goSplitTopLevel(m[1] ?? '', ',').map((type) => type.trim());
-      cases.push([m.index, types.length === 1 && types[0] !== '' && types[0] !== 'nil' ? types[0] : undefined]);
     }
   }
   let low = 0;

@@ -381,6 +381,8 @@ describe.each(['default', 'wasm'])('Go locals bound from a type assertion have t
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cg-go-type-switch-'));
     const lines = `package types
 
+import "example.com/types/storage"
+
 type Type interface{ Params() int }
 
 type Alias struct{}
@@ -406,6 +408,10 @@ func pick(orig Type, any interface{}) int {
 		return orig.Params() // two
 	case interface{ Params() int; Other() }, nil:
 		return orig.Params() // several
+	case *storage.Base:
+		return orig.Params() // imported
+	case interface{ Params() int; With(struct{}) }:
+		return orig.Params() // literal
 	default:
 		return orig.Params() // default
 	}
@@ -414,6 +420,8 @@ func pick(orig Type, any interface{}) int {
 `;
     fs.writeFileSync(path.join(dir, 'go.mod'), 'module example.com/types\n');
     fs.writeFileSync(path.join(dir, 'types.go'), lines);
+    fs.mkdirSync(path.join(dir, 'storage'));
+    fs.writeFileSync(path.join(dir, 'storage', 'base.go'), 'package storage\n\ntype Base struct{}\n\nfunc (b *Base) Params() int { return 3 }\n');
     const graph = CodeGraph.initSync(dir);
     try {
       await graph.indexAll();
@@ -423,8 +431,8 @@ func pick(orig Type, any interface{}) int {
           if (edge.kind === 'calls') called[/\/\/ (\w+)$/.exec(lines.split('\n')[edge.line! - 1]!)?.[1] ?? `line ${edge.line}`] = node.qualifiedName;
         }
       }
-      expect(called).toMatchObject({ one: 'Alias::Params', outer: 'Alias::Params', after: 'Alias::Params', two: 'Named::Params' });
-      for (const place of ['several', 'default', 'below']) expect(called[place] ?? 'Type::Params', place).toBe('Type::Params');
+      expect(called).toMatchObject({ one: 'Alias::Params', outer: 'Alias::Params', after: 'Alias::Params', two: 'Named::Params', imported: 'Base::Params' });
+      for (const place of ['several', 'literal', 'default', 'below']) expect(called[place] ?? 'Type::Params', place).toBe('Type::Params');
     } finally {
       graph.close();
       fs.rmSync(dir, { recursive: true, force: true });

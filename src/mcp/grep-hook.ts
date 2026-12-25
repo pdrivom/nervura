@@ -169,7 +169,7 @@ function outputOf(response: unknown): string | null {
 /** `cd` and a plain path at the start of a command: the one folder change this follows. */
 const OPENING_CD = /^\s*cd\s+(?:'([^']+)'|"([^"$`\\]+)"|([^\s'"$`\\;&|<>(){}[\]*?~#!-][^\s'"$`\\;&|<>(){}[\]*?~#!]*))\s*(&&|;|\n)/;
 /** Anything else that may run a command in another folder, whose output then names files the hook cannot place. */
-const OTHER_FOLDER = /(?:^|[^\w./-])(?:cd|pushd|popd|chdir|eval|git\s+(?:-c\s+\S+\s+|--\S+\s+){0,5}-C)(?![\w./-])|(?:^|[^\w.-])(?:ba|z|da|k)?sh\s+-\w{0,9}c(?![\w./-])/;
+const OTHER_FOLDER = /(?:^|[^\w./-])(?:cd|pushd|popd|chdir|eval|git\s+(?:-c\s+\S+\s+|-\S+\s+){0,5}(?:-C|--git-dir|--work-tree))(?![\w./-])|(?:^|[^\w.-])(?:ba|z|da|k)?sh\s+-\w{0,9}c(?![\w./-])/;
 
 /**
  * The names a tool call searched for, or null when it did anything else.
