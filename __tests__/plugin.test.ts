@@ -93,6 +93,11 @@ describe.runIf(process.platform !== 'win32')('plugin launcher', () => {
     expect(hook({ PATH: `${shim}:${env.PATH}` })).toEqual(silent);
     spawnSync(launcher(), ['serve'], { env });
     expect(hook()).toEqual({ ...silent, stdout: 'ran grep-hook grep\n' });
+    // Nor does the program itself fail aloud, such as one too old to know the hook.
+    const runtime = path.join(env.HOME!, '.nervura', 'runtime');
+    const installed = (fs.readdirSync(runtime, { recursive: true }) as string[]).find((file) => file.endsWith(path.join('bin', 'nervura')))!;
+    fs.writeFileSync(path.join(runtime, installed), '#!/bin/sh\necho "error: unknown command" >&2\nexit 1\n');
+    expect(hook()).toEqual(silent);
     // A store others can write to is not run, and is left for the server to repair.
     fs.chmodSync(path.join(env.HOME!, '.nervura', 'runtime'), 0o777);
     expect(hook()).toEqual(silent);

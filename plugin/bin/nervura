@@ -93,4 +93,9 @@ if [ ! -x "$app/bin/nervura" ]; then
   wait "$!"
 fi
 
+if [ -n "$hook" ]; then
+  # Not exec: a program that fails, or is too old to know the hook, stays silent.
+  "$app/bin/nervura" "$@" || :
+  exit 0
+fi
 exec "$app/bin/nervura" "$@"
