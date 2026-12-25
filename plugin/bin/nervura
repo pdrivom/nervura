@@ -10,11 +10,12 @@ set -eu
 # stops this script counts as success.
 hook=
 notes="${HOME:-}/.nervura/notes"
-# Whether the call names a file that holds a function with a note.
+# Whether the call names a file that holds a function with a note, or shows the
+# name of one, which the code printed may call.
 noted() {
   [ -d "$notes" ] || return 1
-  files="$(sed -n 's/.*"file":"\([^"]*\)".*/\1/p' "$notes"/*.jsonl | sed 's|.*/||' | sort -u)"
-  [ -n "$files" ] && printf '%s' "$call" | LC_ALL=C grep -qF -- "$files"
+  names="$(sed -n -e 's/.*,"name":"\([^"]*\)".*/\1/p' -e 's/.*"file":"\([^"]*\)".*/\1/p' "$notes"/*.jsonl | sed 's|.*/||' | sort -u)"
+  [ -n "$names" ] && printf '%s' "$call" | LC_ALL=C grep -qF -- "$names"
 }
 if [ "${1:-}" = grep-hook ]; then
   hook=1

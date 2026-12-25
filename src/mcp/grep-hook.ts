@@ -30,6 +30,8 @@ const MAX_NOTES_CHARS = 2500;
 const MAX_NAMES = 8;
 /** The process gives up this long after it started. */
 const TIME_LIMIT_MS = 800;
+/** Where there are notes: on a busy computer 800 ms lost one start of a session in five, and a rule nobody was told is worse than a wait. */
+const NOTES_TIME_LIMIT_MS = 3000;
 /** A database locked for longer is not waited for: a wait inside SQLite cannot be interrupted. */
 const LOCK_WAIT_MS = 100;
 const MAX_INPUT_CHARS = 2_000_000;
@@ -522,7 +524,8 @@ function readStdin(): Promise<string | null> {
 /** Run the hook, for one `program` when the host runs it once for each; `command` is how the agent starts Nervura. A note on stdout as the hosts' JSON, or nothing. Never fails, and ends the process. */
 export async function runGrepHook(program?: string, command?: string): Promise<void> {
   // Killed, not ended: an exit waits for the thread, which can be stuck reading a file.
-  setTimeout(() => process.kill(process.pid, 'SIGKILL'), Math.max(1, TIME_LIMIT_MS - process.uptime() * 1000));
+  const limit = isPrivateFolder('notes') ? NOTES_TIME_LIMIT_MS : TIME_LIMIT_MS;
+  setTimeout(() => process.kill(process.pid, 'SIGKILL'), Math.max(1, limit - process.uptime() * 1000));
   try {
     const note = process.env.CODEGRAPH_NO_GREP_HOOK === '1' || process.stdin.isTTY ? null : await answerInTime(program, command);
     if (note) await new Promise((resolve) => process.stdout.write(JSON.stringify(note), resolve));

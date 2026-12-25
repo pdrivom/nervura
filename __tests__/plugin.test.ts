@@ -115,6 +115,10 @@ describe.runIf(process.platform !== 'win32')('plugin launcher', () => {
     fs.writeFileSync(path.join(notes, 'q.jsonl'), '{"id":"2","file":"src/b.ts"}\n{"id":"3","file":"src/a.ts"}\n');
     expect(hook({}, read, 'read')).toEqual({ ...silent, stdout: 'ran grep-hook read\n' });
     expect(hook({}, read.replace('a.ts', 'c.ts'), 'read')).toEqual(silent);
+    // A caller of the noted function, in a file of its own.
+    fs.writeFileSync(path.join(notes, 'q.jsonl'), '{"id":"2","text":"x","date":"d","name":"parseToken","qualifiedName":"A::parseToken","file":"src/b.ts"}\n');
+    expect(hook({}, read.replace('grep x', 'x\\nparseToken(y)'), 'read')).toEqual({ ...silent, stdout: 'ran grep-hook read\n' });
+    expect(hook({}, read, 'read')).toEqual(silent);
     // Nor does the program itself fail aloud, such as one too old to know the hook.
     const runtime = path.join(env.HOME!, '.nervura', 'runtime');
     const installed = (fs.readdirSync(runtime, { recursive: true }) as string[]).find((file) => file.endsWith(path.join('bin', 'nervura')))!;
