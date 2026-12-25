@@ -199,7 +199,23 @@ export type CommentLang =
   | 'cpp'
   | 'erlang';
 
+/**
+ * The texts stripped last, most recent last. Resolving one reference has
+ * several readers strip its file, each for a memo of its own. The answer
+ * depends on the text alone, so an edited file never finds an old one.
+ */
+const RECENTLY_STRIPPED: { content: string; lang: CommentLang; stripped: string }[] = [];
+const RECENTLY_STRIPPED_KEEP = 8;
+
 export function stripCommentsForRegex(content: string, lang: CommentLang): string {
+  const at = RECENTLY_STRIPPED.findIndex((r) => r.lang === lang && r.content === content);
+  const entry = at >= 0 ? RECENTLY_STRIPPED.splice(at, 1)[0]! : { content, lang, stripped: strip(content, lang) };
+  if (RECENTLY_STRIPPED.length >= RECENTLY_STRIPPED_KEEP) RECENTLY_STRIPPED.shift();
+  RECENTLY_STRIPPED.push(entry);
+  return entry.stripped;
+}
+
+function strip(content: string, lang: CommentLang): string {
   switch (lang) {
     case 'python':
       return stripPython(content);
