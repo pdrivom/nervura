@@ -103,7 +103,7 @@ describe('grep-hook says which function each call stands in', () => {
   it('for a Bash grep, with who calls those', () => {
     const { note } = run(bash('grep -rn "netPrice" src | head -20', grep('netPrice', SOURCES)), { args: ['grep'] });
     expect(note).toBe(`${HEAD('netPrice')}src/cart.ts — cartTotal:5\nOther calls in the index:\n  src/old.ts — oldCaller:3\n`
-      + `Who calls those:\ncartTotal ←\n  src/cart.ts — twice:8\nPrinted above, and not listed here: src/cart.ts:2, src/cart.ts:4.\nOther lines printed above that hold the name, not listed: 1.\n${SAME}`);
+      + `Who calls those:\ncartTotal ←\n  src/cart.ts — twice:8\nPrinted above, and not listed here: src/cart.ts:2, src/cart.ts:4.\nOther lines printed above hold the name and are not listed.\n${SAME}`);
   });
 
   it.each([
@@ -239,6 +239,17 @@ describe('grep-hook is honest about what the index holds', () => {
     const dir = await indexed('alias', { 'price.ts': FILES['src/price.ts']!, 'a.ts': "import { netPrice as np } from './price';\nexport function al(z: number) {\n  return np(z);\n}\nexport function other(o: any) {\n  return o[0].netPrice(1);\n}\n" });
     const { note } = run(bash('grep -rn "netPrice(" .', grep('netPrice(', ['a.ts'], dir), dir));
     expect(note).not.toMatch(/^a\.ts — al:3/m);
+  });
+
+  it('lists the calls made through an interface, and takes an absolute cd at its word', async () => {
+    const dir = await indexed('iface', {
+      'src/store.ts': 'export interface Store {\n  save(n: number): void;\n}\nexport class DbStore implements Store {\n  save(n: number) {}\n}\n',
+      'app/order.ts': "import type { Store } from '../src/store';\nexport function placeOrder(store: Store) {\n  store.save(1);\n}\n",
+      'app/src/store.ts': 'export const other = 1;\n',
+    });
+    const printed = 'src/store.ts:2:  save(n: number): void;\nsrc/store.ts:5:  save(n: number) {}\n';
+    expect(run(bash('grep -rn "save(" src', printed, dir)).note).toContain('app/order.ts — placeOrder:3');
+    expect(run(bash(`cd ${dir} && grep -rn "save(" src`, printed, path.join(dir, 'app'))).note).toContain('app/order.ts — placeOrder:3');
   });
 
   it('says how much it left out when the callers do not fit', async () => {

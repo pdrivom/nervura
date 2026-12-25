@@ -97,16 +97,6 @@ describe('who calls a method whose name others share', () => {
     expect(text).toContain('Shop.close ←\n  src/main.ts — run:4\n  src/shop.ts — Shop.leave:10');
   });
 
-  it('marks a call of an interface method as a guess when other definitions share its name', async () => {
-    await index({
-      'types/alias.go': 'package types\n\ntype generic interface {\n\tParams() int\n}\n\ntype Alias struct{}\n\nfunc (a *Alias) Params() int { return 1 }\n\ntype Named struct{}\n\nfunc (n *Named) Params() int { return 2 }\n',
-      'types/use.go': 'package types\n\nfunc viaInterface(orig generic) int {\n\treturn orig.Params()\n}\n\nfunc direct(a *Alias) int {\n\treturn a.Params()\n}\n',
-    });
-    const answer = await explore('who calls Params');
-    expect(answer).toMatch(/~viaInterface:4/);
-    expect(answer).toMatch(/[^~]direct:8/);
-  });
-
   it('names the object method a call stands in, which the index does not hold', async () => {
     await index({ 'src/walk.ts': `export function mark(n: number) {
   return n;

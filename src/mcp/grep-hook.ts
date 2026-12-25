@@ -169,7 +169,7 @@ function outputOf(response: unknown): string | null {
 /** `cd` and a plain path at the start of a command: the one folder change this follows. */
 const OPENING_CD = /^\s*cd\s+(?:'([^']+)'|"([^"$`\\]+)"|([^\s'"$`\\;&|<>(){}[\]*?~#!-][^\s'"$`\\;&|<>(){}[\]*?~#!]*))\s*(&&|;|\n)/;
 /** Anything else that may run a command in another folder, whose output then names files the hook cannot place. */
-const OTHER_FOLDER = /(?:^|[^\w./-])(?:cd|pushd|popd|chdir|eval|git\s[^|;&\n]{0,200}?-C)(?![\w./-])|(?:^|[^\w.-])(?:ba|z|da|k)?sh\s+-\w{0,9}c(?![\w./-])/;
+const OTHER_FOLDER = /(?:^|[^\w./-])(?:cd|pushd|popd|chdir|eval|git\s+(?:-c\s+\S+\s+|--\S+\s+){0,5}-C)(?![\w./-])|(?:^|[^\w.-])(?:ba|z|da|k)?sh\s+-\w{0,9}c(?![\w./-])/;
 
 /**
  * The names a tool call searched for, or null when it did anything else.
@@ -190,9 +190,9 @@ export function searchIn(input: unknown, program?: string): Search | null {
   if (OTHER_FOLDER.test(command.slice(start?.[0].length ?? 0))) return null;
   let bases = [input.cwd];
   if (start) {
-    // The host may give the folder from before the `cd` or from after it.
+    // The host may give the folder from before the `cd` or from after it, which only an absolute path settles.
     const folder = path.resolve(input.cwd, start[1] ?? start[2] ?? start[3]!);
-    if (fs.existsSync(folder)) bases = [...new Set([folder, input.cwd])];
+    if (fs.existsSync(folder)) bases = path.isAbsolute(start[1] ?? start[2] ?? start[3]!) ? [folder] : [...new Set([folder, input.cwd])];
     else if (start[4] !== '&&') return null;
   }
   const found: Array<{ names: string[]; program: string; operands: string[]; declares: boolean }> = [];
@@ -415,14 +415,14 @@ function noteOn(cg: CodeGraph, root: string, search: Search, name: string, readF
   // or a call the index missed is for the reader to see above, and never for this note to claim.
   const listed = new Set([...sites, ...sections.flatMap((section) => section.testSites)].map(writtenAt));
   const unlisted: string[] = [];
-  let others = 0;
+  let others = false;
   const calls = new RegExp(call.source, 'gu');
   for (const [place, { filePath, line, text, isCall }] of printed.lines) {
     // A line that defines the name can call it too: `save(n) { return super.save(n); }`.
     const defines = defined.has(place) && (text.match(calls)?.length ?? 0) < 2;
     if (listed.has(place) || defines || !named.test(text) || isTest({ id: place, filePath, startLine: line } as Node)) continue;
     if (isCall && !isConfigNode(cg.getFile(filePath)! as { language: Language } as Node)) unlisted.push(place);
-    else others++;
+    else others = true;
   }
 
   const perFile = (all: readonly Site[], indent: string): Block[] => [...groupBy(all, (site) => site.filePath).values()]
@@ -441,7 +441,7 @@ function noteOn(cg: CodeGraph, root: string, search: Search, name: string, readF
     [...sites, ...unprinted.flatMap((section) => section.sites), ...next.flatMap((level) => level.sites)].some((site) => site.guess) && '~ = the call may be of another definition; the function it stands in is certain.',
     sites.some((site) => site.named) && '* = named there, not called.',
     unlisted.length > 0 && `Printed above, and not listed here: ${some(unlisted)}.`,
-    others > 0 && `Other lines printed above that hold the name, not listed: ${others}.`,
+    others && 'Other lines printed above hold the name and are not listed.',
     printed.unindexed > 0 && `Calls printed above in files that are not indexed: ${printed.unindexed}.`,
     elsewhere > MAX_UNPRINTED && `Other calls of ${one ? 'it' : 'these'} in the index: ${elsewhere}.`,
     changedLine(),
