@@ -34,7 +34,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A list of callers names the method of an object literal a call stands in, instead of only the function around the object.
 - In Python, an inherited method now links to the parent of the class the file imports, where it could be the parent of another class with the same name. It also moves when you change that class's parents.
 - In C#, a call written with its type arguments, like `serializer.Deserialize<User>(json)`, now links to the method. No such call had a link before.
-- In Java, C#, Kotlin, Swift and PHP, every call of a chain now links, like `new Query().where(a).orderBy(b).first()`, where the ones after the first often had no link. PHP's `@return` comments count as well as declared types.
+- In Java, C#, Kotlin, Swift and PHP, every call of a chain now links, like `new Query().where(a).orderBy(b).first()`, where the ones after the first often had no link. PHP's `@return` comments count as well as declared types. A chain that starts from a cast, `((Circle) shape).area()`, links in Java and C# too.
+- In Swift, `Self.make()` now links to the method of the type it is written in.
 - In Go, a call on the variable of a type switch now links to the method of the type its case names: in `case *Alias:`, `t.TypeParams()` is `Alias`'s, where it was the interface's or missing.
 - Asking for one configuration key by its name no longer shows the line that holds its value.
 - A long class asked for together with other names no longer pushes those names out of the answer.

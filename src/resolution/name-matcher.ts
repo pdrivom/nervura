@@ -23661,12 +23661,12 @@ function callChainLinks(text: string): string[] | null {
       if (depth++ === 0) {
         if (c !== '(') return null;
         link += '(';
-      }
+      } else if (links.length === 0 && link.startsWith('(')) link += c;
     } else if (c === ')' || c === ']' || c === '}') {
       if (--depth < 0) return null;
-      if (depth === 0) link += ')';
+      if (depth === 0 || (links.length === 0 && link.startsWith('('))) link += c;
     } else if (depth > 0) {
-      if (links.length === 0 && link.startsWith('(')) link += c; // `(new B)`: the receiver itself is in brackets
+      if (links.length === 0 && link.startsWith('(')) link += c; // `(new B)`, `((B) x)`: the receiver itself is in brackets
     } else if (c === '.' || (c === '-' && text[i + 1] === '>') || ((c === '?' || c === '!') && /^[?!]+(?:\.|->)/.test(text.slice(i, i + 4)))) {
       if (c === '?' || c === '!') continue;
       links.push(link.trim());
@@ -23789,9 +23789,13 @@ function classInChain(name: string, file: string, language: Language, context: R
   return one(decls) ?? one(decls.filter((n) => n.filePath === file));
 }
 
-/** The class a chain's first link constructs: `new a.B()`, `(new B)`, Kotlin's and Swift's `B()`, C#'s `newB()` with its space dropped. */
+/** Java's and C#'s `((B) x)`, and C#'s `(x as B)`, whose spaces the extractor may drop. */
+const CAST_LINK = /^\((?:\(\s*(?:\w+\.)*([A-Z]\w*)\s*\)|\w+?\s*as\s*([A-Z]\w*)\s*\)$)/;
+
+/** The class a chain's first link constructs or casts to: `new a.B()`, `(new B)`, Kotlin's and Swift's `B()`, C#'s `newB()` with its space dropped, `((B) x)`. */
 function constructedInChain(link: string, ref: UnresolvedRef, context: ResolutionContext): ChainType | null {
-  const written = (ref.language === 'kotlin' || ref.language === 'swift' ? /^([A-Z]\w*)\s*(?:<.*>\s*)?\(\)$/s
+  const cast = ref.language === 'java' || ref.language === 'csharp' ? CAST_LINK.exec(link) : null;
+  const written = cast ? cast[1] ?? cast[2] : (ref.language === 'kotlin' || ref.language === 'swift' ? /^([A-Z]\w*)\s*(?:<.*>\s*)?\(\)$/s
     : ref.language === 'csharp' ? /^\(?new\s*([A-Z][\w.]*)/
       : /^\(?\s*new\s+([\w\\.]+)/).exec(link)?.[1];
   const qn = written ? classInChain(ref.language === 'php' ? written : written.slice(written.lastIndexOf('.') + 1), ref.filePath, ref.language, context) : null;
@@ -36032,6 +36036,14 @@ export function rustChainedCallByName(ref: UnresolvedRef): UnresolvedRef | null 
   const byName: UnresolvedRef = { ...ref, referenceName: m[3]! };
   RUST_CHAINED_CALLS.set(byName, [m[1]!, ...links]);
   return byName;
+}
+
+/** What Swift's `Self.make()` is resolved as: the call on the type the code stands in, `Session.make()`. Null for any other reference. */
+export function swiftSelfTypeCall(ref: UnresolvedRef, context: ResolutionContext): UnresolvedRef | null {
+  if (ref.language !== 'swift' || ref.referenceKind !== 'calls' || !ref.referenceName.startsWith('Self.')) return null;
+  const caller = context.getNodeById?.(ref.fromNodeId);
+  const type = caller?.kind === 'method' ? caller.qualifiedName.split('::').at(-2) : undefined;
+  return type ? { ...ref, referenceName: type + ref.referenceName.slice('Self'.length) } : null;
 }
 
 /**

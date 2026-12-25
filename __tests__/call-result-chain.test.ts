@@ -107,6 +107,18 @@ describe('a chain of calls', () => {
     expect(calls('Walk').filter((n) => n.endsWith('::End'))).toEqual([]);
   });
 
+  it('starts from a cast, and from the type `Self` is in Swift', async () => {
+    await index({
+      'A.java': 'class Base {}\nclass Sub extends Base { Sub next() { return this; } void end() {} }\nclass U { void casting(Base in) { ((Sub) in).next().end(); } }',
+      'B.cs': 'class BaseC {}\nclass SubC : BaseC { public SubC Next() { return this; } public void End() {} }\nclass V { void Hard(BaseC x) { ((SubC)x).Next().End(); }\n void Soft(BaseC x) { (x as SubC).Next().End(); } }',
+      'C.swift': 'class Cache { static func prime() -> Int { 1 }\n  func fill() { _ = Self.prime() } }\nclass Other { static func prime() -> Int { 2 } }',
+    });
+    expect(calls('casting')).toEqual(['Sub::end', 'Sub::next']);
+    expect(calls('Hard')).toEqual(['SubC::End', 'SubC::Next']);
+    expect(calls('Soft')).toEqual(['SubC::End', 'SubC::Next']);
+    expect(calls('fill')).toEqual(['Cache::prime']);
+  });
+
   it('links nothing past a call that declares no type', async () => {
     await index({ 'A.php': '<?php\nclass A { function x() { return $this; } /** @return A|B */ function y() { return $this; } function z() {} }\nclass U { function go(A $a) { $a->x()->z(); $a->y()->z(); } }' });
     expect(calls('go')).toEqual(['A::x', 'A::y']);
