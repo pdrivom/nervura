@@ -48,7 +48,7 @@
     "svelte": "^5.25.0"
   },
   "dependencies": {
-    "@xyflow/svelte": "^1.6.5"
+    "@xyflow/svelte": "^2.1.0"
   },
   "devDependencies": {
     "@fontsource-variable/archivo": "^5.3.1",
