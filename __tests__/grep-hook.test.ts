@@ -12,7 +12,7 @@ import CodeGraph from '../src/index';
 import { getCodeGraphDir } from '../src/directory';
 import { DatabaseSync } from 'node:sqlite';
 import { WASM_RUNTIME_FLAGS } from '../src/extraction/wasm-runtime-flags';
-import { nameInPattern, searchIn } from '../src/mcp/grep-hook';
+import { namesInPattern, searchIn } from '../src/mcp/grep-hook';
 import { releaseWriterLock, tryAcquireWriterLock } from '../src/mcp/writer-lock';
 
 const BIN = path.resolve(__dirname, '../dist/bin/codegraph.js');
@@ -83,7 +83,7 @@ function run(input: unknown, { args = [], env = {} }: { args?: string[]; env?: N
   const said = result.stdout ? JSON.parse(result.stdout).hookSpecificOutput : null;
   if (said) {
     expect(said.hookEventName).toBe('PostToolUse');
-    expect(said.additionalContext.length).toBeLessThanOrEqual(1500);
+    expect(said.additionalContext.length).toBeLessThanOrEqual(2500);
   }
   return { note: (said?.additionalContext ?? '') as string, ms: Date.now() - started };
 }
@@ -101,6 +101,15 @@ describe('grep-hook says which function each call stands in', () => {
     const { note } = run(bash('grep -rn "netPrice" src | head -20', grep('netPrice', SOURCES)), { args: ['grep'] });
     expect(note).toBe(`${HEAD('netPrice')}src/cart.ts — cartTotal:5\nWho calls those:\ncartTotal ←\n  src/cart.ts — twice:8\n`
       + `Calls of it in the index that are not printed above: 1.\n${ALL}`);
+  });
+
+  it.each([
+    ['one search', 'grep -rnE "\\b(netPrice|start)\\(" src'],
+    ['a search each', 'grep -rn netPrice src; grep -rn "start(" src'],
+  ])('for several names, each under its own heading: %s', (_, command) => {
+    const { note } = run(bash(command, `${grep('netPrice(', SOURCES)}\n${grep('start(')}`));
+    expect(note!.split('\n\n').map((part) => part.split('\n')[0])).toEqual([HEAD('netPrice').trimEnd(), HEAD('start').trimEnd()]);
+    expect(note).toContain(`${HEAD('start')}src/driver.ts — drive:4`);
   });
 
   it('for the Grep tool, with lines or with file names, and for Codex, whose output is a string', () => {
@@ -178,8 +187,7 @@ describe('grep-hook stays silent', () => {
     ['only tests call it there', 'grep -rn netPrice src/__tests__', () => grep('netPrice', ['src/__tests__/cart.test.ts'])],
     ['the name is a configuration key', 'grep -rn secretToken .', () => grep('secretToken')],
     ['the index does not know the name', 'grep -rn hunter2 .', () => grep('hunter2')],
-    ['the search is for two names', 'grep -rnE "netPrice|cartTotal" src', () => grep('netPrice')],
-    ['two searches look for different names', 'grep -rn netPrice src; grep -rn cartTotal src', () => grep('netPrice')],
+    ['the search is for many names', `grep -rnE "netPrice|${Array.from({ length: 8 }, (_, i) => `name${i}`).join('|')}" src`, () => grep('netPrice')],
     ['lines without the name were asked for', 'grep -rvn netPrice src', () => grep('netPrice')],
     ['the grep only filters another command', 'cat src/cart.ts | grep netPrice', () => grep('netPrice')],
     ['the command is not a search', 'cat netPrice src/cart.ts', () => grep('netPrice')],
@@ -272,12 +280,13 @@ describe('grep-hook does not trust the repository', () => {
   });
 });
 
-describe('the one name a search looks for', () => {
+describe('the names a search looks for', () => {
   it.each([
     ['netPrice', 'netPrice'], ['\\bnetPrice\\b', 'netPrice'], ['\\.reset\\(', 'reset'], ['cursor\\.reset\\s*\\(', 'reset'], ['def _get_backends', '_get_backends'],
-    ['\\.describe()\\|\\bdescribe(', 'describe'], ['Foo::bar', 'bar'], ['a.*b', null], ['foo|bar', null], ['id', null], ['two words', null], ['1234', null], ['', null],
-  ])('%s', (pattern, name) => {
-    expect(nameInPattern(pattern)).toBe(name);
+    ['\\.describe()\\|\\bdescribe(', 'describe'], ['Foo::bar', 'bar'], ['a.*b', ''], ['foo|bar', 'foo bar'], ['id', ''], ['two words', ''], ['1234', ''], ['', ''],
+    ['^func \\|save(', 'save'], ['\\b(update|get_view)\\b', 'update get_view'], ['Header.*Clone\\|flush(', 'flush'],
+  ])('%s', (pattern, names) => {
+    expect(namesInPattern(pattern).join(' ')).toBe(names);
   });
 
   it.each([
@@ -286,6 +295,6 @@ describe('the one name a search looks for', () => {
     ['FOO=1 /usr/bin/grep -rn "netPrice" > out.txt', 'grep', []],
     ['git grep -n netPrice -- src', 'git', ['src']],
   ])('%s', (command, program, operands) => {
-    expect(searchIn(bash(command, 'x', path.resolve('/p')), program)).toMatchObject({ name: 'netPrice', operands });
+    expect(searchIn(bash(command, 'x', path.resolve('/p')), program)).toMatchObject({ names: ['netPrice'], operands });
   });
 });

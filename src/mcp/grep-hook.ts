@@ -1,6 +1,6 @@
 /**
  * `nervura grep-hook`: a PostToolUse hook for Claude Code and Codex. After an
- * agent's grep for one name it adds a short note saying which function each
+ * agent's grep for a name, or a few, it adds a short note saying which function each
  * call stands in, so the agent does not open the files to find out.
  *
  * It only ever adds text. Whatever goes wrong (no index, a rebuild, a locked
@@ -18,8 +18,11 @@ import type { Language, Node } from '../types';
 import type { Site } from './explore-callers';
 import type { OutlineContext, SourceFile } from './explore-outline';
 
-/** Longest note, in characters. */
+/** Longest note about one name, and longest of all when the grep looked for several, in characters. */
 const MAX_NOTE_CHARS = 1500;
+const MAX_NOTES_CHARS = 2500;
+/** With more names than this a grep is a survey, not a question about calls. */
+const MAX_NAMES = 8;
 /** The process gives up this long after it started. */
 const TIME_LIMIT_MS = 800;
 /** A database locked for longer is not waited for: a wait inside SQLite cannot be interrupted. */
@@ -41,8 +44,8 @@ const MAX_NAMED = 5;
 const MAX_CALL_LINES = 10;
 
 export interface Search {
-  /** The one name looked for. */
-  name: string;
+  /** The names looked for. */
+  names: string[];
   /** Folders a printed path may be relative to, likeliest first. */
   bases: string[];
   /** The files or folders searched, as written. */
@@ -102,15 +105,17 @@ function commandsOf(line: string): string[][] {
   return quote ? [] : commands;
 }
 
-/** The identifier a search pattern looks for, however it is qualified or anchored, or null when it looks for more. */
-export function nameInPattern(pattern: string): string | null {
-  const names = new Set(pattern.split(/\\?\|/).map((part) => {
+/** What an agent adds to see the line that opens each function: `^func \|save(`. */
+const DECLARING = /^(?:export|default|async|function|func|fn|def|class|interface|const|public|private|static)$/;
+
+/** The identifiers a search pattern looks for, however each is qualified or anchored. An alternative that is no name is passed over. */
+export function namesInPattern(pattern: string): string[] {
+  const names = pattern.split(/\\?\|/).map((part) => {
     const bare = part.replace(/\\s[*+?]?|\\[bB<>]|\\?[()^]|\$$/g, ' ').replace(/\\\./g, '.').trim()
       .replace(/^(?:async\s+)?(?:class|def|function|func|fn|const|interface)\s+/, '').replace(/^\.|\.$/g, '');
     return /^[\p{L}\p{N}_$]+(?:(?:\.|::|->)[\p{L}\p{N}_$]+)*$/u.test(bare) ? bare.split(/\.|::|->/).at(-1)! : '';
-  }));
-  const [name] = names;
-  return names.size === 1 && name!.length >= 3 && name!.length <= 200 && !/^\d/.test(name!) ? name! : null;
+  });
+  return [...new Set(names)].filter((name) => name.length >= 3 && name.length <= 200 && !/^\d/.test(name) && !DECLARING.test(name));
 }
 
 /** What a grep or rg command looks for and where, or null for any other command. */
@@ -155,7 +160,7 @@ function outputOf(response: unknown): string | null {
 }
 
 /**
- * The one name a tool call searched for, or null when it did anything else.
+ * The names a tool call searched for, or null when it did anything else.
  * `program` limits it to one search program: Claude Code runs one hook for each,
  * and all of them on a command it cannot split.
  */
@@ -165,23 +170,24 @@ export function searchIn(input: unknown, program?: string): Search | null {
   if (!output?.trim()) return null;
   const { command, pattern, path: searched } = input.tool_input;
   if (input.tool_name === 'Grep' && typeof pattern === 'string' && pattern.length <= MAX_COMMAND_CHARS) {
-    const name = nameInPattern(pattern);
-    return name === null ? null : { name, bases: [input.cwd], operands: typeof searched === 'string' ? [searched] : [], output };
+    const names = namesInPattern(pattern);
+    return names.length === 0 || names.length > MAX_NAMES ? null : { names, bases: [input.cwd], operands: typeof searched === 'string' ? [searched] : [], output };
   }
   if (input.tool_name !== 'Bash' || typeof command !== 'string' || command.length > MAX_COMMAND_CHARS) return null;
   let folder = input.cwd;
-  const found: Array<{ name: string; program: string; folder: string; operands: string[] }> = [];
+  const found: Array<{ names: string[]; program: string; folder: string; operands: string[] }> = [];
   for (const words of commandsOf(command)) {
     if (words[0] === 'cd' && words[1]) folder = path.resolve(folder, words[1]);
     const grep = grepOf(words);
-    const name = grep && nameInPattern(grep.pattern);
-    if (name) found.push({ name, program: grep.program, folder, operands: grep.operands });
+    const names = grep ? namesInPattern(grep.pattern) : [];
+    if (grep && names.length > 0) found.push({ names, program: grep.program, folder, operands: grep.operands });
   }
   const [first] = found;
-  if (!first || found.some((grep) => grep.name !== first.name) || (program && program !== first.program)) return null;
+  const names = [...new Set(found.flatMap((grep) => grep.names))];
+  if (!first || names.length > MAX_NAMES || (program && program !== first.program)) return null;
   // The host may give the folder from before a `cd` or from after it.
   const bases = [...new Set([...found.map((grep) => grep.folder), input.cwd])];
-  return { name: first.name, bases, operands: found.flatMap((grep) => grep.operands), output };
+  return { names, bases, operands: found.flatMap((grep) => grep.operands), output };
 }
 
 /* -------------------------------------------------------------- the output */
@@ -284,10 +290,10 @@ interface Block {
 }
 
 /** `blocks` after `head`, as far as they fit; what is left out is counted, except `extra`, which nobody asked for. */
-function assemble(head: string, blocks: readonly Block[], closing: (string | false)[], ifWhole = '', extra: readonly string[] = []): string | null {
+function assemble(head: string, blocks: readonly Block[], closing: (string | false)[], limit: number, ifWhole = '', extra: readonly string[] = []): string | null {
   const text = (lines: readonly string[]) => lines.map((line) => `${clean(line)}\n`).join('');
   const end = text(closing.filter((line) => line !== false && line !== '') as string[]);
-  let room = MAX_NOTE_CHARS - head.length - end.length - Math.max(ifWhole.length, 60) - 2;
+  let room = limit - head.length - end.length - Math.max(ifWhole.length, 60) - 2;
   let body = '';
   let leftOut = 0;
   let listed = 0;
@@ -308,14 +314,25 @@ function assemble(head: string, blocks: readonly Block[], closing: (string | fal
 
 /* eslint-disable @typescript-eslint/no-require-imports -- loaded only once there is a search to answer */
 export function noteFor(cg: CodeGraph, root: string, search: Search): string | null {
+  const { readSourceFile } = require('./explore-outline') as typeof import('./explore-outline');
+  const files = new Map<string, SourceFile>();
+  const readFile = (filePath: string) => files.get(filePath) ?? files.set(filePath, readSourceFile(cg, root, filePath)).get(filePath)!;
+  let note = '';
+  for (const name of search.names) {
+    const more = noteOn(cg, root, search, name, readFile, Math.min(MAX_NOTE_CHARS, (search.names.length > 1 ? MAX_NOTES_CHARS : MAX_NOTE_CHARS) - note.length - 2));
+    if (more) note += `${note && '\n\n'}${more}`;
+  }
+  return note || null;
+}
+
+function noteOn(cg: CodeGraph, root: string, search: Search, name: string, readFile: (filePath: string) => SourceFile, limit: number): string | null {
   const callers = require('./explore-callers') as typeof import('./explore-callers');
-  const { groupBy, readSourceFile, shortName } = require('./explore-outline') as typeof import('./explore-outline');
+  const { groupBy, shortName } = require('./explore-outline') as typeof import('./explore-outline');
   const { isConfigNode } = require('./explore-targets') as typeof import('./explore-targets');
   const { CALLABLE_KINDS } = require('./explore-one-symbol') as typeof import('./explore-one-symbol');
   const { testCodeReading } = require('../graph/test-code') as typeof import('../graph/test-code');
   const { wholeNamePattern } = require('../graph/symbol-references') as typeof import('../graph/symbol-references');
 
-  const { name } = search;
   const isTest = testCodeReading(root);
   const definitions = cg.getNodesByName(name).filter((node) => !isConfigNode(node));
   const callable = definitions.filter((node) => CALLABLE_KINDS.has(node.kind) && !isTest(node));
@@ -323,8 +340,6 @@ export function noteFor(cg: CodeGraph, root: string, search: Search): string | n
   // Past what findCallers reads, a call of a definition left unread would pass for one the index lacks.
   if (callable.length > callers.MAX_DEFINITIONS || (callable.length === 0 && classes.length !== 1)) return null;
 
-  const files = new Map<string, SourceFile>();
-  const readFile = (filePath: string) => files.get(filePath) ?? files.set(filePath, readSourceFile(cg, root, filePath)).get(filePath)!;
   const ctx: OutlineContext = { cg, maxChars: MAX_NOTE_CHARS, readFile, isTest };
   const named = wholeNamePattern(name);
   const call = new RegExp(`${named.source}\\s*(?:<[^<>()]*>)?\\(`, 'u');
@@ -354,7 +369,7 @@ export function noteFor(cg: CodeGraph, root: string, search: Search): string | n
       return places.length > 0 ? [{ lines: [`${method.name} ← ${places.join(' | ')}`], places: outside.length }] : [];
     });
     return assemble(`Nervura index: calls of the methods of \`${name}\` from other files (tests left out):`, blocks,
-      [blocks.some(({ lines }) => /[:,]~/.test(lines[0]!)) && '~ = a guess.', changedLine()]);
+      [blocks.some(({ lines }) => /[:,]~/.test(lines[0]!)) && '~ = a guess.', changedLine()], limit);
   }
 
   const { sections, loose, unread } = callers.findCallers(ctx, callable);
@@ -370,7 +385,7 @@ export function noteFor(cg: CodeGraph, root: string, search: Search): string | n
   const defined = new Set(definitions.map((node) => at(node.filePath, node.startLine)));
   const isPrinted = (site: Site) => printed.lines.has(writtenAt(site)) && !defined.has(writtenAt(site));
   // Without line numbers there is no call to look up, so every caller of the one definition is listed.
-  if (!printed.numbered && callable.length > 1) return null;
+  if (!printed.numbered && (callable.length > 1 || search.names.length > 1)) return null;
   const wanted = (site: Site) => !printed.numbered || isPrinted(site);
   const shown = sections.map(({ def, sites: all }) => ({ def, sites: current(def, all).filter(wanted) }))
     .filter((section) => section.sites.length > 0).sort((a, b) => b.sites.length - a.sites.length);
@@ -414,13 +429,13 @@ export function noteFor(cg: CodeGraph, root: string, search: Search): string | n
     .filter((site) => !site.named && !wanted(site) && readFile(site.filePath).state === 'current').map(writtenAt)).size;
   const complete = !printed.partial && printed.unindexed === 0 && lacking.length === 0 && accounted > 0;
   return assemble(`Nervura index: the function each call of \`${name}\` stands in, as function:line (tests left out).`, blocks, [
-    [...sites, ...next.flatMap((level) => level.sites)].some((site) => site.guess) && '~ = a guess.',
+    [...sites, ...next.flatMap((level) => level.sites)].some((site) => site.guess) && '~ = the call may be of another definition; the function it stands in is certain.',
     sites.some((site) => site.named) && '* = named there, not called.',
     lacking.length > 0 && `Printed above, and not a call the index holds: ${some(lacking)}.`,
     printed.unindexed > 0 && `Calls printed above in files that are not indexed: ${printed.unindexed}.`,
     elsewhere > 0 && `Calls of ${one ? 'it' : 'these'} in the index that are not printed above: ${elsewhere}.`,
     changedLine(),
-  ], stale.size > 0 ? '' : `These files have not changed since they were indexed${complete ? ', and every call printed above outside tests is in this list' : ''}.`,
+  ], limit, stale.size > 0 ? '' : `These files have not changed since they were indexed${complete ? ', and every call printed above outside tests is in this list' : ''}.`,
   further.length > 0 ? ['Who calls those:', ...further] : []);
 }
 
