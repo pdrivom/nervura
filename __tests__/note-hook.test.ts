@@ -182,4 +182,13 @@ describe('a session that starts', () => {
     expect(start()).toMatch(/^Nervura has notes on functions of this project .*\nWhat you learn here /);
     expect(say({ hook_event_name: 'SessionStart', source: 'startup', cwd: temp }, 'session')).toBe('');
   });
+
+  // Last, because it removes the index the others share.
+  it('names only what works once the index is gone', () => {
+    addNote(cg, 'parseToken', 'Ids arrive padded.');
+    cg.uninitialize();
+    expect(start()).toBe('');
+    addProjectNote(project, 'Use pnpm, not npm.');
+    expect(start()).toContain('leave for the next agent: `nervura note add --project');
+  });
 });

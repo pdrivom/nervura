@@ -180,9 +180,10 @@ function lineOf(project: Project, node: Node, hash: string): number | null {
   const length = node.endLine - node.startLine + 1;
   const changed = fileDrift(project, node.filePath) !== 'current';
   const indent = (line: string) => line.length - line.trimStart().length;
-  // Where indentation ends a function, a line added at its end leaves the text above it as it was.
-  const goesOn = (start: number) => changed
-    && indent(lines.slice(start - 1 + length).find((line) => line.trim() !== '') ?? '') > indent(lines[start - 1]!);
+  // Where indentation ends a function, a line added at its end leaves the text above it as it was. A comment ends nothing.
+  const comment = node.language === 'python' ? /^\s*(?:#|$)/ : node.language === 'scala' ? /^\s*(?:\/\/|$)/ : null;
+  const goesOn = (start: number) => changed && comment !== null
+    && indent(lines.slice(start - 1 + length).find((line) => !comment.test(line)) ?? '') > indent(lines[start - 1]!);
   const isAt = (start: number) => start > 0 && hashOf(lines.slice(start - 1, start - 1 + length)) === hash && !goesOn(start);
   if (isAt(node.startLine)) return node.startLine;
   const file = project.getNodesByName(path.posix.basename(node.filePath)).find((one) => one.kind === 'file' && one.filePath === node.filePath);
@@ -227,8 +228,10 @@ export function addNote(project: Project, name: string, text: string, inFile?: s
   const node = found[0]!;
   const lines = linesOnDisk(root, node);
   if (!lines) throw new Error(`${node.filePath} cannot be read.`);
-  // The index would say which lines are the symbol's as they stood before the edit.
-  if (fileDrift(project, node.filePath) !== 'current') throw new Error(`${node.filePath} changed after it was last indexed. Run "nervura sync" first.`);
+  // The index would say which lines are the symbol's as they stood before the edit. A server may update it meanwhile.
+  const isCurrent = fileDrift(project, node.filePath) === 'current' && project.getNodesByName(wanted)
+    .some((now) => now.id === node.id && now.startLine === node.startLine && now.endLine === node.endLine);
+  if (!isCurrent) throw new Error(`The index does not have the last change to ${node.filePath} yet, so the note was not saved. Try again in a few seconds.`);
   const note: SymbolNote = {
     ...written,
     name: node.name,

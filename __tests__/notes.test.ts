@@ -3,10 +3,15 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { execFileSync } from 'child_process';
+import { execFile, execFileSync } from 'child_process';
+import { promisify } from 'util';
 import CodeGraph from '../src/index';
+import { getDatabasePath } from '../src/db';
+import { FileLock } from '../src/utils';
 import { ToolHandler } from '../src/mcp/tools';
 import { addNote, addProjectNote, describeNote, readNotes, removeNote, storedNotes } from '../src/notes';
+
+const BIN = path.join(__dirname, '..', 'dist', 'bin', 'codegraph.js');
 
 let temp: string;
 let project: string;
@@ -186,6 +191,8 @@ it('says to check again when a function that ends by indentation got a line at i
   const cg = await index(project);
   addNote(cg, 'pyfun', 'Returns None.');
   expect(readNotes(cg)).toMatchObject([{ checkAgain: false }]);
+  fs.writeFileSync(file, `${PY}# later\n    return second(x)\n\ndef after():\n    pass\n`);
+  expect(readNotes(cg)).toMatchObject([{ checkAgain: true }]);
   fs.writeFileSync(file, `${PY}    return second(x)\n\ndef after():\n    pass\n`);
   expect(readNotes(cg)).toMatchObject([{ checkAgain: true }]);
   await cg.sync();
@@ -195,11 +202,36 @@ it('says to check again when a function that ends by indentation got a line at i
 it('is not written against lines an edit has moved', async () => {
   const cg = await index(project);
   write(project, `// one\n// two\n${SOURCE}`);
-  expect(() => addNote(cg, 'parseToken', 'Trims.')).toThrow('nervura sync');
+  expect(() => addNote(cg, 'parseToken', 'Trims.')).toThrow('Try again');
   await cg.sync();
   addNote(cg, 'parseToken', 'Trims.');
   expect(readNotes(cg)).toMatchObject([{ checkAgain: false }]);
 });
+
+it('stays current where the next line is only indented, and braces end the function', async () => {
+  const JS = "app.get('/a', function handler() {\n    return 1;\n  },\n      { opt: true });\n";
+  write(project, JS);
+  const cg = await index(project);
+  addNote(cg, 'handler', 'One.');
+  write(project, `${JS}// later\n`);
+  expect(readNotes(cg)).toMatchObject([{ checkAgain: false }]);
+});
+
+it('waits for a server that is still reading the last edits', async () => {
+  const cg = await index(project);
+  write(project, `// one\n${SOURCE}`);
+  const lock = new FileLock(path.join(path.dirname(getDatabasePath(project)), 'codegraph.lock'));
+  lock.acquire();
+  const freed = setTimeout(() => lock.release(), 3000);
+  try {
+    const said = await promisify(execFile)(process.execPath, [BIN, 'note', 'add', 'parseToken', 'Trims.', '-p', project], { encoding: 'utf8' });
+    expect(said.stdout).toContain('Saved note');
+  } finally {
+    clearTimeout(freed);
+    lock.release();
+  }
+  expect(readNotes(cg)).toMatchObject([{ checkAgain: false }]);
+}, 40_000);
 
 it('goes to the class it names, not to one whose name ends alike', async () => {
   write(project, 'class ShoppingCart {\n  add() {}\n  only() {}\n}\nclass Cart {\n  add() {}\n}\n');

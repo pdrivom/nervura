@@ -927,9 +927,13 @@ program
         warn('The git hooks could not be checked or changed. Delete the block marked "nervura" in them, if there is one.');
       }
 
-      const noteCount = (await import('../notes')).storedNotes(projectPath).length;
       success(`Removed Nervura from ${projectPath}`);
-      if (noteCount > 0) info(`Its ${noteCount} note${noteCount === 1 ? ' stays' : 's stay'}, and new sessions still get those on the project: see "nervura note list" and "nervura note remove <id>".`);
+      try {
+        const noteCount = (await import('../notes')).storedNotes(projectPath).length;
+        if (noteCount > 0) info(`Its ${noteCount} note${noteCount === 1 ? ' stays' : 's stay'}, and new sessions still get those on the project: see "nervura note list" and "nervura note remove <id>".`);
+      } catch (err) {
+        warn(err instanceof Error ? err.message : String(err));
+      }
     } catch (err) {
       error(`Failed to uninitialize: ${err instanceof Error ? err.message : String(err)}`);
       process.exit(1);
@@ -3198,15 +3202,20 @@ async function withNotes(pathArg: string | undefined, run: (cg: import('../index
   }
 }
 
-/** A note is often written right after the edit it is about. Where the index cannot be updated now, addNote says so. */
+/** A note is often written right after edits a server is still reading. Where the index cannot be updated in time, addNote says so. */
 async function syncQuietly(pathArg: string | undefined): Promise<void> {
-  try {
-    const projectPath = resolveProjectPath(pathArg);
-    if (!isInitialized(projectPath)) return;
-    const { default: CodeGraph } = await loadCodeGraph();
-    const cg = await CodeGraph.open(projectPath);
-    try { await cg.sync(); } finally { cg.destroy(); }
-  } catch { /* a server or another command is updating it */ }
+  const projectPath = resolveProjectPath(pathArg);
+  if (!isInitialized(projectPath)) return;
+  for (const end = Date.now() + 15_000; ; await new Promise((resolve) => setTimeout(resolve, 250))) {
+    try {
+      const { default: CodeGraph } = await loadCodeGraph();
+      const cg = await CodeGraph.open(projectPath);
+      try { await cg.sync(); } finally { cg.destroy(); }
+      return;
+    } catch (err) {
+      if (!(err instanceof LockUnavailableError) || Date.now() > end) return;
+    }
+  }
 }
 
 note
