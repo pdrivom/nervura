@@ -4673,9 +4673,10 @@ function javaNameRead(ref: UnresolvedRef, context: ResolutionContext): JavaNameR
  * import; a nested type from inside its owner (or a type deriving from it) or
  * through an import of it or of its owner's members. halo's `Context`,
  * retrofit's `Builder`, jsoup's `Attribute` (meant: `Evaluator.Attribute`)
- * reached a same-named type nothing imported.
+ * reached a same-named type nothing imported. `known` is what the line writes
+ * around the name, for a caller that has read it.
  */
-function isJavaTypeVisible(candidate: Node, ref: UnresolvedRef, context: ResolutionContext): boolean {
+function isJavaTypeVisible(candidate: Node, ref: UnresolvedRef, context: ResolutionContext, known?: JavaNameRead): boolean {
   if (ref.language !== 'java' || candidate.language !== 'java') return true;
   if (!/^[A-Za-z_$][\w$]*$/.test(ref.referenceName)) return true;
   // A constructor is in reach where its type is: lombok's `@Builder` and
@@ -4712,7 +4713,7 @@ function isJavaTypeVisible(candidate: Node, ref: UnresolvedRef, context: Resolut
   // Written with a qualifier — `RequestFactory.Builder`, `java.util.Map`, an
   // inner class's `outer.new Inner()` — the qualifier says which: the owner
   // (or the package) of this candidate.
-  const named = javaNameRead(ref, context);
+  const named = known ?? javaNameRead(ref, context);
   const { innerNew, qualifiers, written } = named;
   if (innerNew) return true;
   // Nested only inside a type the file declares; a class local to a method is
@@ -23822,8 +23823,10 @@ function classInChain(written: string, at: WrittenAt, language: Language, contex
   const types = typesNamed(name, language, context);
   if (name !== written) return onlyQualifiedName(types.filter((n) => `.${n.qualifiedName.replace(/::/g, '.')}`.endsWith(`.${written}`)));
   const ref: UnresolvedRef = { fromNodeId: '', referenceName: name, referenceKind: 'references', line: at.line, column: 0, filePath: at.filePath, language };
+  // Written bare, whatever else its line qualifies: `User toDomain(dto.User in)`.
+  const bare: JavaNameRead = { innerNew: false, qualifiers: [], written: null };
   const inReach = types.filter((n) => {
-    if (language === 'java') return isJavaTypeVisible(n, ref, context);
+    if (language === 'java') return isJavaTypeVisible(n, ref, context, bare);
     if (language === 'csharp') return isCsharpTypeVisible(n, ref, context) && isCsharpNestedTypeInScope(n, ref, context);
     if (language === 'kotlin') return isKotlinSupertypeVisible(n, ref, context);
     // Swift: a type nested in another goes by its bare name only inside that one.
@@ -23835,12 +23838,20 @@ function classInChain(written: string, at: WrittenAt, language: Language, contex
 /** Java's and C#'s `((B) x)`. */
 const CAST_LINK = /^\(\(\s*((?:\w+\.)*[A-Z]\w*)\s*\)/;
 
+/** Whether `(new B`, the start of `link` up to `at`, closes after the constructor's arguments: `(new B().foo())` is what `foo` returns. */
+function isBracketedNew(link: string, at: number): boolean {
+  const rest = link.slice(at).replace(/^\s*<[^()]*>/, '').trimStart();
+  return /^\)?\s*\)$/.test(rest.startsWith('(') ? rest.slice(closingParen(rest, 0)) : rest);
+}
+
 /** The class a chain's first link constructs or casts to: `new a.B()`, `(new B)`, Kotlin's and Swift's `B()`, `((B) x)`. */
 function constructedInChain(link: string, ref: UnresolvedRef, context: ResolutionContext): ChainType | null {
   const cast = ref.language === 'java' || ref.language === 'csharp' ? CAST_LINK.exec(link) : null;
-  const written = (cast ?? (ref.language === 'kotlin' || ref.language === 'swift' ? /^([A-Z]\w*)\s*(?:<.*>\s*)?\(\)$/s
+  const made = cast ?? (ref.language === 'kotlin' || ref.language === 'swift' ? /^([A-Z]\w*)\s*(?:<.*>\s*)?\(\)$/s
     : ref.language === 'csharp' ? /^\(?new\s*([A-Z][\w.]*)/
-      : /^\(?\s*new\s+([\w\\.]+)/).exec(link))?.[1];
+      : /^\(?\s*new\s+([\w\\.]+)/).exec(link);
+  const written = made?.[1];
+  if (made && !cast && link.startsWith('(') && !isBracketedNew(link, made[0].length)) return null;
   // The extractor drops C#'s spaces: `newItem()` may be a call of that name.
   if (!written || (ref.language === 'csharp' && !cast && !/^\(?\s*new\s/.test(sourceLine(ref, context).slice(ref.column)))) return null;
   const within = context.getNodeById?.(ref.fromNodeId)?.qualifiedName ?? '';
@@ -23890,9 +23901,16 @@ const RETURN_TYPE_CHARS = 2_000;
 function returnTypeAsWritten(method: Node, type: string, context: ResolutionContext): string {
   const lines = context.getFileLines?.(method.filePath) ?? context.readFile(method.filePath)?.split(/\r?\n/) ?? [];
   const text = lines.slice(method.startLine - 1, Math.min(method.endLine, method.startLine - 1 + RETURN_TYPE_LINES)).join('\n').slice(method.startColumn, method.startColumn + RETURN_TYPE_CHARS);
-  const name = Math.max(0, text.indexOf(method.name));
-  const head = text.slice(0, name) + text.slice(name).split(/[{;]|=>/, 1)[0]!;
-  return new RegExp(`(?<![\\w.])[\\w.]+\\.${escapeRegExp(type)}\\b`).exec(head)?.[0] ?? type;
+  const [name, qualified] = [escapeRegExp(method.name), `((?:\\w+\\.)+${escapeRegExp(type)})\\b`];
+  if (method.language === 'java' || method.language === 'csharp') {
+    return new RegExp(`(?<![\\w.])${qualified}(?:\\s*<[^;{}()]*>)?[\\s?\\[\\]]*\\s(?:[\\w.<>]+\\.)?${name}\\s*[(<]`).exec(text)?.[1] ?? type;
+  }
+  const params = new RegExp(`\\bfunc?\\b[^(]*\\b${name}\\s*(?:<[^()]*>\\s*)?\\(`).exec(text);
+  const close = params ? closingParen(text, params.index + params[0].length - 1) : -1;
+  if (close < 0) return type;
+  // Of Kotlin's `dto.Row` the index holds the first name, not the last.
+  const written = method.language === 'swift' ? `^[^>{]*->\\s*(?:(?:some|any)\\s+)?${qualified}` : `^\\s*:\\s*(${escapeRegExp(type)}(?:\\.\\w+)+)`;
+  return new RegExp(written).exec(text.slice(close + 1))?.[1] ?? type;
 }
 
 /**
@@ -23921,8 +23939,8 @@ const KOTLIN_CALL_LINES = 8;
 /** An unqualified Kotlin call's head, up to its `(`: `repository(`, `this.repository(`, `make<Foo>(`. */
 const KOTLIN_UNQUALIFIED_CALL = /^(?:this\s*\.\s*)?([a-z_]\w*)\s*(?:<[^<>()]*>)?\s*\(/;
 
-/** The index of the `)` closing the `(` at `open` in Kotlin source, string literals skipped; -1 when it doesn't close. */
-function kotlinClosingParen(text: string, open: number): number {
+/** The index of the `)` closing the `(` at `open` in source, string literals skipped; -1 when it doesn't close. */
+function closingParen(text: string, open: number): number {
   let depth = 0;
   for (let i = open; i < text.length; i++) {
     const c = text[i]!;
@@ -23951,7 +23969,7 @@ function kotlinCallResultCallee(ref: UnresolvedRef, context: ResolutionContext):
   const text = [first.slice(Math.max(0, ref.column)), ...lines.slice(ref.line, ref.line + KOTLIN_CALL_LINES)].join('\n');
   const head = KOTLIN_UNQUALIFIED_CALL.exec(text);
   if (!head) return null;
-  const close = kotlinClosingParen(text, head[0].length - 1);
+  const close = closingParen(text, head[0].length - 1);
   if (close < 0) return null;
   const outer = new RegExp(`^\\s*(?:!!\\s*)?\\??\\.\\s*${escapeRegExp(ref.referenceName)}\\s*[({<]`);
   return outer.test(text.slice(close + 1)) ? head[1]! : null;
@@ -24028,7 +24046,7 @@ function kotlinScopedReturnType(fn: Node, context: ResolutionContext): string | 
 function kotlinDeclaredReturnType(fn: Node): string | undefined {
   const sig = fn.signature?.trim();
   if (!sig?.startsWith('(')) return undefined;
-  const close = kotlinClosingParen(sig, 0);
+  const close = closingParen(sig, 0);
   const written = close < 0 ? undefined : /^\s*:\s*([\s\S]+)$/.exec(sig.slice(close + 1))?.[1];
   const path = written?.trim().replace(/\?+$/, '').replace(/<[\s\S]*>$/, '').trim().split('.').map((p) => p.trim());
   if (!path || !path.every((p) => /^[A-Za-z_]\w*$/.test(p))) return undefined;
@@ -24116,7 +24134,7 @@ function kotlinLocalCallResultType(receiver: string, ref: UnresolvedRef, context
     const text = [line.slice(at.index), ...lines.slice(i + 1, i + 1 + KOTLIN_CALL_LINES)].join('\n');
     const call = initializer.exec(text);
     if (!call) return undefined;
-    const close = kotlinClosingParen(text, call[0].length - 1);
+    const close = closingParen(text, call[0].length - 1);
     if (close < 0 || !/^[ \t]*(?:!![ \t]*)?(?:;|\/\/|\r?\n|$)/.test(text.slice(close + 1))) return undefined;
     // Only a type of the project's (see matchKotlinCallResultCall), and a
     // nested one only when no other type shares its name: the type is looked
@@ -36118,7 +36136,8 @@ export function matchSwiftSelfTypeCall(ref: UnresolvedRef, context: ResolutionCo
   const caller = context.getNodeById?.(ref.fromNodeId);
   if (caller?.kind !== 'method') return null;
   const own = `${caller.qualifiedName.slice(0, -caller.name.length)}${ref.referenceName.slice('Self.'.length)}`;
-  const method = context.getNodesByQualifiedName(own).find((n) => n.language === 'swift' && n.kind === 'method');
+  const methods = context.getNodesByQualifiedName(own).filter((n) => n.language === 'swift' && n.kind === 'method');
+  const method = methods.find((n) => n.isStatic) ?? methods[0];
   return method ? { original: ref, targetNodeId: method.id, confidence: 0.85, resolvedBy: 'instance-method' } : null;
 }
 

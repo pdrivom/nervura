@@ -151,6 +151,61 @@ public class Client<T> {
     expect(calls('templated')).toEqual(['N::Query::first']);
   });
 
+  it('reads the return type in its own place, not in a parameter, an annotation or a throws clause', async () => {
+    await index({
+      'dto/User.java': 'package dto;\npublic class User { public void name() {} }',
+      'domain/User.java': 'package domain;\npublic class User { public void name() {} }',
+      'domain/Mapper.java': `package domain;
+public class Mapper {
+  public User fromDto(dto.User in) { return null; }
+  public dto.User toDto(User in) { return null; }
+  @Ann(dto.User.class)
+  public User noted() throws dto.User { return null; }
+  void parameter(Mapper m) { m.fromDto(null).name(); }
+  void qualified(Mapper m) { m.toDto(null).name(); }
+  void annotated(Mapper m) { m.noted().name(); }
+}`,
+      'A.cs': 'namespace Dto { public class Item { public void End() {} } }\nnamespace Dom { public class Item { public void End() {} } }',
+      'B.cs': 'namespace Dom { public class Source {\n [Produces(typeof(Dto.Item))] public Item First(Dto.Item a) { return null; }\n public Dto.Item Second(Item a) { return null; }\n void Plain(Source s) { s.First(null).End(); }\n void Written(Source s) { s.Second(null).End(); } } }',
+      'dto/Item.kt': 'package dto\nclass Row { fun end() {} }',
+      'dom/Item.kt': 'package dom\nclass Row { fun end() {} }\nclass Rows { fun first(a: dto.Row): Row = TODO()\n  fun second(a: Row): dto.Row = TODO() }\nclass Outer { fun end() {}\n  class Inner { fun end() {} } }\nclass Makes { fun make(): Outer.Inner = TODO() }\nclass KUser { fun plain() { Rows().first(x).end() }\n  fun written() { Rows().second(x).end() }\n  fun within() { Makes().make().end() } }',
+      'C.swift': 'class Cell { func end() {} }\nenum Lib { class Cell { func end() {} } }\nclass Cells { func first(a: Lib.Cell) -> Cell { a }\n  func second(a: Cell) throws -> Lib.Cell { a } }\nclass SUser { func bare() { Cells().first(a: x).end() }\n  func dotted() { Cells().second(a: x).end() } }',
+    });
+    expect(calls('parameter')).toEqual(['domain::Mapper::fromDto', 'domain::User::name']);
+    expect(calls('qualified')).toEqual(['domain::Mapper::toDto', 'dto::User::name']);
+    expect(calls('annotated')).toEqual(['domain::Mapper::noted', 'domain::User::name']);
+    expect(calls('Plain')).toEqual(['Dom::Item::End', 'Dom::Source::First']);
+    expect(calls('Written')).toEqual(['Dom::Source::Second', 'Dto::Item::End']);
+    expect(calls('plain')).toEqual(['dom::Row::end', 'dom::Rows::first']);
+    expect(calls('written')).toEqual(['dom::Rows::second', 'dto::Row::end']);
+    expect(calls('within')).toEqual(['dom::Makes::make', 'dom::Outer::Inner::end']);
+    expect(calls('bare')).toEqual(['Cell::end', 'Cells::first']);
+    expect(calls('dotted')).toEqual(['Cells::second', 'Lib::Cell::end']);
+  });
+
+  it('takes brackets around `new B()` for a B only when they hold nothing else', async () => {
+    const java = (types: string): string => `class C { void end() {} }\nclass B { ${types} void end() {} }`;
+    await index({
+      'A.java': `${java('B(String s) {} C other() { return null; }')}\nclass U { void inner() { (new B(")").other()).end(); }\n void whole() { (new B(")")).end(); }\n void sum() { (new B("") + "a").end(); } }`,
+      'A.cs': 'class CC { public void End() {} }\nclass BC { public CC Other() { return null; } public void End() {} }\nclass V { void Inner() { (new BC().Other()).End(); }\n void Whole() { (new BC()).End(); }\n void Cast() { (new BC() as CC).End(); } }',
+      'A.php': '<?php\nclass CP { function end() {} }\nclass BP { function other(): CP {} function end() {} }\nclass W { function nested() { (new BP()->other())->end(); }\n function direct() { (new BP)->end(); } }',
+    });
+    expect(calls('inner')).not.toContain('B::end');
+    expect(calls('whole')).toEqual(['B::end']);
+    expect(calls('sum')).toEqual([]);
+    expect(calls('Inner')).not.toContain('BC::End');
+    expect(calls('Whole')).toEqual(['BC::End']);
+    expect(calls('Cast')).toEqual([]);
+    expect(calls('nested')).not.toContain('BP::end');
+    expect(calls('direct')).toEqual(['BP::end']);
+  });
+
+  it('takes `Self.make` for the static `make` of a type that has both', async () => {
+    await index({ 'A.swift': 'class Both { func make() {}\n  static func make(_ a: Int) {}\n  func both() { Self.make(1) } }' });
+    const caller = cg.searchNodes('both').map((r) => r.node).find((n) => n.name === 'both')!;
+    expect(cg.getCallees(caller.id).map((c) => c.node.startLine)).toEqual([2]);
+  });
+
   it('links nothing past a call whose overloads give different types', async () => {
     await index({ 'A.cs': 'class X { public void End() {} }\nclass Y { public void End() {} }\nclass B { public X Make(int a) { return null; }\n public Y Make(string a) { return null; } }\nclass U { void Pick(B b) { b.Make("s").End(); } }' });
     expect(calls('Pick')).toEqual(['B::Make']);
