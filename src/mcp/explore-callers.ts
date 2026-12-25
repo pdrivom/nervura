@@ -22,6 +22,8 @@ const SECTIONS_WITHOUT_CALLERS = 3;
 /** Callers whose own callers are added, and how many of those at most. */
 const MAX_CALLERS_FOLLOWED = 10;
 const MAX_NEXT_CALLERS = 40;
+/** Calls of a caller's name that the index tied to nothing are counted up to here. */
+const MAX_UNPLACED_READ = 20;
 const MAX_UNLINKED = 400;
 /** The resolver's score for a match on the name alone is below this. */
 const CERTAIN = 0.7;
@@ -131,7 +133,7 @@ export function fileLines(sites: readonly Site[]): string[] {
 }
 
 const HAS_OBJECT_METHODS = /\.(?:[cm]?[jt]sx?|vue|svelte|astro)$/;
-const OBJECT_METHOD = /^(?:(?:async|get|set)\s+)?\*?\s*(?!(?:if|for|while|switch|catch|with|function)\b)([\w$]+)\s*\([^()]*\)\s*(?::[^={]*)?\{/;
+const OBJECT_METHOD = /^(?:(?:async|get|set)\s+)?(?:\*\s*)?(?!(?:if|for|while|switch|catch|with|function)\b)([\w$]+)\s*\([^()]*\)\s*(?::[^={]*)?\{/;
 const FUNCTION_PROPERTY = /^(['"]?)([\w$]+)\1\s*:\s*(?:async\s*)?(?:function\b|\([^()]*\)\s*(?::[^=]*)?=>|[\w$]+\s*=>)/;
 /** Lines read above a call for the method it stands in. */
 const MAX_LINES_UP = 1000;
@@ -147,7 +149,7 @@ function withInner(site: Site, lines: readonly string[] | null): Site {
     const text = line.trim();
     if (text === '' || indentOf(line) >= indent) continue;
     const name = OBJECT_METHOD.exec(text)?.[1] ?? FUNCTION_PROPERTY.exec(text)?.[2];
-    if (name) return { ...site, inner: name };
+    if (name) return { ...site, inner: clip(name, 80) };
     indent = indentOf(line);
   }
   return site;
@@ -329,17 +331,34 @@ function overridden(cg: CodeGraph, def: Node): Node[] {
 }
 
 /** The functions `sites` stand in, each with the places that call it, when there are few enough callers to follow. */
-export function callersOfCallers(ctx: OutlineContext, sites: readonly Site[]): Array<{ caller: Node; sites: Site[] }> {
+export function callersOfCallers(ctx: OutlineContext, sites: readonly Site[]): Array<{ caller: Node; sites: Site[]; unplaced: number }> {
   const callers = [...new Map(sites.flatMap((site) => (site.owner && !site.inner && CALLABLE_KINDS.has(site.owner.kind) ? [[site.owner.id, site.owner] as const] : []))).values()];
   if (callers.length === 0 || callers.length > MAX_CALLERS_FOLLOWED) return [];
-  const edges = groupBy(ctx.cg.getIncomingEdgesTo(callers.map((node) => node.id), CALL_KINDS), (edge) => edge.target);
-  const sources = ctx.cg.getNodesByIds([...edges.values()].flat().map((edge) => edge.source));
-  return callers.map((caller) => ({ caller, sites: (edges.get(caller.id) ?? []).flatMap((edge): Site[] => {
-    const from = sources.get(edge.source);
-    if (!from || from.id === caller.id || isConfigNode(from) || ctx.isTest(from)) return [];
-    const site = { filePath: from.filePath, line: edge.line ?? from.startLine, owner: from.kind === 'file' ? null : from, guess: isGuess(edge), confidence: confidenceOf(edge), named: false };
-    return [withInner(site, readerOf(ctx)(site.filePath))];
-  }) }));
+  const { cg, isTest } = ctx;
+  const readLines = readerOf(ctx);
+  return callers.map((caller) => {
+    const calls = collectReferenceSites(cg, caller, { readLines, unlinkedLimit: MAX_UNPLACED_READ, maxScannedFiles: 0 });
+    const outside = (owner: Node | null | undefined, filePath: string) => !owner || (owner.id !== caller.id && !isConfigNode(owner) && !isTest(owner)) && !isTest({ ...owner, filePath });
+    const sources = cg.getNodesByIds([...new Set(calls.unlinked.map((ref) => ref.fromNodeId))]);
+    return {
+      caller,
+      sites: calls.sites.filter((site) => (site.relation === 'calls' || site.relation === 'instantiates') && outside(site.owner, site.filePath)).map((site) => withInner({
+        filePath: site.filePath,
+        line: site.line || (site.owner?.startLine ?? 1),
+        owner: site.owner?.kind === 'file' ? null : site.owner,
+        guess: site.edge ? isGuess(site.edge) : true,
+        confidence: confidenceOf(site.edge),
+        named: false,
+      }, readLines(site.filePath))),
+      unplaced: calls.unlinked.filter((ref) => ref.referenceKind === 'calls' && sources.has(ref.fromNodeId) && outside(sources.get(ref.fromNodeId), ref.filePath ?? '')).length,
+    };
+  });
+}
+
+/** The calls one level up that the index could not tie to any definition, by name. */
+export function unplacedLine(levels: ReadonlyArray<{ caller: Node; unplaced: number }>): string {
+  const names = new Map(levels.filter(({ unplaced }) => unplaced > 0).map(({ caller, unplaced }) => [caller.name, unplaced]));
+  return names.size === 0 ? '' : `Calls the index cannot place, which may be of those too: ${[...names].map(([name, count]) => `${clip(name, 60)} ${count}${count >= MAX_UNPLACED_READ ? '+' : ''}`).join(', ')}.`;
 }
 
 /** One level further up, when that is short. */
@@ -349,5 +368,5 @@ function nextCallers(ctx: OutlineContext, direct: readonly Site[]): string[] {
   if (total === 0) return [];
   if (total > MAX_NEXT_CALLERS) return [`\nThose callers are themselves called from ${total} places; ask about one of them.`];
   const lines = found.flatMap(({ caller, sites }) => (sites.length > 0 ? [`${shortName(caller)} ←`, ...fileLines(sites).map((line) => `  ${line}`)] : []));
-  return ['\nWho calls those (tests left out):', ...lines];
+  return ['\nWho calls those (tests left out):', ...lines, unplacedLine(found)].filter(Boolean);
 }

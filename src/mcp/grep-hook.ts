@@ -14,7 +14,6 @@ import * as path from 'path';
 import { Worker, isMainThread, parentPort, workerData } from 'worker_threads';
 import type CodeGraph from '../index';
 import { findNearestCodeGraphRoot } from '../directory';
-import { templateLiteralTextAt, blankStringContents, stripCommentsForRegex } from '../resolution/strip-comments';
 import type { Language, Node } from '../types';
 import type { Site } from './explore-callers';
 import type { OutlineContext, SourceFile } from './explore-outline';
@@ -187,7 +186,9 @@ export function searchIn(input: unknown, program?: string): Search | null {
   let folder = input.cwd;
   const found: Array<{ names: string[]; program: string; folder: string; operands: string[]; declares: boolean }> = [];
   for (const words of commandsOf(command)) {
-    if (words[0] === 'cd' && words[1]) folder = path.resolve(folder, words[1]);
+    // Only `cd` and a plain path say where the next command runs.
+    if (words.some((word, i) => /^(cd|pushd|popd)$/.test(word) && (i > 0 || word !== 'cd' || !words[1] || /^[-~]|[$`*?[{]/.test(words[1])))) return null;
+    if (words[0] === 'cd') folder = path.resolve(folder, words[1]!);
     const grep = grepOf(words);
     const names = grep ? namesInPattern(grep.pattern) : [];
     if (grep && names.length > 0) found.push({ names, program: grep.program, folder, operands: grep.operands, declares: declares(grep.pattern) });
@@ -223,14 +224,15 @@ const pathInside = (root: string, full: string): string | null => {
 };
 
 /** The printed lines that lie in files of the index, or null when none of them does: another project was searched. */
-function readOutput(search: Search, root: string, cg: CodeGraph, readFile: (filePath: string) => SourceFile, call: RegExp, isConfigNode: (node: Node) => boolean): Printed | null {
+function readOutput(search: Search, root: string, cg: CodeGraph, readFile: (filePath: string) => SourceFile, named: RegExp, call: RegExp, isConfigNode: (node: Node) => boolean): Printed | null {
   const printed: Printed = { lines: new Map(), numbered: false, changed: new Set(), unindexed: 0, partial: search.output.length > MAX_OUTPUT_CHARS };
   const known = new Map<string, string | null | 'several'>();
   /** The indexed file a printed path means: null for none, 'several' when it exists below more than one folder. */
   const fileAt = (written: string): string | null | 'several' => {
     let file = known.get(written);
     if (file === undefined) {
-      const inside = [...new Set(search.bases.map((base) => path.resolve(base, written)))].filter((full) => fs.existsSync(full) || cg.getFile(pathInside(root, full) ?? '') !== null);
+      const full = [...new Set(search.bases.map((base) => path.resolve(base, written)))];
+      const inside = full.length === 1 ? full : full.filter((place) => fs.existsSync(place) || cg.getFile(pathInside(root, place) ?? '') !== null);
       const one = inside.length === 1 ? pathInside(root, inside[0]!) : null;
       file = inside.length > 1 ? 'several' : one !== null && cg.getFile(one) !== null ? one : null;
       known.set(written, file);
@@ -250,8 +252,8 @@ function readOutput(search: Search, root: string, cg: CodeGraph, readFile: (file
     const file = written === '' ? null : fileAt(written);
     if (file !== null) inProject = true;
     if (number === '') {
-      // A call whose file or line the row does not give, as a grep of one file without -H prints it.
-      if (call.test(row)) printed.partial = true;
+      // A line whose file or number the row does not give, as a grep of one file without -H prints it.
+      if (named.test(row)) printed.partial = true;
       continue;
     }
     printed.numbered = true;
@@ -261,36 +263,19 @@ function readOutput(search: Search, root: string, cg: CodeGraph, readFile: (file
       continue;
     }
     if (file === 'several') {
-      printed.partial ||= isCall;
+      printed.partial = true;
       continue;
     }
     const line = Number(number);
     const read = readFile(file);
     if (read.state === 'current' && text.trim() !== '' && read.lines[line - 1]?.trim().startsWith(text.trim())) {
       printed.lines.set(at(file, line), { filePath: file, line, text, isCall });
-    } else if (isCall) {
+    } else {
       printed.partial = true;
-      if (['changed', 'missing'].includes(read.state) && !isConfigNode(cg.getFile(file)! as { language: Language } as Node)) printed.changed.add(file);
+      if (isCall && ['changed', 'missing'].includes(read.state) && !isConfigNode(cg.getFile(file)! as { language: Language } as Node)) printed.changed.add(file);
     }
   }
   return inProject ? printed : null;
-}
-
-/** Whether a line surely names `call` only in a comment or a string. */
-function onlyInText(file: SourceFile, line: number, language: Language, call: RegExp, syntaxes: typeof import('./code-lines')): boolean {
-  if (file.state !== 'current') return false;
-  const syntax = language === 'python' ? 'python' : syntaxes.COMMENT_SYNTAX[language];
-  if (!syntax || (language !== 'python' && syntaxes.UNREADABLE_STRING.test(file.content))) return false;
-  const source = file.lines.join('\n');
-  const stripped = stripCommentsForRegex(source, syntax).split('\n')[line - 1] ?? '';
-  if (!call.test(stripped)) return true;
-  if (call.test(blankStringContents(stripped))) return false;
-  // Code can stand in a string: `${total()}`, f"{total()}", "#{total}", "\(total())".
-  if (syntax === 'typescript' || syntax === 'javascript') {
-    const start = file.lines.slice(0, line - 1).reduce((sum, text) => sum + text.length + 1, 0);
-    return !stripped.includes('`') && !stripped.includes('${') || templateLiteralTextAt(source)?.(start + stripped.search(call)) === true;
-  }
-  return !/[{(]/.test(stripped.slice(0, stripped.search(call)).replace(/^[^"'`]*/, ''));
 }
 
 /* ---------------------------------------------------------------- the note */
@@ -298,7 +283,7 @@ function onlyInText(file: SourceFile, line: number, language: Language, call: Re
 /** Text of the repository as part of one line: no character in it can end the line or reorder it. */
 const clean = (text: string) => text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
 /** A name or path the agent may not have seen: a quoted method name can hold a sentence, which is then left out. */
-const plainName = (name: string) => (/^[^\s\p{C}]{1,80}$/u.test(name) ? name : '(unnamed)');
+const plainName = (name: string) => (/^[^\s\p{C}\u2800\u3164\u115F\u1160\uFFA0]{1,80}$/u.test(name) ? name : '(unnamed)');
 const plainPath = (filePath: string) => (/^[^\s\p{C}]{1,200}$/u.test(filePath) ? filePath : '(a file with an odd name)');
 const some = (items: Iterable<string>) => {
   const all = [...items].map((item) => (item.length > 150 ? `${item.slice(0, 149)}…` : item));
@@ -365,7 +350,7 @@ function noteOn(cg: CodeGraph, root: string, search: Search, name: string, readF
   const ctx: OutlineContext = { cg, maxChars: MAX_NOTE_CHARS, readFile, isTest };
   const named = wholeNamePattern(name);
   const call = new RegExp(`${named.source}\\s*(?:!|\\?\\.)?\\s*(?:<[^<>()]*>)?\\s*\\(`, 'u');
-  const printed = readOutput(search, root, cg, readFile, call, isConfigNode);
+  const printed = readOutput(search, root, cg, readFile, named, call, isConfigNode);
   if (!printed) return null;
 
   const plainNode = (node: Node): Node => ({ ...node, name: plainName(node.name), qualifiedName: plainName(shortName(node)) });
@@ -433,29 +418,18 @@ function noteOn(cg: CodeGraph, root: string, search: Search, name: string, readF
   const onlyTests = [...printed.lines].every(([place, { filePath, line }]) => isTest({ id: place, filePath, startLine: line } as Node));
   if (!sites.some(tellsMore) && (elsewhere === 0 || onlyTests)) return null;
 
-  const codeLines = require('./code-lines') as typeof import('./code-lines');
-  const held = new Set([...sections.flatMap((section) => [...section.sites, ...section.testSites]), ...loose.map(([site]) => site)].map(writtenAt));
-  const listed = new Set(sites.map(writtenAt));
-  const lacking: string[] = [];
-  let accounted = 0; // calls printed above that the note lists
-  let unsure = printed.partial; // whether a printed line may hold a call that the note does not list
+  // What the grep printed and the note does not list, told by the text alone: whether such a line is a comment
+  // or a call the index missed is for the reader to see above, and never for this note to claim.
+  const listed = new Set([...sites, ...sections.flatMap((section) => section.testSites)].map(writtenAt));
+  const unlisted: string[] = [];
+  let withoutBracket = 0;
   const calls = new RegExp(call.source, 'gu');
   for (const [place, { filePath, line, text, isCall }] of printed.lines) {
-    if (defined.has(place)) {
-      unsure ||= (text.match(calls)?.length ?? 0) > 1;
-      continue;
-    }
-    if (!isCall) {
-      // A call can be written without its bracket on the line, or with none.
-      unsure ||= named.test(text) && !held.has(place) && !/^\s*(?:import|export|from|use|using|require|include|#\s*include|\}\s*from)\b/.test(text)
-        && !onlyInText(readFile(filePath), line, cg.getFile(filePath)!.language, named, codeLines);
-      continue;
-    }
-    if (listed.has(place)) accounted++;
-    if (held.has(place)) continue;
-    const { language } = cg.getFile(filePath)!;
-    if (isConfigNode({ language } as Node) || isTest({ id: place, filePath, startLine: line } as Node)) continue;
-    if (!onlyInText(readFile(filePath), line, language, call, codeLines)) lacking.push(place);
+    // A line that defines the name can call it too: `save(n) { return super.save(n); }`.
+    const defines = defined.has(place) && (text.match(calls)?.length ?? 0) < 2;
+    if (listed.has(place) || defines || !named.test(text) || isTest({ id: place, filePath, startLine: line } as Node)) continue;
+    if (isCall && !isConfigNode(cg.getFile(filePath)! as { language: Language } as Node)) unlisted.push(place);
+    else withoutBracket++;
   }
 
   const perFile = (all: readonly Site[], indent: string): Block[] => [...groupBy(all, (site) => site.filePath).values()]
@@ -465,21 +439,22 @@ function noteOn(cg: CodeGraph, root: string, search: Search, name: string, readF
   const heading = (def: Node) => `${shortName(plainNode(def))} (${shownPath(def.filePath)}${readFile(def.filePath).state === 'current' ? `:${def.startLine}` : ''}) ←`;
   const blocks = shown.flatMap(({ def, sites: all }) => (one ? perFile(all, '') : under(heading(def), perFile(all, '  '))));
   if (unplaced.length > 0) blocks.push(...under(`The index cannot tell which \`${name}\` these call:`, perFile(unplaced, '  ')));
-  const next = one ? callers.callersOfCallers(ctx, [...sites, ...unprinted.flatMap((section) => section.sites)]).map(({ caller, sites: all }) => ({ caller, sites: current(caller, all) })).filter((level) => level.sites.length > 0) : [];
-  const further = next.flatMap(({ caller, sites: all }) => under(`${shortName(plainNode(caller))} ←`, perFile(all, '  ')).flatMap(({ lines }) => lines));
+  const next = one ? callers.callersOfCallers(ctx, [...sites, ...unprinted.flatMap((section) => section.sites)]).map((level) => ({ ...level, sites: current(level.caller, level.sites) })) : [];
+  const further = next.filter((level) => level.sites.length > 0).flatMap(({ caller, sites: all }) => under(`${shortName(plainNode(caller))} ←`, perFile(all, '  ')).flatMap(({ lines }) => lines));
   if (elsewhere <= MAX_UNPRINTED) {
     blocks.push(...unprinted.flatMap(({ def, sites: all }) => under(one ? 'Calls the grep did not print:' : `Calls the grep did not print, ${heading(def)}`, perFile(all, '  '))));
   }
-  const complete = !unsure && printed.unindexed === 0 && lacking.length === 0 && accounted > 0;
+  const allListed = printed.numbered && !printed.partial && printed.unindexed === 0 && unlisted.length === 0;
   return assemble(`Nervura index: the function each call of \`${name}\` stands in, as function:line (tests left out).`, blocks, [
     [...sites, ...unprinted.flatMap((section) => section.sites), ...next.flatMap((level) => level.sites)].some((site) => site.guess) && '~ = the call may be of another definition; the function it stands in is certain.',
     sites.some((site) => site.named) && '* = named there, not called.',
-    lacking.length > 0 && `Printed above, and not a call the index holds: ${some(lacking)}.`,
+    unlisted.length > 0 && `Printed above, and not listed here: ${some(unlisted)}.`,
+    withoutBracket > 0 && `Printed above without a bracket after the name, and not listed: ${withoutBracket}.`,
     printed.unindexed > 0 && `Calls printed above in files that are not indexed: ${printed.unindexed}.`,
     elsewhere > MAX_UNPRINTED && `Calls of ${one ? 'it' : 'these'} in the index that the grep did not print: ${elsewhere}.`,
     changedLine(),
-  ], limit, stale.size > 0 ? '' : `These files have not changed since they were indexed${complete ? ', and every call printed above outside tests is in this list' : ''}.`,
-  further.length > 0 ? ['Who calls those:', ...further] : []);
+  ], limit, stale.size > 0 ? '' : `These files have not changed since they were indexed${allListed ? `. Every line printed above with \`${name}(\` is listed, defines it or is in a test` : ''}.`,
+  further.length > 0 ? ['Who calls those:', ...further, callers.unplacedLine(next.map((level) => ({ ...level, caller: plainNode(level.caller) })))].filter(Boolean) : []);
 }
 
 /* ------------------------------------------------------------- the process */

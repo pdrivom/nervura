@@ -9,7 +9,7 @@
 import { stripCommentsForRegex, type CommentLang } from '../resolution/strip-comments';
 import type { Language } from '../types';
 
-export const COMMENT_SYNTAX: Partial<Record<Language, CommentLang>> = {
+const COMMENT_SYNTAX: Partial<Record<Language, CommentLang>> = {
   typescript: 'typescript', tsx: 'typescript', arkts: 'typescript', javascript: 'javascript', jsx: 'javascript',
   svelte: 'typescript', vue: 'typescript', astro: 'typescript',
   java: 'java', kotlin: 'java', scala: 'java', dart: 'java', solidity: 'java', csharp: 'csharp', swift: 'swift',
@@ -17,7 +17,7 @@ export const COMMENT_SYNTAX: Partial<Record<Language, CommentLang>> = {
 };
 
 /** A string the comment scan reads wrongly: a text block, a C++ or Rust raw string, a heredoc. */
-export const UNREADABLE_STRING = /"""|'''|\bu?8?[LU]?R"|\br#*"|<<[-~]?['"]?[A-Za-z_]/;
+const UNREADABLE_STRING = /"""|'''|\bu?8?[LU]?R"|\br#*"|<<[-~]?['"]?[A-Za-z_]/;
 
 const HASH_COMMENTS: ReadonlySet<Language> = new Set<Language>(['php', 'ruby']);
 

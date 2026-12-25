@@ -30,6 +30,7 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixes
 
 - A list of callers now marks a call as a guess when only the way it is written ties it to the function, as with two Go packages of the same name.
+- The list of who calls those callers no longer leaves out a call that only the way it is written ties to one of them, and says how many it could not place.
 - A list of callers names the method of an object literal a call stands in, instead of only the function around the object.
 - Asking for one configuration key by its name no longer shows the line that holds its value.
 - A long class asked for together with other names no longer pushes those names out of the answer.
