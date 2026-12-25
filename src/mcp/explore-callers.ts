@@ -9,7 +9,7 @@
 import type CodeGraph from '../index';
 import type { Edge, Node, UnresolvedReference } from '../types';
 import { filesChangedSinceIndexed } from '../graph/file-drift';
-import { collectReferenceSites, memberContainer, wholeNamePattern, type ReferenceSite } from '../graph/symbol-references';
+import { type ReferenceReadOptions, collectReferenceSites, memberContainer, wholeNamePattern, type ReferenceSite } from '../graph/symbol-references';
 import { buildTypeHierarchy } from '../graph/type-hierarchy';
 import { CALLABLE_KINDS } from './explore-one-symbol';
 import { CALL_KINDS, clip, groupBy, listLine, MOVED_RESERVE_CHARS, shortName, type OutlineContext } from './explore-outline';
@@ -168,8 +168,14 @@ function findCallers(ctx: OutlineContext, definitions: readonly Node[]): FoundCa
     unplaced.set(site, writtenOnLine(ref, definitions[0]!.name, readLines(filePath)?.[ref.line - 1]));
   }
 
+  const receiversById = new Map(sameName.map((node) => [node.id, receiversOf(incoming.get(node.id) ?? [])]));
+  const definitionsByReceiver = new Map<string, number>();
+  for (const words of receiversById.values()) for (const word of words) definitionsByReceiver.set(word, (definitionsByReceiver.get(word) ?? 0) + 1);
+  const mentions: ReferenceReadOptions['mentions'] = new Map();
+
   const sitesOf = (def: Node): { sites: Site[]; imported: string[] } => {
-    const found = collectReferenceSites(cg, def, { readLines, unlinkedLimit: 0, maxScannedFiles: 200 }).sites
+    // An overridden definition may go by another name (a constructor's), whose mentions are its own.
+    const found = collectReferenceSites(cg, def, { readLines, unlinkedLimit: 0, maxScannedFiles: 200, mentions: def.name === definitions[0]!.name ? mentions : undefined }).sites
       .filter((site) => !(site.owner && isConfigNode(site.owner)));
     const isImport = (site: ReferenceSite) => site.relation === 'imports' || site.relation === 'exports';
     const sites = found.filter((site) => !isImport(site)).map((site): Site => ({
@@ -180,10 +186,7 @@ function findCallers(ctx: OutlineContext, definitions: readonly Node[]): FoundCa
       named: site.relation !== 'calls' && site.relation !== 'instantiates',
     }));
     // A call the resolver gave up on, on a receiver it tied to this definition elsewhere and to no other one.
-    const receivers = receiversOf(incoming.get(def.id) ?? []);
-    for (const other of sameName) {
-      if (other.id !== def.id) for (const word of receiversOf(incoming.get(other.id) ?? [])) receivers.delete(word);
-    }
+    const receivers = new Set([...(receiversById.get(def.id) ?? [])].filter((word) => definitionsByReceiver.get(word) === 1));
     const placed = new Set(sites.map((site) => `${site.filePath}:${site.line}`));
     for (const [site, written] of unplaced) {
       const isPlaced = placed.has(`${site.filePath}:${site.line}`);

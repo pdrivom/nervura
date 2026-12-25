@@ -88,6 +88,8 @@ export interface ReferenceReadOptions {
    * file contributes its import line and its linked sites only.
    */
   maxScannedFiles: number;
+  /** Where each importing file read has the name in its code, and what is in front of it there, kept from one definition of that name to the next. */
+  mentions?: Map<string, Array<{ line: number; qualifiers: string[]; owner: Node | null }>>;
 }
 
 /** Kinds that can hold a site — what a reader names as "the caller". */
@@ -382,9 +384,10 @@ export function collectReferenceSites(cg: CodeGraph, def: Node, opts: ReferenceR
    * name an attribute that is spelled the same (#3431). A member is told from
    * its class by the caller, so a member's mentions are taken as they come.
    */
+  const meansIt = (qualifiers: readonly string[], through?: ReadonlySet<string>): boolean => qualifiers.some((q) =>
+    container !== null || q === '' || homes.includes(q) || modules.includes(q) || (through?.has(q) ?? false));
   const namesIt = (language: string | undefined, through?: ReadonlySet<string>) => (code: string): boolean =>
-    mentionQualifiers(code, everyMention, language).some((q) =>
-      container !== null || q === '' || homes.includes(q) || modules.includes(q) || (through?.has(q) ?? false));
+    meansIt(mentionQualifiers(code, everyMention, language), through);
   const linked = incoming.filter((e) => e.kind !== 'contains' && RELATION_OF[e.kind] !== undefined);
   const sources = cg.getNodesByIds([...new Set(linked.map((e) => e.source))]);
   // A definition's own members naming it (a Go receiver, a `self: Foo`
@@ -494,10 +497,19 @@ export function collectReferenceSites(cg: CodeGraph, def: Node, opts: ReferenceR
     for (const filePath of scanned) {
       const lines = opts.readLines(filePath);
       if (!lines) continue;
-      const nodes = nodesIn(filePath);
-      for (const ln of codeMentionLines(lines, 1, lines.length, pattern, nodes[0]?.language, namesIt(nodes[0]?.language))) {
-        if (byLine.has(keyOf(filePath, ln))) continue;
-        add({ relation: 'uses', filePath, line: ln, owner: innermostOwner(nodes, ln) });
+      let mentions = opts.mentions?.get(filePath);
+      if (!mentions) {
+        const nodes = nodesIn(filePath);
+        const language = nodes[0]?.language;
+        const found: string[][] = [];
+        mentions = codeMentionLines(lines, 1, lines.length, pattern, language, (code) => {
+          const qualifiers = mentionQualifiers(code, everyMention, language);
+          return qualifiers.length > 0 && found.push(qualifiers) > 0;
+        }).map((line, i) => ({ line, qualifiers: found[i]!, owner: innermostOwner(nodes, line) }));
+        opts.mentions?.set(filePath, mentions);
+      }
+      for (const { line, qualifiers, owner } of mentions) {
+        if (!byLine.has(keyOf(filePath, line)) && meansIt(qualifiers)) add({ relation: 'uses', filePath, line, owner });
       }
     }
   }
