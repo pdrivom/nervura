@@ -359,8 +359,7 @@ describe.each(['default', 'wasm'])('Go locals bound from a type assertion have t
     ]);
     // A comment declares nothing.
     expect(links('store/use.go', 'Commented')).toEqual(['s.Drain() -> store/use.go::sink::Drain']);
-    // A type switch's variable has its clause's type, which is not read: the
-    // call resolves as it did before.
+    // A type switch's variable has its clause's type.
     expect(links('store/use.go', 'Switched')).toEqual(['x.Drain() -> store/use.go::sink::Drain']);
   });
 
@@ -375,6 +374,60 @@ describe.each(['default', 'wasm'])('Go locals bound from a type assertion have t
         cg!.getIncomingEdges(decoy.id).filter((e) => (e.kind === 'calls' || e.kind === 'references') && e.provenance !== 'heuristic'),
         decoy.qualifiedName,
       ).toEqual([]);
+    }
+  });
+
+  it("gives a type switch's variable the type of the case it is used in", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cg-go-type-switch-'));
+    const lines = `package types
+
+type Type interface{ Params() int }
+
+type Alias struct{}
+
+func (a *Alias) Params() int { return 1 }
+
+type Named struct{}
+
+func (n *Named) Params() int { return 2 }
+
+func pick(orig Type, any interface{}) int {
+	switch orig := orig.(type) {
+	case *Alias:
+		if true {
+			return orig.Params() // one
+		}
+		switch n := any.(type) {
+		case *Named:
+			return orig.Params() + 1 // outer
+		}
+		return orig.Params() + 2 // after
+	case *Named: // case *Alias:
+		return orig.Params() // two
+	case interface{ Params() int; Other() }, nil:
+		return orig.Params() // several
+	default:
+		return orig.Params() // default
+	}
+	return orig.Params() // below
+}
+`;
+    fs.writeFileSync(path.join(dir, 'go.mod'), 'module example.com/types\n');
+    fs.writeFileSync(path.join(dir, 'types.go'), lines);
+    const graph = CodeGraph.initSync(dir);
+    try {
+      await graph.indexAll();
+      const called: Record<string, string> = {};
+      for (const node of graph.getNodesByName('Params')) {
+        for (const edge of graph.getIncomingEdges(node.id)) {
+          if (edge.kind === 'calls') called[/\/\/ (\w+)$/.exec(lines.split('\n')[edge.line! - 1]!)?.[1] ?? `line ${edge.line}`] = node.qualifiedName;
+        }
+      }
+      expect(called).toMatchObject({ one: 'Alias::Params', outer: 'Alias::Params', after: 'Alias::Params', two: 'Named::Params' });
+      for (const place of ['several', 'default', 'below']) expect(called[place] ?? 'Type::Params', place).toBe('Type::Params');
+    } finally {
+      graph.close();
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 });

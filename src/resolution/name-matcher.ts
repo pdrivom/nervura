@@ -3939,6 +3939,8 @@ interface GoScopeIndex {
   decls: Map<string, GoDecl[]>;
   /** Where each declared name is bound, read on demand: [start, end, declaration]. */
   scopes: Map<string, Array<[number, number, GoDecl]>>;
+  /** The cases of each type switch and the one type each names, by where the switch's guard ends, read on demand. */
+  cases: Map<number, Array<[number, string | undefined]>>;
   /** Whether the file declares a generic function or method, read on demand. */
   generic?: boolean;
 }
@@ -4182,7 +4184,7 @@ function readGoScopes(code: string): GoScopeIndex {
       for (const [name, at, type] of goParamNames(code, from, to)) add(name, { at, kind: 'param', body: sig.body, type });
     }
   }
-  return { code, lineStarts, events, open, close, decls, scopes: new Map() };
+  return { code, lineStarts, events, open, close, decls, scopes: new Map(), cases: new Map() };
 }
 
 /** The offset of the bracket closing the one at `at`, or the end of `code`. */
@@ -31447,6 +31449,43 @@ interface GoReceiverDecl {
 const GO_ASSERTION_BINDINGS = new WeakMap<ResolutionContext, Map<string, Set<string>>>();
 
 /**
+ * The type of the variable of a Go type switch at offset `at`: that of the
+ * case around it, when the case names one (`case *Alias:`). In a case of
+ * several, of `nil` or in `default` it has the type of the value switched on.
+ * `guard` is where the switch's `x.(type)` ends. A switch's cases are read
+ * once: a long one has a call in each.
+ */
+function goCaseTypeAt(index: GoScopeIndex, guard: number, at: number): string | undefined {
+  let cases = index.cases.get(guard);
+  if (!cases) {
+    index.cases.set(guard, (cases = []));
+    const { code, close } = index;
+    const block = /[ \t]*\{/y;
+    block.lastIndex = guard;
+    const start = block.test(code) ? block.lastIndex : code.length;
+    const end = close.get(start - 1) ?? start;
+    const next = /[{]|\b(?:case\b([^:{]*(?:\{[^{}]*\}[^:{]*)*)|default[ \t]*):/g;
+    next.lastIndex = start;
+    for (let m = next.exec(code); m && m.index < end; m = next.exec(code)) {
+      if (m[0] === '{') {
+        next.lastIndex = close.get(m.index) ?? end;
+        continue;
+      }
+      const types = goSplitTopLevel(m[1] ?? '', ',').map((type) => type.trim());
+      cases.push([m.index, types.length === 1 && types[0] !== '' && types[0] !== 'nil' ? types[0] : undefined]);
+    }
+  }
+  let low = 0;
+  let high = cases.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (cases[middle]![0] <= at) low = middle + 1;
+    else high = middle;
+  }
+  return cases[low - 1]?.[1];
+}
+
+/**
  * The type a Go local was asserted to, as written (`http.Flusher`,
  * `*Wrapper`, `storage.Store`), when the declaration of `name` in scope at
  * `ref` binds the value of a type assertion: `f, ok := w.(http.Flusher)` in
@@ -31454,8 +31493,9 @@ const GO_ASSERTION_BINDINGS = new WeakMap<ResolutionContext, Map<string, Set<str
  * scope reader says which declaration that is, so an `if` header's binding
  * does not reach a later variable of the name, one in a block that has ended
  * does not hide it, and a comment declares nothing. Undefined when the name
- * in scope is declared some other way: a parameter, a type switch's
- * variable, a value that only starts with an assertion (`x.(T).field`).
+ * in scope is declared some other way: a parameter, a value that only starts
+ * with an assertion (`x.(T).field`). A type switch's variable has the type of
+ * the case `ref` stands in, when that names one.
  */
 function goAssertedLocalType(name: string, ref: UnresolvedRef, context: ResolutionContext): string | undefined {
   if (!goAssertionBindings(ref.filePath, context).has(name)) return undefined;
@@ -31470,9 +31510,13 @@ function goAssertedLocalType(name: string, ref: UnresolvedRef, context: Resoluti
   const end = { at: 0 };
   const links = goChainLinks(code, head.lastIndex, end);
   const last = links[links.length - 1];
+  if (links.length > 1 && last!.kind === 'assert' && last!.text === 'type') {
+    const index = goScopeIndex(ref.filePath, context)!;
+    return goCaseTypeAt(index, end.at, (index.lineStarts[ref.line - 1] ?? code.length) + Math.max(0, ref.column));
+  }
   // The assertion is the whole value: nothing follows it, not even another
   // value (`a, b := x.(T), y`).
-  if (links.length < 2 || last!.kind !== 'assert' || last!.text === 'type' || !/^(?:[;\r\n]|$)/.test(code.slice(end.at, end.at + 1))) {
+  if (links.length < 2 || last!.kind !== 'assert' || !/^(?:[;\r\n]|$)/.test(code.slice(end.at, end.at + 1))) {
     return undefined;
   }
   return last!.text;

@@ -32,6 +32,7 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A list of callers now marks a call as a guess when only the way it is written ties it to the function, as with two Go packages of the same name.
 - The list of who calls those callers no longer leaves out a call that only the way it is written ties to one of them, and says how many it could not place.
 - A list of callers names the method of an object literal a call stands in, instead of only the function around the object.
+- In Go, a call on the variable of a type switch now links to the method of the type its case names: in `case *Alias:`, `t.TypeParams()` is `Alias`'s, where it was the interface's or missing.
 - Asking for one configuration key by its name no longer shows the line that holds its value.
 - A long class asked for together with other names no longer pushes those names out of the answer.
 - A file with one extremely long line, or one extremely long name, no longer slows an answer down or makes it longer than its limit.
