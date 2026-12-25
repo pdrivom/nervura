@@ -8,7 +8,7 @@ import * as path from 'path';
 import type CodeGraph from '../index';
 import { findNearestCodeGraphRoot } from '../directory';
 import { wholeNamePattern } from '../graph/symbol-references';
-import { fitNotes, linesOnDisk, listNotes, markOf, quoteNote, readNotes, storedNotes, type ReadNote } from '../notes';
+import { fitNotes, isCalledFrom, linesOnDisk, listNotes, markOf, quoteNote, readNotes, storedNotes, type ReadNote } from '../notes';
 import type { Node } from '../types';
 import { commandsOf, foldersOf, isRecord, MAX_OUTPUT_CHARS, outputOf, readOutput, type Search } from './grep-hook';
 import { readSourceFile } from './explore-outline';
@@ -89,20 +89,26 @@ export function notesOnCall(cg: CodeGraph, root: string, input: Record<string, u
   const names = new Set(search?.names);
   const listedNames = new Set(listed.values());
   const fileNames = new Set(read?.files.map((file) => path.basename(file)));
-  const candidates = readNotes(cg, (note) => names.has(note.name) || listedNames.has(note.name) || fileNames.has(path.posix.basename(note.file)));
+  const printed = read?.output.slice(0, MAX_OUTPUT_CHARS) ?? '';
+  const candidates = readNotes(cg, (note) => names.has(note.name) || listedNames.has(note.name) || fileNames.has(path.posix.basename(note.file))
+    || wholeNamePattern(note.name).test(printed));
   if (candidates.length === 0) return null;
 
   const files = new Set(read?.files.map(realPath));
-  const rows = new Set(read?.output.slice(0, MAX_OUTPUT_CHARS).split('\n').flatMap((row) => [row.trim(), row.replace(/^\s*\d+[\s:|→-]/, '').trim()]));
+  const rows = new Set(printed.split('\n').flatMap((row) => [row.trim(), row.replace(/^\s*\d+[\s:|→-]/, '').trim()]));
   const searchedFor = (node: Node): boolean => {
     if (!search || !names.has(node.name)) return false;
-    const printed = readOutput(search, root, cg, (file) => readSourceFile(cg, root, file), wholeNamePattern(node.name), isConfigNode);
-    return printed !== null && (printed.lines.has(`${node.filePath}:${node.startLine}`)
+    const found = readOutput(search, root, cg, (file) => readSourceFile(cg, root, file), wholeNamePattern(node.name), isConfigNode);
+    return found !== null && (found.lines.has(`${node.filePath}:${node.startLine}`)
       || cg.getNodesByName(node.name).filter((other) => !isConfigNode(other)).length === 1);
   };
+  const isRead = (file: string): boolean => files.has(realPath(path.join(root, file)));
   const isShown = ({ node }: ReadNote): boolean => node !== undefined && (listed.has(node.id) || searchedFor(node)
-    || (files.has(realPath(path.join(root, node.filePath))) && shows(rows, root, node)));
-  const notes = candidates.filter(isShown);
+    || (isRead(node.filePath) && shows(rows, root, node)));
+  // Who changes a function that calls it needs the note as much, and may never open the noted code.
+  const isCalled = ({ name, node }: ReadNote): boolean => node !== undefined && wholeNamePattern(name).test(printed) && isCalledFrom(cg, node, isRead);
+  const own = candidates.filter(isShown);
+  const notes = [...own, ...candidates.filter((note) => !own.includes(note) && isCalled(note))];
   if (notes.length === 0) return null;
   const tail = sessionTail(input);
   const fresh = notes.filter((note) => !tail.includes(markOf(note))).sort((a, b) => Number(names.has(b.name)) - Number(names.has(a.name)));

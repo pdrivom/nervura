@@ -83,8 +83,6 @@ describe('a note on a function', () => {
     addNote(cg, 'parseToken', 'Ids arrive padded.');
     expect(say(read('src/token.ts'), 'read')).toContain('Ids arrive padded.');
     expect(say(read('src/token.ts', 2, 3), 'read')).toContain('Ids arrive padded.');
-    expect(say(read('src/token.ts', 6, 8), 'read')).toBe('');
-    expect(say(read('src/login.ts'), 'read')).toBe('');
     // Claude Code runs one hook for each program; Codex runs one, and its output is a string.
     expect(say(shell('cd src && sed -n 1,3p token.ts'), 'sed')).toContain('Ids arrive padded.');
     expect(say(shell('cd src && sed -n 1,3p token.ts'), 'cat')).toBe('');
@@ -94,7 +92,21 @@ describe('a note on a function', () => {
     // A read given as text, with its line numbers, and one that says nothing of what it printed.
     expect(say({ ...read('src/token.ts'), tool_response: '     2→  const value = raw.trim();' }, 'read')).toContain('Ids arrive padded.');
     expect(say({ ...read('src/token.ts'), tool_response: { type: 'image', file: {} } }, 'read')).toBe('');
-    expect(say(shell('sed -n 6,8p src/token.ts'))).toBe('');
+    addNote(cg, 'tokenAge', 'In days.');
+    expect(say(shell('sed -n 1,4p src/token.ts'))).not.toContain('In days.');
+  });
+
+  it('comes with a read of code that calls the function, after the notes on that code', () => {
+    addNote(cg, 'parseToken', 'Ids arrive padded.');
+    expect(say(read('src/login.ts', 2, 4), 'read')).toContain('Ids arrive padded.');
+    expect(say(shell('sed -n 6,8p src/token.ts'))).toContain('Ids arrive padded.');
+    expect(say(read('src/login.ts', 2, 2), 'read')).toBe('');
+    addNote(cg, 'login', 'Called before the session exists.');
+    addNote(cg, 'parseToken', 'Never throws.');
+    expect(say(read('src/login.ts'), 'read')).toMatch(/before the session exists[^]*Never throws[^]*arrive padded/);
+    // The same name where the index knows no call of the function.
+    fs.writeFileSync(path.join(project, 'notes.txt'), 'parseToken(x)\n');
+    expect(say(shell('cat notes.txt'), 'cat')).toBe('');
   });
 
   it('says to check again once the function changed, before and after the index knows', async () => {

@@ -51,7 +51,7 @@ import {
   realpathSync,
   statSync,
 } from 'fs';
-import { listNotes, readNotes } from '../notes';
+import { isCalledFrom, listNotes, readNotes } from '../notes';
 import { clamp, validatePathWithinRoot, validateProjectPath, isConfigLeafNode, CONFIG_LEAF_LANGUAGES } from '../utils';
 import { guardLabel, guardsForFileSync, siteKey, supportsBranchGuards, warmBranchGuardGrammars } from '../graph/branch-guards';
 import { findDynamicBoundaries, type BoundarySite } from '../graph/dynamic-boundary-report';
@@ -3542,8 +3542,8 @@ export class ToolHandler {
   }
 
   /**
-   * An explore answer, led by the notes on the symbols it shows, those the
-   * question names first. The answer of a project without notes is unchanged.
+   * An explore answer, led by the notes on the symbols it shows or whose calls
+   * it shows, those the question names first. The answer of a project without notes is unchanged.
    */
   private async exploreWithNotes(args: Record<string, unknown>): Promise<ToolResult> {
     const result = await this.handleExplore(args);
@@ -3553,8 +3553,9 @@ export class ToolHandler {
       // After the answer, which brings the index up to date with the code.
       const shown = block.text;
       const isNamed = (name: string) => wholeNamePattern(name).test(String(args.query));
-      const notes = readNotes(this.getCodeGraph(args.projectPath as string | undefined), (note) => wholeNamePattern(note.name).test(shown))
-        .filter(({ node }) => node && shown.includes(node.filePath))
+      const cg = this.getCodeGraph(args.projectPath as string | undefined);
+      const notes = readNotes(cg, (note) => wholeNamePattern(note.name).test(shown))
+        .filter(({ node }) => node && (shown.includes(node.filePath) || isCalledFrom(cg, node, (file) => shown.includes(file))))
         .sort((a, b) => Number(isNamed(b.name)) - Number(isNamed(a.name)));
       if (notes.length > 0) block.text = `${listNotes(notes)}\n\n${shown}`;
     } catch { /* notes that cannot be read leave the answer as it is */ }

@@ -50,6 +50,17 @@ it('leads the answers that show its symbol, and leaves nothing in the project', 
   expect(git(project, 'status', '--porcelain', '--ignored').trim()).toBe('');
 });
 
+it('leads the answers on a caller in another file, and no answer that only holds its name', async () => {
+  fs.writeFileSync(path.join(project, 'login.ts'), "import { parseToken } from './a';\nexport function login(header: string) {\n  return parseToken(header) !== '';\n}\n");
+  fs.writeFileSync(path.join(project, 'boxed.ts'), 'export function readBox(box: { parseToken: string }) {\n  return box.parseToken;\n}\n');
+  const cg = await index(project);
+  addNote(cg, 'parseToken', 'Ids arrive padded.');
+  expect(await explore(cg, 'login')).toContain('Ids arrive padded.');
+  const answer = await explore(cg, 'readBox');
+  expect(answer).toContain('box.parseToken');
+  expect(answer).not.toContain('Ids arrive padded.');
+});
+
 it('says to check again once its symbol changes, and not when the code above it does', async () => {
   const cg = await index(project);
   const { id } = addNote(cg, 'parseToken', 'Trims.');
