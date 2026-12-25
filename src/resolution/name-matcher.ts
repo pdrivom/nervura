@@ -856,7 +856,12 @@ function pythonAssignment(line: string): { targets: string[]; value: string; aug
  */
 function pythonLineBindings(lines: string[], index: number, statements: boolean[], name: string, sources = false): PythonBinding[] {
   let line = lines[index]!;
-  if (statements[index]) for (let j = index + 1; j < lines.length && !statements[j]; j++) line += '\n' + lines[j];
+  // Most lines asked about neither spell the name nor import anything.
+  let near = line.includes(name) || line.includes('import');
+  let end = index + 1;
+  if (statements[index]) for (; end < lines.length && !statements[end]; end++) near ||= lines[end]!.includes(name) || lines[end]!.includes('import');
+  if (!near) return [];
+  if (end > index + 1) line = lines.slice(index, end).join('\n');
   const out: PythonBinding[] = [];
   // An import statement can name `name` on a continuation line: `from x import (\n    name,\n)`.
   const imported = statements[index] && line.includes('import') ? line.match(/^\s*(?:from\s+([\w.]+)\s+)?import\s+([\s\S]*)$/) : null;
@@ -874,8 +879,7 @@ function pythonLineBindings(lines: string[], index: number, statements: boolean[
     return out;
   }
   if (!line.includes(name)) return out;
-  const word = new RegExp(`(?<![\\w.])${escapeRegExp(name)}\\b(?!\\s*[.\\[])`);
-  if (!word.test(line)) return out;
+  if (!namesBareWord(line, name)) return out;
   const declared = line.match(/^\s*(global|nonlocal)\s+([\w\s,]+)$/);
   if (declared) {
     return declared[2]!.split(',').some(s => s.trim() === name)
@@ -887,16 +891,17 @@ function pythonLineBindings(lines: string[], index: number, statements: boolean[
     const assignment = pythonAssignment(line);
     if (assignment) {
       const target = assignment.targets.length === 1 && !assignment.augmented ? assignment.targets[0]!.trim() : '';
-      const annotated = target.match(new RegExp(`^${escapeRegExp(name)}\\s*:\\s*["']?([\\w.]+)["']?$`));
+      const annotated = target.startsWith(name) ? /^\s*:\s*["']?([\w.]+)["']?$/.exec(target.slice(name.length)) : null;
       if (target === name || annotated) {
         out.push({ kind: 'assign', type: annotated?.[1] ?? null, value: assignment.value.trim(), line: index });
-      } else if (assignment.targets.some(t => word.test(t))) {
+      } else if (assignment.targets.some(t => namesBareWord(t, name))) {
         out.push({ kind: 'other' });
       }
     } else {
-      const annotated = line.match(new RegExp(`^\\s*${escapeRegExp(name)}\\s*:\\s*["']?([\\w.]+)["']?\\s*$`));
+      const written = line.trimStart();
+      const annotated = written.startsWith(name) ? /^\s*:\s*["']?([\w.]+)["']?\s*$/.exec(written.slice(name.length)) : null;
       if (annotated) out.push({ kind: 'assign', type: annotated[1]!, value: '', line: index });
-      else if (new RegExp(`^\\s*del\\b`).test(line)) out.push({ kind: 'other' });
+      else if (/^\s*del\b/.test(line)) out.push({ kind: 'other' });
     }
   }
   const n = escapeRegExp(name);
@@ -905,19 +910,19 @@ function pythonLineBindings(lines: string[], index: number, statements: boolean[
   const first = statements[index] === true;
   const target = (from: PythonTargetSource | undefined): PythonBinding =>
     first ? (from ? { kind: 'other', from, line: index } : { kind: 'other' }) : { kind: 'other', repeated: true };
-  if (new RegExp(`\\b${n}[ \\t]*:=`).test(line)) out.push({ kind: 'other' });
+  if (line.includes(':=') && new RegExp(`\\b${n}[ \\t]*:=`).test(line)) out.push({ kind: 'other' });
   // `as name`, and `as (a, name)` / `as [a, name]`, which a `with` gives one value each.
-  if (new RegExp(`\\bas[ \\t]+${n}\\b|\\bas\\s*[(\\[][^)\\]]*(?<![\\w.])${n}\\b`).test(line)) {
+  if (/\bas[\s(\[]/.test(line) && new RegExp(`\\bas[ \\t]+${n}\\b|\\bas\\s*[(\\[][^)\\]]*(?<![\\w.])${n}\\b`).test(line)) {
     out.push(target(sources && first ? pythonWithSource(line, name) : undefined));
   }
   // (Only a statement's first few loops over the name are read for what they bind it from.)
   let read = 0;
   for (const loop of line.matchAll(/\bfor\s+([^:]+?)\s+in\b/g)) {
-    if (!word.test(loop[1]!)) continue;
+    if (!namesBareWord(loop[1]!, name)) continue;
     const plain = sources && first && loop[1]!.trim() === name && read++ < 4;
     out.push(target(plain ? pythonLoopSource(line, loop.index!, loop.index! + loop[0].length) : undefined));
   }
-  for (const lambda of line.matchAll(/\blambda\b([^:]*):/g)) if (word.test(lambda[1]!)) out.push({ kind: 'other' });
+  for (const lambda of line.matchAll(/\blambda\b([^:]*):/g)) if (namesBareWord(lambda[1]!, name)) out.push({ kind: 'other' });
   return out;
 }
 
@@ -1331,6 +1336,8 @@ function pythonImportBinds(statement: string, name: string): Exclude<PythonRecei
 
 /** Whether one statement (strings blanked) binds `name` other than by an import. */
 function pythonStatementBinds(statement: string, name: string): boolean {
+  // Whatever binds the name spells it, after neither a dot nor a word character.
+  if (bareWordAt(statement, name) < 0) return false;
   const n = escapeRegExp(name);
   if (pythonAssignTargets(statement).some((t) => pythonTargetBinds(t, name))) return true;
   // `name: T` declares a local without assigning it.
@@ -19348,6 +19355,32 @@ const isAsciiSpace = (code: number): boolean => code === 32 || (code >= 9 && cod
 const isWordCode = (code: number): boolean =>
   (code >= 97 && code <= 122) || (code >= 65 && code <= 90) || (code >= 48 && code <= 57) || code === 95;
 
+/**
+ * Where `(?<![.\w])name\b` first matches in `text` from `from` on, or -1: a
+ * scan, since a regex holding the name is compiled for every name a file asks
+ * about, which cost more than running it.
+ */
+export function bareWordAt(text: string, name: string, from = 0): number {
+  if (name === '') return -1;
+  const lastIsWord = isWordCode(name.charCodeAt(name.length - 1));
+  for (let at = text.indexOf(name, from); at >= 0; at = text.indexOf(name, at + 1)) {
+    const before = text.charCodeAt(at - 1);
+    if (before !== 46 && !isWordCode(before) && isWordCode(text.charCodeAt(at + name.length)) !== lastIsWord) return at;
+  }
+  return -1;
+}
+
+const READ_FURTHER_AT = /\s*[.\[]/y;
+
+/** Whether `text` holds the bare name (bareWordAt) other than to read a member or an element of it: `(?!\s*[.\[])` after it. */
+export function namesBareWord(text: string, name: string): boolean {
+  for (let at = bareWordAt(text, name); at >= 0; at = bareWordAt(text, name, at + 1)) {
+    READ_FURTHER_AT.lastIndex = at + name.length;
+    if (!READ_FURTHER_AT.test(text)) return true;
+  }
+  return false;
+}
+
 /** Where `\bname\b` first matches in `text`, or -1. */
 function cppNameAt(text: string, name: string): number {
   if (!isWordCode(name.charCodeAt(0)) || !isWordCode(name.charCodeAt(name.length - 1))) {
@@ -34093,15 +34126,14 @@ function pythonDefStatements(
  * into a container, `name.attr = 1` sets an attribute.
  */
 function pythonTargetBinds(target: string, name: string): boolean {
-  const n = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  for (const m of target.matchAll(new RegExp(`(?<![.\\w])${n}\\b`, 'g'))) {
-    const after = target.slice(m.index! + name.length).trimStart();
+  for (let at = bareWordAt(target, name); at >= 0; at = bareWordAt(target, name, at + name.length)) {
+    const after = target.slice(at + name.length).trimStart();
     if (after.startsWith('.') || after.startsWith('[') || after.startsWith('(')) continue;
     // Inside a subscript (`d[name]`): a `[` opened right after a name, call or
     // subscript, not a list display (`[name, b] = …`).
     let inSubscript = false;
     const stack: boolean[] = [];
-    for (let i = 0; i < m.index!; i++) {
+    for (let i = 0; i < at; i++) {
       const c = target[i]!;
       if (c === '[') stack.push(/[\w)\]]\s*$/.test(target.slice(0, i)));
       else if (c === ']') stack.pop();
@@ -34137,12 +34169,18 @@ function pythonBoundInDef(lines: string[], defLine: number, upto: number, name: 
     const paramNames = list.split(',').map((p) => p.trim().replace(/^\*{1,2}/, '').split(/[:=]/)[0]!.trim());
     if (paramNames.includes(name)) return true;
   }
-  const loop = new RegExp(`^(?:async\\s+)?for\\s+[\\w\\s,()\\[\\]]*(?<![.\\w])${n}\\b[\\w\\s,()\\[\\]]*\\bin\\b`);
-  const as = new RegExp(`\\bas\\s+\\(?\\s*${n}\\b`);
-  const walrus = new RegExp(`(?<![.\\w])${n}\\s*:=`);
+  // Compiled for the first statement that spells the name: in most defs none does.
+  let patterns: { loop: RegExp; as: RegExp; walrus: RegExp } | undefined;
+  const compile = () => ({
+    loop: new RegExp(`^(?:async\\s+)?for\\s+[\\w\\s,()\\[\\]]*(?<![.\\w])${n}\\b[\\w\\s,()\\[\\]]*\\bin\\b`),
+    as: new RegExp(`\\bas\\s+\\(?\\s*${n}\\b`),
+    walrus: new RegExp(`(?<![.\\w])${n}\\s*:=`),
+  });
   for (const { statements, nested } of body) {
     if (nested === name) return true;
     for (const st of statements) {
+      if (!st.includes(name)) continue;
+      const { loop, as, walrus } = (patterns ??= compile());
       if (pythonAssignTargets(st).some((t) => pythonTargetBinds(t, name))) return true;
       if (loop.test(st) || walrus.test(st)) return true;
       if (!/^(?:from|import)\b/.test(st) && as.test(st)) return true;
@@ -34867,14 +34905,12 @@ function pythonScopeBindings(scope: Node, name: string, context: ResolutionConte
     // An import binds the head of a dotted name (`import os.path`), and a star
     // import, which binds any name, can't be written in a def. So the lines
     // that can't bind skip its per-line work.
-    const n = escapeRegExp(name);
-    const word = new RegExp(`(?<![\\w.])${n}\\b(?!\\s*[.\\[])`);
-    const mention = new RegExp(`(?<![\\w.])${n}\\b`);
     const names = (i: number): boolean => {
-      const test = /^\s*(?:from|import)\b/.test(lines[i]!) ? mention : word;
-      if (test.test(lines[i]!)) return true;
+      const imports = /^\s*(?:from|import)\b/.test(lines[i]!);
+      const named = (line: string): boolean => imports ? bareWordAt(line, name) >= 0 : namesBareWord(line, name);
+      if (named(lines[i]!)) return true;
       if (!statements[i]) return false;
-      for (let j = i + 1; j < lines.length && !statements[j]; j++) if (test.test(lines[j]!)) return true;
+      for (let j = i + 1; j < lines.length && !statements[j]; j++) if (named(lines[j]!)) return true;
       return false;
     };
     const bindings: PythonBinding[] = [];
