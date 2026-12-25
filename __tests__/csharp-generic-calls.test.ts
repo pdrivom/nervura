@@ -64,5 +64,9 @@ describe('a C# call written with its type arguments', () => {
   it('waits under the name alone', () => {
     expect(referenceNameTail('Check.Throws<System.IO.IOException>', 'calls')).toBe('Throws');
     expect(referenceNameTail('operator<=>', 'calls')).toBe('operator<=>');
+    const started = Date.now();
+    referenceNameTail(`("${'a<'.repeat(200_000)}"+b)`, 'calls');
+    referenceNameTail(`${'a<'.repeat(200_000)}>`, 'calls');
+    expect(Date.now() - started).toBeLessThan(1_000);
   });
 });

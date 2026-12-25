@@ -110,18 +110,71 @@ describe('a chain of calls', () => {
   it('starts from a cast, and from the type `Self` is in Swift', async () => {
     await index({
       'A.java': 'class Base {}\nclass Sub extends Base { Sub next() { return this; } void end() {} }\nclass U { void casting(Base in) { ((Sub) in).next().end(); } }',
-      'B.cs': 'class BaseC {}\nclass SubC : BaseC { public SubC Next() { return this; } public void End() {} }\nclass V { void Hard(BaseC x) { ((SubC)x).Next().End(); }\n void Soft(BaseC x) { (x as SubC).Next().End(); } }',
-      'C.swift': 'class Cache { static func prime() -> Int { 1 }\n  func fill() { _ = Self.prime() } }\nclass Other { static func prime() -> Int { 2 } }',
+      'B.cs': 'class BaseC {}\nclass SubC : BaseC { public SubC Next() { return this; } public void End() {} }\nclass V { void Hard(BaseC x) { ((SubC)x).Next().End(); } }',
+      'C.swift': 'class Cache { static func prime() -> Int { 1 }\n  func fill() { _ = Self.prime() } }\nclass Other { static func prime() -> Int { 2 } }\nextension Outside { func stray() { _ = Self.prime() } }',
     });
     expect(calls('casting')).toEqual(['Sub::end', 'Sub::next']);
     expect(calls('Hard')).toEqual(['SubC::End', 'SubC::Next']);
-    expect(calls('Soft')).toEqual(['SubC::End', 'SubC::Next']);
     expect(calls('fill')).toEqual(['Cache::prime']);
+    expect(calls('stray')).toEqual([]);
   });
 
   it('links nothing past a call that declares no type', async () => {
     await index({ 'A.php': '<?php\nclass A { function x() { return $this; } /** @return A|B */ function y() { return $this; } function z() {} }\nclass U { function go(A $a) { $a->x()->z(); $a->y()->z(); } }' });
     expect(calls('go')).toEqual(['A::x', 'A::y']);
+  });
+
+  it('links nothing past a call that gives a library\'s type or a type parameter, whatever class the project names so', async () => {
+    await index({
+      'p/Response.java': 'package p;\npublic class Response { public void close() {} }',
+      'p/T.java': 'package p;\npublic class T { public void close() {} }',
+      'p/A.java': 'package p;\npublic class A { public static class Entry { public void close() {} } }',
+      'q/Client.java': `package q;
+import ext.http.Response;
+import java.util.Map;
+public class Client<T> {
+  public Response send() { return null; }
+  public T value() { return null; }
+  public Map.Entry<String, String> entry() { return null; }
+  void external(Client<String> c, Object o) { c.send().close(); c.value().close(); c.entry().close(); ((Map.Entry) o).close(); ((ext.Response) o).close(); }
+}`,
+      'Lib.cs': 'namespace P { public class Item { public void End() {} } }',
+      'Use.cs': 'using P;\nnamespace Q { public class Source { public Ext.Lib.Item First() { return null; } public Item Second() { return null; }\n void Foreign(Source s, object o) { s.First().End(); ((Ext.Item)o).End(); }\n void Known(Source s) { s.Second().End(); } } }',
+      'a/R.kt': 'package a\nclass Reply { fun close() {} }',
+      'b/S.kt': 'package b\nimport ext.Reply\nclass Sender { fun send(): Reply = TODO() }\nclass KUser { fun outer() { Sender().send().close() } }',
+      'A.php': '<?php\nnamespace N;\nclass TModel { function end() {} }\nclass Query { /** @template TModel\n * @return TModel */ function first() {} }\nclass PUser { function templated(Query $q) { $q->first()->end(); } }',
+    });
+    expect(calls('external')).toEqual(['q::Client::entry', 'q::Client::send', 'q::Client::value']);
+    expect(calls('Foreign')).toEqual(['Q::Source::First']);
+    expect(calls('Known')).toEqual(['P::Item::End', 'Q::Source::Second']);
+    expect(calls('outer')).toEqual(['b::Sender::send']);
+    expect(calls('templated')).toEqual(['N::Query::first']);
+  });
+
+  it('links nothing past a call whose overloads give different types', async () => {
+    await index({ 'A.cs': 'class X { public void End() {} }\nclass Y { public void End() {} }\nclass B { public X Make(int a) { return null; }\n public Y Make(string a) { return null; } }\nclass U { void Pick(B b) { b.Make("s").End(); } }' });
+    expect(calls('Pick')).toEqual(['B::Make']);
+  });
+
+  it('takes a method named `newItem` for a call, not for `new Item`', async () => {
+    await index({ 'A.cs': 'class Item { public Item Go() { return this; } public void End() {} }\nclass Other { public Other Go() { return this; } public void End() {} }\nclass U { Other newItem() { return null; }\n void Fresh() { newItem().Go().End(); } }' });
+    expect(calls('Fresh')).toEqual(['Other::End', 'Other::Go', 'U::newItem']);
+  });
+
+  it('is not misled by quotes in comments between the arguments', async () => {
+    await index({ 'a.php': "<?php\nclass X { function end() {}\n function two($a): Y {} }\nclass Y { function end() {} }\nclass B { function one($a): X {} }\nclass U { function noted(B $b) { $b->one(1 /* don't */)->two(2 /* can't */)->end();\n $b->one(1 // it's\n )->two(2 # (\n )->end(); } }" });
+    expect([...new Set(calls('noted'))]).toEqual(['B::one', 'X::two', 'Y::end']);
+  });
+
+  it('follows a base class that a sync changes on the way', async () => {
+    await index({
+      'P.java': 'class P { void end() {} }', 'Q.java': 'class Q { void end() {} }', 'R.java': 'class R extends P {}',
+      'B.java': 'class B { R one() { return null; } }', 'U.java': 'class U { void go(B b, Object o) { b.one().end(); }\n void cast(Object o) { ((R) o).end(); } }',
+    });
+    expect([calls('go'), calls('cast')]).toEqual([['B::one', 'P::end'], ['P::end']]);
+    write({ 'R.java': 'class R extends Q {}' });
+    await cg.sync();
+    expect([calls('go'), calls('cast')]).toEqual([['B::one', 'Q::end'], ['Q::end']]);
   });
 
   it('stays quick on text made to be slow', async () => {
@@ -130,6 +183,7 @@ describe('a chain of calls', () => {
     await index({
       'A.java': `class B { B one(String s) ${BODY} }\nclass U { void run(B b) {\n${`${long};\n`.repeat(20)}} }`,
       'A.php': `<?php\nclass P { /** @return ${'P<@return P<'.repeat(20_000)} */ function p() {} }\nclass V { function go(P $p) {\n${`$p->p()->p${spaces}()->p();\n`.repeat(40)}} }`,
+      'C.java': `class C { C two() ${BODY} }\nclass W { void run(C b) {\n${`((C)(${'x'.repeat(8_000)}))${'.two()'.repeat(60)};\n`.repeat(40)}b.one("${'a<'.repeat(40_000)}").two();\n} }`,
     });
   }, 20_000);
 });

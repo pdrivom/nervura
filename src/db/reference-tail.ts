@@ -56,9 +56,20 @@ export function referenceNameTail(referenceName: string, referenceKind?: string)
   // new symbol's plain name could match is the arity-less function name.
   let base = referenceName.replace(/\/\d{1,3}$/, '') || referenceName;
   // Nor does it hold a call's type arguments (`Assert.Throws<IOException>`), but `operator<=>` is a name.
-  if (referenceKind === 'calls') base = base.replace(/(?<=\w)<[^=<].*>$/s, '');
+  if (referenceKind === 'calls') base = withoutTypeArguments(base);
   const idx = Math.max(base.lastIndexOf('.'), base.lastIndexOf(':'));
   return idx >= 0 ? base.slice(idx + 1) : base;
+}
+
+/** A call's name without the type arguments it ends in, `Assert.Throws` for `Assert.Throws<IOException>`; any other name as it is. */
+export function withoutTypeArguments(name: string): string {
+  if (!name.endsWith('>')) return name;
+  let depth = 0;
+  for (let i = name.length - 1; i > 0; i--) {
+    if (name[i] === '>') depth++;
+    else if (name[i] === '<' && --depth === 0) return /\w\s*$/.test(name.slice(Math.max(0, i - 2), i)) && name[i + 1] !== '=' ? name.slice(0, i).trimEnd() : name;
+  }
+  return name;
 }
 
 /** A file name with an extension: 'price.liquid', 'icon.logo.liquid', 'about.tsx' — not 'x.component#Name'. */
