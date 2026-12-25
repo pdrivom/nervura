@@ -24,7 +24,7 @@ export interface UnresolvedRef {
   filePath: string;
   /** Language of the source file */
   language: Language;
-  /** The files an earlier answer to this reference was read from. */
+  /** Possible names it might resolve to, or the files its earlier answer was read from (see `filesReadFrom`). */
   candidates?: string[];
   /** `unresolved_refs.id` when loaded from the database — post-pass cleanup
    * targets exactly this row instead of every same-key sibling (#1269). */

@@ -422,8 +422,8 @@ export interface UnresolvedReference {
   language?: Language;
 
   /**
-   * The files an earlier answer to this reference was read from (an edge's
-   * `typeFrom`), kept while it has none so that an edit to one retries it.
+   * Possible names it might resolve to, or, for a reference a sync re-opened,
+   * the files its earlier answer was read from (see `filesReadFrom`).
    */
   candidates?: string[];
 

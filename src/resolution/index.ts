@@ -77,7 +77,7 @@ import { stripCommentsForRegex } from './strip-comments';
 import { lexicalPathWithinRoot } from '../utils';
 import type { CrossFileNodes, ReExport } from './types';
 import { iterateWithoutObjectDataMembers, withoutObjectDataMembers } from './object-members';
-import { resurrectRefFromDroppedEdge } from './resurrect-ref';
+import { filesReadFrom, resurrectRefFromDroppedEdge } from './resurrect-ref';
 import { LRUCache } from './lru-cache';
 import { isTestPath } from '../search/query-utils';
 import { JS_BUILT_INS } from './js-builtins';
@@ -116,9 +116,9 @@ const SCOPED_CHAIN_LANGUAGES = new Set(['rust']);
 /** Languages whose `this.m()` the extractor records by the bare method name (isJsThisCall). */
 const JS_SELF_CALL_LANGUAGES = new Set(['typescript', 'tsx', 'javascript', 'jsx', 'vue', 'svelte', 'astro']);
 
-/** The files an answer was read from, with those the answer before it was: undoing the edit between them has to re-open it too. */
-function typeFromWith(before: string[], now: unknown): string[] {
-  return [...new Set([...before, ...(Array.isArray(now) ? (now as string[]) : [])])].sort();
+/** The `typeFrom` of an answer, with the files the answer before it was read from: undoing the edit between them has to re-open it too. */
+function typeFromWith(before: string[], now: unknown): { typeFrom?: string[] } {
+  return before.length === 0 ? {} : { typeFrom: [...new Set([...before, ...(Array.isArray(now) ? (now as string[]) : [])])].sort() };
 }
 
 /** The extractor's chained-receiver encoding: `<inner>().<method>`. */
@@ -2408,7 +2408,7 @@ export class ReferenceResolver {
         column: ref.original.column,
         metadata: {
           ...(t.metadata ?? {}),
-          ...(ref.original.candidates ? { typeFrom: typeFromWith(ref.original.candidates, t.metadata?.typeFrom) } : {}),
+          ...typeFromWith(filesReadFrom(ref.original.candidates), t.metadata?.typeFrom),
           confidence: ref.confidence,
           resolvedBy: ref.resolvedBy,
           // The ORIGINAL reference text (and kind, when edge-kind promotion

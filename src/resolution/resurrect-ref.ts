@@ -5,6 +5,14 @@
 
 import type { Edge, Language, ReferenceKind, UnresolvedReference } from '../types';
 
+/** First in a reference's `candidates` when the rest are the files an earlier answer to it was read from (an edge's `typeFrom`). */
+const READ_FROM = 'read-from';
+
+/** The files an earlier answer to a reference was read from, by its `candidates`; none for any other use of those. */
+export function filesReadFrom(candidates: unknown): string[] {
+  return Array.isArray(candidates) && candidates[0] === READ_FROM ? (candidates.slice(1) as string[]) : [];
+}
+
 /**
  * Resurrect a resolution edge that is about to be dropped (its target symbol
  * was removed, renamed, or its whole file deleted) as the ORIGINAL unresolved
@@ -34,6 +42,6 @@ export function resurrectRefFromDroppedEdge(
     column: e.column ?? 0,
     filePath: e.sourceFilePath,
     language: e.sourceLanguage,
-    ...(Array.isArray(e.metadata?.typeFrom) ? { candidates: e.metadata.typeFrom as string[] } : {}),
+    ...(Array.isArray(e.metadata?.typeFrom) ? { candidates: [READ_FROM, ...(e.metadata.typeFrom as string[])] } : {}),
   };
 }
