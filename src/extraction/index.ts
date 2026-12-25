@@ -3853,8 +3853,9 @@ export class ExtractionOrchestrator {
    * cannot see these — editing what a factory returns, what a base `__init__`
    * assigns or the type a callee gives its callback adds or removes no
    * definition — so without this a synced index keeps the old type forever.
-   * The edges go back to pending refs; returns the files they come from, whose
-   * pending rows the caller resolves.
+   * The edges go back to pending refs, as do the refs such an edit left with no
+   * answer; returns the files they come from, whose pending rows the caller
+   * resolves.
    */
   resurrectTypeDependentEdges(touchedPaths: string[], changedFilePaths: string[]): string[] {
     const touched = new Set(touchedPaths.filter((p) => TYPE_FROM_FILE.test(p)));
@@ -3863,7 +3864,7 @@ export class ExtractionOrchestrator {
 
     const edgeIds: number[] = [];
     const refs: UnresolvedReference[] = [];
-    const files = new Set<string>();
+    const files = new Set<string>(this.queries.requeueFailedReferencesReadFrom(touched));
     for (const e of this.queries.getEdgesWithTypeFrom()) {
       if (alreadyFresh.has(e.sourceFilePath)) continue;
       const from = e.metadata?.typeFrom;
@@ -3874,8 +3875,7 @@ export class ExtractionOrchestrator {
       refs.push(ref);
       files.add(e.sourceFilePath);
     }
-    if (refs.length === 0) return [];
-    this.queries.replaceResolutionEdgesWithUnresolvedRefs(edgeIds, refs);
+    if (refs.length > 0) this.queries.replaceResolutionEdgesWithUnresolvedRefs(edgeIds, refs);
     return [...files];
   }
 

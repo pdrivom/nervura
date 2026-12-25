@@ -421,7 +421,10 @@ export interface UnresolvedReference {
   /** Language of the source file (denormalized for performance) */
   language?: Language;
 
-  /** Possible qualified names it might resolve to */
+  /**
+   * The files an earlier answer to this reference was read from (an edge's
+   * `typeFrom`), kept while it has none so that an edit to one retries it.
+   */
   candidates?: string[];
 
   /**

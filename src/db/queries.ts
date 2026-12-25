@@ -6100,6 +6100,17 @@ export class QueryBuilder {
     }));
   }
 
+  /** Put the failed references an earlier answer of which was read from one of `files` back to pending; returns the files they are in. */
+  requeueFailedReferencesReadFrom(files: ReadonlySet<string>): string[] {
+    const rows = this.db
+      .prepare("SELECT id, candidates, file_path FROM unresolved_refs WHERE status = 'failed' AND candidates IS NOT NULL")
+      .all() as Array<{ id: number; candidates: string; file_path: string }>;
+    const hit = rows.filter((r) => (safeJsonParse(r.candidates, []) as unknown[]).some((f) => typeof f === 'string' && files.has(f)));
+    const requeue = this.db.prepare("UPDATE unresolved_ref_rows SET status = 'pending' WHERE id = ?");
+    this.db.transaction(() => { for (const r of hit) requeue.run(r.id); })();
+    return hit.map((r) => r.file_path);
+  }
+
   /** What the parameter-flow pass reads and writes. */
   get parameterFlows(): ParameterFlowQueries {
     return (this.flowQueries ??= new ParameterFlowQueries(this.db, this));

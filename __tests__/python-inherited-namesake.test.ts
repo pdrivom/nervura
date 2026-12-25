@@ -187,4 +187,22 @@ describe('an inherited Python method on a class whose name others share', () => 
     await cg.sync();
     expect(called('late', 'work')).toEqual(['first.py Step::work']);
   });
+
+  it('links the call again when that class is broken for one sync and then put back', async () => {
+    const good = fs.readFileSync(path.join(root, 'first.py'), 'utf8');
+    fs.writeFileSync(path.join(root, 'first.py'), good.replace('class Child(Step)', 'class Child'));
+    await cg.sync();
+    expect(called('late', 'work')).not.toEqual(['first.py Step::work']);
+    fs.writeFileSync(path.join(root, 'first.py'), good);
+    await cg.sync();
+    expect(called('late', 'work')).toEqual(['first.py Step::work']);
+  });
+
+  it('works out the order of parents that many classes share once', async () => {
+    const shared = Array.from({ length: 60 }, (_, i) => `class S${i}(${Array.from({ length: i }, (_, j) => `S${i - 1 - j}`).join(', ')}):\n    def m${i}(self):\n        pass\n`);
+    const below = Array.from({ length: 800 }, (_, i) => `class B${i}(S59):\n    pass\n\ndef use${i}():\n    b = B${i}()\n    b.m0()\n`);
+    fs.writeFileSync(path.join(root, 'dense.py'), [...shared, ...below].join('\n'));
+    await cg.sync();
+    expect(called('use799', 'm0')).toEqual(['dense.py S0::m0']);
+  }, 15_000); // 40 s when each class works it out anew
 });

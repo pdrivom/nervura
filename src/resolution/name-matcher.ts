@@ -503,8 +503,9 @@ function pythonPatternTypeHolds(match: string, raw: string, ref: UnresolvedRef, 
 
 /** The method of that name a Python class's instances run: its own, or else the first of its bases' in method order. */
 function pythonClassMethod(cls: Node, name: string, context: ResolutionContext, read?: Set<string>): Node | null {
-  for (const c of pythonMethodOrder(cls, context)) {
-    read?.add(c.filePath);
+  const order = pythonMethodOrder(cls, context);
+  if (read) for (const c of order) read.add(c.filePath); // the bases of one past the answer can move the answer too
+  for (const c of order) {
     const own = context.getNodesByQualifiedName(`${c.qualifiedName}::${name}`).find(n => n.kind === 'method' && n.filePath === c.filePath);
     if (own) return own;
   }
@@ -515,33 +516,61 @@ function pythonClassMethod(cls: Node, name: string, context: ResolutionContext, 
  * A Python class and the project classes it derives from, in the order Python
  * looks a method up (its C3 merge): a class before its bases, and every class's
  * bases in the order that class lists them. Where Python would refuse the class
- * the next one listed is taken. The classes past PY_MAX_LINEAGE are left out.
+ * the next one listed is taken. The first PY_MAX_LINEAGE are kept.
  */
 function pythonMethodOrder(root: Node, context: ResolutionContext): readonly Node[] {
   const memo = pyMemo(PY_METHOD_ORDER, context);
   const known = memo.get(root.id);
   if (known) return known;
-  const orders = new Map<string, Node[]>();
-  const orderOf = (cls: Node): Node[] => {
-    const done = orders.get(cls.id);
-    if (done) return done;
-    if (orders.size >= PY_MAX_LINEAGE) return [];
-    const order = [cls];
-    orders.set(cls.id, order); // a class met again below itself adds nothing new
+  // Bases first, each class once and its order kept for every class below it. A
+  // loop over a stack: a chain of parents can be deeper than calls can nest.
+  const orders = new Map<string, readonly Node[]>();
+  const orderOf = (cls: Node) => orders.get(cls.id) ?? memo.get(cls.id);
+  const stack = [root];
+  const opened = new Set<string>();
+  while (stack.length > 0) {
+    const cls = stack[stack.length - 1]!;
     const bases = pythonBases(cls, context).filter((b) => b.id !== cls.id);
-    const parts = bases.map((b) => [...orderOf(b)]);
-    parts.push(bases.filter((_, i) => parts[i]!.length > 0));
-    for (let lists = parts; (lists = lists.filter((l) => l.length > 0)).length > 0;) {
-      const later = new Set(lists.flatMap((l) => l.slice(1).map((n) => n.id)));
-      const next = (lists.find((l) => !later.has(l[0]!.id)) ?? lists[0]!)[0]!;
-      if (next.id !== cls.id) order.push(next);
-      lists = lists.map((l) => l.filter((n) => n.id !== next.id));
+    if (!opened.has(cls.id)) {
+      opened.add(cls.id);
+      for (const base of bases) if (!opened.has(base.id) && !orderOf(base)) stack.push(base);
+      continue;
     }
-    return order;
-  };
-  const order = orderOf(root);
-  if (memo.size >= PY_MEMO_CAP) memo.clear();
-  memo.set(root.id, order);
+    stack.pop();
+    // A base with no order yet derives from this class itself, which Python refuses: it adds nothing.
+    if (!orders.has(cls.id)) orders.set(cls.id, pythonMergedOrder(cls, bases.filter(orderOf), orderOf));
+  }
+  if (memo.size + orders.size > PY_MEMO_CAP) memo.clear();
+  for (const [id, order] of orders) memo.set(id, order);
+  return orders.get(root.id)!;
+}
+
+/** `cls`, then the merge of its bases' orders and of its bases as listed: next is the first head that stands behind no other. */
+function pythonMergedOrder(cls: Node, bases: Node[], orderOf: (cls: Node) => readonly Node[] | undefined): readonly Node[] {
+  const lists = [...bases.map((b) => orderOf(b)!), bases].filter((l) => l.length > 0);
+  const heads = lists.map(() => 0);
+  const behind = new Map<string, number>();
+  for (const l of lists) for (const n of l.slice(1)) behind.set(n.id, (behind.get(n.id) ?? 0) + 1);
+  const order = [cls];
+  const taken = new Set([cls.id]);
+  while (order.length < PY_MAX_LINEAGE) {
+    let next: Node | undefined;
+    let first: Node | undefined;
+    for (let i = 0; i < lists.length; i++) {
+      const list = lists[i]!;
+      while (heads[i]! < list.length && taken.has(list[heads[i]!]!.id)) {
+        const head = list[++heads[i]!];
+        if (head) behind.set(head.id, behind.get(head.id)! - 1);
+      }
+      const head = list[heads[i]!];
+      first ??= head;
+      if (!next && head && !behind.get(head.id)) next = head;
+    }
+    next ??= first;
+    if (!next) break;
+    taken.add(next.id);
+    order.push(next);
+  }
   return order;
 }
 

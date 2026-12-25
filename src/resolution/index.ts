@@ -116,6 +116,11 @@ const SCOPED_CHAIN_LANGUAGES = new Set(['rust']);
 /** Languages whose `this.m()` the extractor records by the bare method name (isJsThisCall). */
 const JS_SELF_CALL_LANGUAGES = new Set(['typescript', 'tsx', 'javascript', 'jsx', 'vue', 'svelte', 'astro']);
 
+/** The files an answer was read from, with those the answer before it was: undoing the edit between them has to re-open it too. */
+function typeFromWith(before: string[], now: unknown): string[] {
+  return [...new Set([...before, ...(Array.isArray(now) ? (now as string[]) : [])])].sort();
+}
+
 /** The extractor's chained-receiver encoding: `<inner>().<method>`. */
 const CHAIN_SHAPE = /^(.+)\(\)\.(\w+)$/;
 
@@ -2403,6 +2408,7 @@ export class ReferenceResolver {
         column: ref.original.column,
         metadata: {
           ...(t.metadata ?? {}),
+          ...(ref.original.candidates ? { typeFrom: typeFromWith(ref.original.candidates, t.metadata?.typeFrom) } : {}),
           confidence: ref.confidence,
           resolvedBy: ref.resolvedBy,
           // The ORIGINAL reference text (and kind, when edge-kind promotion
@@ -2724,6 +2730,7 @@ export class ReferenceResolver {
         filePath: raw.filePath || this.getFilePathFromNodeId(raw.fromNodeId),
         language: raw.language || this.getLanguageFromNodeId(raw.fromNodeId),
         rowId: raw.rowId,
+        candidates: raw.candidates,
       };
       const result = this.resolveOneTimed(ref);
       if (result) {
@@ -2844,6 +2851,7 @@ export class ReferenceResolver {
         filePath: raw.filePath || this.getFilePathFromNodeId(raw.fromNodeId),
         language: raw.language || this.getLanguageFromNodeId(raw.fromNodeId),
         rowId: raw.rowId,
+        candidates: raw.candidates,
       };
       const result = this.resolveOneTimed(ref);
       if (result) {

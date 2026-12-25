@@ -34,5 +34,6 @@ export function resurrectRefFromDroppedEdge(
     column: e.column ?? 0,
     filePath: e.sourceFilePath,
     language: e.sourceLanguage,
+    ...(Array.isArray(e.metadata?.typeFrom) ? { candidates: e.metadata.typeFrom as string[] } : {}),
   };
 }

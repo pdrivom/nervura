@@ -124,7 +124,7 @@ CREATE TABLE IF NOT EXISTS unresolved_ref_rows (
     reference_kind TEXT NOT NULL,
     line INTEGER NOT NULL,
     col INTEGER NOT NULL,
-    candidates TEXT, -- JSON array
+    candidates TEXT, -- JSON array: the files an earlier answer was read from
     language TEXT, -- NULL when it is the node's
     status TEXT NOT NULL DEFAULT 'pending',
     name_tail TEXT NOT NULL DEFAULT ''

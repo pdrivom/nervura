@@ -86,6 +86,18 @@ describe('a chain of calls', () => {
     expect([...new Set(calls('load'))]).toEqual(['App::Connection::table', 'E::Builder::get', 'E::Builder::where']);
   });
 
+  it('links again when a class on the way is broken for one sync and then put back', async () => {
+    await index(LARAVEL);
+    write({ 'Connection.php': LARAVEL['Connection.php'].replace('class Connection', 'class Connectio') });
+    await cg.sync();
+    write({ 'Connection.php': LARAVEL['Connection.php'].replace('@return', '@retur') });
+    await cg.sync();
+    expect(calls('load').filter((n) => n.includes('Builder'))).toEqual([]);
+    write({ 'Connection.php': LARAVEL['Connection.php'] });
+    await cg.sync();
+    expect([...new Set(calls('load'))]).toEqual(['App::Connection::table', 'Q::Builder::get', 'Q::Builder::where']);
+  });
+
   it('links nothing past a call whose class could be either of two', async () => {
     await index({
       'a/Item.cs': 'namespace A { public class Item { public Item Next() { return this; } public void End() {} } }',
