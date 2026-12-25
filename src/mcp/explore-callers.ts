@@ -338,11 +338,15 @@ export function callersOfCallers(ctx: OutlineContext, sites: readonly Site[]): A
   const readLines = readerOf(ctx);
   return callers.map((caller) => {
     const calls = collectReferenceSites(cg, caller, { readLines, unlinkedLimit: MAX_UNPLACED_READ, maxScannedFiles: 0 });
-    const outside = (owner: Node | null | undefined, filePath: string) => !owner || (owner.id !== caller.id && !isConfigNode(owner) && !isTest(owner)) && !isTest({ ...owner, filePath });
+    // A call in a test's callback has no owner, so its file has to say what it is.
+    const outside = (owner: Node | null | undefined, filePath: string, line: number) => {
+      const from = owner ?? ({ id: `${filePath}:${line}`, filePath, startLine: line, language: cg.getFile(filePath)?.language } as Node);
+      return from.id !== caller.id && !isConfigNode(from) && !isTest(from);
+    };
     const sources = cg.getNodesByIds([...new Set(calls.unlinked.map((ref) => ref.fromNodeId))]);
     return {
       caller,
-      sites: calls.sites.filter((site) => (site.relation === 'calls' || site.relation === 'instantiates') && outside(site.owner, site.filePath)).map((site) => withInner({
+      sites: calls.sites.filter((site) => (site.relation === 'calls' || site.relation === 'instantiates') && outside(site.owner, site.filePath, site.line)).map((site) => withInner({
         filePath: site.filePath,
         line: site.line || (site.owner?.startLine ?? 1),
         owner: site.owner?.kind === 'file' ? null : site.owner,
@@ -350,7 +354,7 @@ export function callersOfCallers(ctx: OutlineContext, sites: readonly Site[]): A
         confidence: confidenceOf(site.edge),
         named: false,
       }, readLines(site.filePath))),
-      unplaced: calls.unlinked.filter((ref) => ref.referenceKind === 'calls' && sources.has(ref.fromNodeId) && outside(sources.get(ref.fromNodeId), ref.filePath ?? '')).length,
+      unplaced: calls.unlinked.filter((ref) => ref.referenceKind === 'calls' && sources.has(ref.fromNodeId) && outside(sources.get(ref.fromNodeId), ref.filePath ?? '', ref.line)).length,
     };
   });
 }

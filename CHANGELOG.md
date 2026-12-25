@@ -24,7 +24,7 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A new git worktree starts from a copy of another worktree's index instead of building its own.
 - The index takes less than half the disk space, and holds everything it did. An index you already have is converted the next time Nervura opens it to update it. A version of Nervura from before this one cannot open it after that.
 - `nervura uninstall` leaves nothing behind: it stops the servers and removes every index, the git hooks, the temporary sockets and the downloaded program, then says how to remove the plugin. If it cannot check or change a project's git hooks, it names the project and what to delete.
-- When an agent in Claude Code or Codex greps for a name or a few, it gets a short note saying which function each call stands in, and which calls stand outside the folder it searched, unless you set `CODEGRAPH_NO_GREP_HOOK=1`; Codex asks you to approve this once, under `/hooks`.
+- When an agent in Claude Code or Codex greps for a name or a few, it gets a short note saying which function each call stands in, and which other calls the index knows, unless you set `CODEGRAPH_NO_GREP_HOOK=1`; Codex asks you to approve this once, under `/hooks`.
 - When you ask about several symbols by name, the answer holds those symbols and the path between them, and leaves out the unrelated code around them.
 
 ### Fixes

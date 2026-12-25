@@ -85,7 +85,8 @@ export interface ReferenceReadOptions {
   unlinkedLimit: number;
   /**
    * Most importing files read for uses no edge records. Past it, an importing
-   * file contributes its import line and its linked sites only.
+   * file contributes its import line and its linked sites only. 0 also skips
+   * the further uses in the functions that are linked.
    */
   maxScannedFiles: number;
   /** Where each importing file read has the name in its code, and what is in front of it there, kept from one definition of that name to the next. */
@@ -474,7 +475,7 @@ export function collectReferenceSites(cg: CodeGraph, def: Node, opts: ReferenceR
   // The rest of a linked function's lines that name the definition — a type
   // annotation beside the call the edge records, a second read of a constant.
   // The function is already a dependent; these are its other lines to edit.
-  if (!container) {
+  if (!container && opts.maxScannedFiles > 0) {
     for (const source of bodiesToScan.values()) {
       const lines = opts.readLines(source.filePath);
       if (!lines) continue;

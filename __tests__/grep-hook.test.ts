@@ -102,8 +102,8 @@ const SOURCES = ['src/price.ts', 'src/cart.ts'];
 describe('grep-hook says which function each call stands in', () => {
   it('for a Bash grep, with who calls those', () => {
     const { note } = run(bash('grep -rn "netPrice" src | head -20', grep('netPrice', SOURCES)), { args: ['grep'] });
-    expect(note).toBe(`${HEAD('netPrice')}src/cart.ts — cartTotal:5\nCalls the grep did not print:\n  src/old.ts — oldCaller:3\n`
-      + `Who calls those:\ncartTotal ←\n  src/cart.ts — twice:8\nPrinted above, and not listed here: src/cart.ts:2, src/cart.ts:4.\nPrinted above without a bracket after the name, and not listed: 1.\n${SAME}`);
+    expect(note).toBe(`${HEAD('netPrice')}src/cart.ts — cartTotal:5\nOther calls in the index:\n  src/old.ts — oldCaller:3\n`
+      + `Who calls those:\ncartTotal ←\n  src/cart.ts — twice:8\nPrinted above, and not listed here: src/cart.ts:2, src/cart.ts:4.\nOther lines printed above that hold the name, not listed: 1.\n${SAME}`);
   });
 
   it.each([
@@ -131,7 +131,7 @@ describe('grep-hook says which function each call stands in', () => {
   it('for a grep of the folder that defines the name, with the calls elsewhere', async () => {
     const dir = await indexed('narrow', { 'lib/price.ts': FILES['src/price.ts']!, 'app/cart.ts': "import { netPrice } from '../lib/price';\nexport function total() {\n  return netPrice(1);\n}\n" });
     const printed = grep('netPrice', ['lib/price.ts'], dir);
-    expect(run(bash('grep -rn "netPrice(" lib', printed, dir)).note).toContain('Calls the grep did not print:\n  app/cart.ts — total:3');
+    expect(run(bash('grep -rn "netPrice(" lib', printed, dir)).note).toContain('Other calls in the index:\n  app/cart.ts — total:3');
     // Looking for the definition is not asking who calls it.
     expect(run(bash('grep -rn "function netPrice" lib', printed, dir)).note).toBe('');
   });
@@ -167,22 +167,18 @@ describe('grep-hook is honest about what the index holds', () => {
     expect(note).toContain('Calls the index cannot place, which may be of those too: Open 1.');
   });
 
-  it('says that every printed line is listed only when each one is', () => {
-    const every = 'Every line printed above with `netPrice(` is listed, defines it or is in a test.';
-    expect(run(bash('grep -rn "netPrice(" src/old.ts src/price.ts', grep('netPrice(', ['src/old.ts', 'src/price.ts']))).note).toContain(every);
-    // A line it leaves out is named, with no word on whether that is a comment, a string or a missing link.
+  it('names the printed lines it does not list, with no word on why', () => {
     const { note } = run(bash('grep -rn "netPrice(" src', grep('netPrice(', SOURCES)));
     expect(note).toContain('Printed above, and not listed here: src/cart.ts:2, src/cart.ts:4.');
-    expect(note).not.toContain(every);
   });
 
   it('claims nothing about lines that are not as the file has them, as from grep -o', () => {
     const { note } = run(bash('grep -rno "netPrice(" src; grep -rn "netPrice(" src/cart.ts', `src/old.ts:3:netPrice(\n${grep('return netPrice', ['src/cart.ts'])}`));
     expect(note).toContain('cartTotal:5');
-    expect(note).not.toMatch(/Every line|did not print|oldCaller/);
+    expect(note).toContain('Other calls in the index:\n  src/old.ts — oldCaller:3');
   });
 
-  it.each(['cd "$PWD/pkg" &&', 'cd ~/pkg &&', 'cd -- pkg &&', 'cd ./p* &&', 'pushd pkg;', 'builtin cd pkg;', 'if true; then cd pkg; fi;', '{ cd pkg; };', 'cd `echo pkg`;'])('stays silent when it cannot tell the folder: %s', (cd) => {
+  it.each(['cd "$PWD/pkg" &&', 'cd ~/pkg &&', 'cd -- pkg &&', 'cd ./p* &&', 'pushd pkg;', 'builtin cd pkg;', 'if true; then cd pkg; fi;', '{ cd pkg; };', 'cd `echo pkg`;', 'cd nope;', 'cd nope || cd pkg;', '(cd pkg && true);', 'git -C pkg grep x;', "bash -c 'cd pkg && ls';"])('stays silent when it cannot tell the folder: %s', (cd) => {
     expect(searchIn(bash(`${cd} grep -rn "netPrice(" src`, 'src/a.ts:1:netPrice(1)'))).toBeNull();
   });
 
@@ -196,7 +192,6 @@ describe('grep-hook is honest about what the index holds', () => {
     expect(note).toContain('cart.ts — a:3');
     expect(note).toContain('Printed above, and not listed here: cart.ts:6.');
     expect(note).toContain('Calls printed above in files that are not indexed: 1.');
-    expect(note).not.toContain('Every line printed above');
   });
 
   it('leaves out a file that changed since it was indexed, and says so', async () => {
@@ -211,7 +206,7 @@ describe('grep-hook is honest about what the index holds', () => {
   it.each([
     ['a row has no file or line', 'grep -n "netPrice(" b.ts; grep -rn "netPrice(" a.ts', '3:  return netPrice(1);\n'],
     ['a call stands on the line of a definition', 'grep -rn "netPrice(" .', 'price.ts:1:export function netPrice(n: number) { return netPrice(netPrice(n)); }\n'],
-  ])('does not say that every call is listed when %s', async (_case, command, extra) => {
+  ])('lists the calls it knows when %s', async (_case, command, extra) => {
     const dir = await indexed(`claim-${extra.length}`, {
       'price.ts': 'export function netPrice(n: number) { return netPrice(netPrice(n)); }\n',
       'a.ts': "import { netPrice } from './price';\nexport function a() {\n  return netPrice(1);\n}\n",
@@ -219,15 +214,31 @@ describe('grep-hook is honest about what the index holds', () => {
     });
     const { note } = run(bash(command, `${extra}${grep('return netPrice(1)', ['a.ts'], dir)}`, dir));
     expect(note).toContain('a.ts — a:3');
-    expect(note).not.toContain('Every line printed above');
     // What the output shows is never said to be missing from it.
-    if (extra.startsWith('price.ts')) expect(note).not.toMatch(/did not print:(?:\n {2}.*)*\n {2}price\.ts/);
+    if (extra.startsWith('price.ts')) expect(note).not.toMatch(/Other calls in the index:(?:\n {2}.*)*\n {2}price\.ts/);
   });
 
   it('names no function when a printed path can mean two files', async () => {
     const caller = (name: string) => `import { netPrice } from './price';\nexport function ${name}() {\n  return netPrice(1);\n}\n`;
     const dir = await indexed('twofolders', { 'src/price.ts': FILES['src/price.ts']!, 'src/a.ts': caller('alpha'), 'pkg/src/a.ts': caller('pkgAlpha') });
-    expect(run(bash('(cd pkg && true); grep -rn "netPrice(" src', grep('netPrice(1)', ['src/a.ts'], dir), dir)).note).not.toMatch(/pkgAlpha:3|Every line printed above/);
+    expect(run(bash('(cd pkg && true); grep -rn "netPrice(" src', grep('netPrice(1)', ['src/a.ts'], dir), dir)).note).not.toMatch(/lpha:3/);
+  });
+
+  it('leaves tests out of the level above, a test callback too', async () => {
+    const use = (name: string, called: string, from: string) => `import { ${called} } from '${from}';\nexport function ${name}() {\n  return ${called}();\n}\n`;
+    const dir = await indexed('level', {
+      'src/price.ts': 'export function netPrice() {\n  return 1;\n}\n', 'src/a.ts': use('alpha', 'netPrice', './price'), 'src/use.ts': use('user', 'alpha', './a'),
+      '__tests__/a.test.ts': "import { alpha } from '../src/a';\nit('works', () => {\n  alpha();\n});\n",
+    });
+    const { note } = run(bash('grep -rn "netPrice(" src', grep('netPrice(', ['src/a.ts'], dir), dir));
+    expect(note).toContain('alpha ←\n  src/use.ts — user:3');
+    expect(note).not.toContain('a.test.ts');
+  });
+
+  it('never takes a call through an alias for the call of that name below its function', async () => {
+    const dir = await indexed('alias', { 'price.ts': FILES['src/price.ts']!, 'a.ts': "import { netPrice as np } from './price';\nexport function al(z: number) {\n  return np(z);\n}\nexport function other(o: any) {\n  return o[0].netPrice(1);\n}\n" });
+    const { note } = run(bash('grep -rn "netPrice(" .', grep('netPrice(', ['a.ts'], dir), dir));
+    expect(note).not.toMatch(/^a\.ts — al:3/m);
   });
 
   it('says how much it left out when the callers do not fit', async () => {
@@ -236,7 +247,6 @@ describe('grep-hook is honest about what the index holds', () => {
     const { note } = run(bash('grep -rn "netPrice(" .', grep('netPrice(', Object.keys(callers), dir), dir));
     const listed = note.match(/callerNumber\d+:3/g)!.length;
     expect(note).toContain(`Incomplete: ${60 - listed} more places not listed, for size.`);
-    expect(note).not.toContain('Every line printed above');
   });
 });
 
@@ -350,7 +360,7 @@ describe('grep-hook does not trust the repository', () => {
     const filler = 'src/cart.ts:1:padding\n'.repeat(20_000);
     expect(run(bash('grep -rn netPrice src', `${line}\n${filler}`)).note).toContain('cartTotal:5');
     expect(run(bash('grep -rn netPrice src', `${filler}${line}`)).note).toBe('');
-    expect(run(bash('grep -rn netPrice src', `src/old.ts:3:${'x'.repeat(100_000)}\n${line}`)).note).not.toContain('Every line printed above');
+    expect(run(bash('grep -rn netPrice src', `src/old.ts:3:${'x'.repeat(100_000)}\n${line}`)).note).toContain('cartTotal:5');
     expect(run(bash('grep -rn netPrice src', 'x'.repeat(5_000_000))).note).toBe('');
   });
 
