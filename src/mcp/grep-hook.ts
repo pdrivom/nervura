@@ -426,7 +426,7 @@ function noteOn(cg: CodeGraph, root: string, search: Search, name: string, readF
   // An agent that greps one folder takes what it prints for every call. The index knows the others.
   const unprinted = printed.partial || search.declares || !printed.numbered ? [] : sections
     .filter(({ def }) => one || shown.some((section) => section.def === def) || printed.lines.has(at(def.filePath, def.startLine)))
-    .map(({ def, sites: all }) => ({ def, sites: current(def, all).filter((site) => !site.named && !(site.guess && !one) && !wanted(site)) }))
+    .map(({ def, sites: all }) => ({ def, sites: current(def, all).filter((site) => !site.named && !(site.guess && !one) && !printed.lines.has(writtenAt(site))) }))
     .filter((section) => section.sites.length > 0);
   const elsewhere = new Set(unprinted.flatMap((section) => section.sites).map(writtenAt)).size;
   // A grep that shows only tests was about the tests.

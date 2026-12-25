@@ -150,6 +150,16 @@ describe('grep-hook says which function each call stands in', () => {
 });
 
 describe('grep-hook is honest about what the index holds', () => {
+  it('marks as a guess a call that only its wording ties to a definition', async () => {
+    const dir = await indexed('packages', {
+      'go.mod': 'module example.com/m\n\ngo 1.22\n',
+      'inner/subtle/s.go': 'package subtle\n\nfunc CompareAll(a, b int) int {\n\treturn a - b\n}\n',
+      'use/use.go': 'package use\n\nimport "example.org/other/subtle"\n\nfunc Open(a int) int {\n\treturn subtle.CompareAll(a, 1)\n}\n',
+    });
+    const { note } = run(bash('grep -rn "CompareAll(" .', grep('subtle.CompareAll(', ['use/use.go'], dir), dir));
+    expect(note).toContain('use/use.go — ~Open:6');
+  });
+
   it('never reports a comment or a string as a call that is missing', () => {
     expect(run(bash('grep -rn netPrice src', grep('netPrice', SOURCES))).note).not.toContain('not a call the index holds');
   });
@@ -188,6 +198,8 @@ describe('grep-hook is honest about what the index holds', () => {
     const { note } = run(bash(command, `${extra}${grep('return netPrice(1)', ['a.ts'], dir)}`, dir));
     expect(note).toContain('a.ts — a:3');
     expect(note).not.toContain('every call printed above');
+    // What the output shows is never said to be missing from it.
+    if (extra.startsWith('price.ts')) expect(note).not.toMatch(/did not print:[^]*price\.ts/);
   });
 
   it('names no function when a printed path can mean two files', async () => {

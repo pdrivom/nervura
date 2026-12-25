@@ -210,7 +210,8 @@ export function findCallers(ctx: OutlineContext, definitions: readonly Node[]): 
       filePath: site.filePath,
       line: site.line || (site.owner?.startLine ?? 1),
       owner: site.owner?.kind === 'file' ? null : site.owner,
-      guess: isGuess(site.edge),
+      // Without a link only the wording says so, and two packages can both be called `subtle`.
+      guess: site.edge ? isGuess(site.edge) : true,
       confidence: confidenceOf(site.edge),
       named: site.relation !== 'calls' && site.relation !== 'instantiates',
     }));
