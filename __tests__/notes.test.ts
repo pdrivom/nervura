@@ -490,3 +490,71 @@ describe('note path and store security checks', () => {
     }
   });
 });
+
+describe('replacing an existing note', () => {
+  it('replaces symbol and project notes with a new id and rejects invalid targets', async () => {
+    const cg = await index(project);
+    const oldSym = addNote(cg, 'parseToken', 'First symbol note.');
+    const oldProj = addProjectNote(project, 'First project note.');
+
+    // Invalid replace ids fail without modifying stored notes.
+    expect(() => addNote(cg, 'parseToken', 'Bad id.', undefined, undefined, 'deadbeef')).toThrow('No note has id deadbeef.');
+    expect(() => addNote(cg, 'parseToken', 'Empty id.', undefined, undefined, '')).toThrow('No note has id .');
+    expect(() => addProjectNote(project, 'Missing proj.', 'deadbeef')).toThrow('No note has id deadbeef.');
+    expect(() => addProjectNote(project, 'Empty proj.', '')).toThrow('No note has id .');
+    expect(() => addNote(cg, 'parseToken', 'Wrong kind.', undefined, undefined, oldProj.id)).toThrow(/project note; pass --project/);
+    expect(() => addProjectNote(project, 'Wrong kind.', oldSym.id)).toThrow(/drop --project/);
+    expect(() => addNote(cg, 'other', 'Wrong symbol.', undefined, undefined, oldSym.id)).toThrow(/is on parseToken/);
+    expect(storedNotes(project).map((n) => n.id)).toEqual([oldProj.id, oldSym.id]);
+
+    // Replacing updates text, assigns a fresh id, and removes the old id.
+    const newSym = addNote(cg, 'parseToken', 'Updated symbol note.', undefined, undefined, oldSym.id);
+    expect(newSym.id).not.toBe(oldSym.id);
+    expect(newSym.text).toBe('Updated symbol note.');
+    expect(storedNotes(project).map((n) => n.id)).toEqual([newSym.id, oldProj.id]);
+
+    const newProj = addProjectNote(project, 'Updated project note.', oldProj.id);
+    expect(newProj.id).not.toBe(oldProj.id);
+    expect(newProj.text).toBe('Updated project note.');
+    expect(storedNotes(project).map((n) => n.id)).toEqual([newProj.id, newSym.id]);
+  });
+
+  it('supports --replace in CLI and prints an existing-notes hint only when adding without --replace', async () => {
+    const oldHome = process.env.HOME;
+    const fakeHome = path.join(temp, 'cli-home');
+    fs.mkdirSync(fakeHome);
+    process.env.HOME = fakeHome;
+    try {
+      const cg = await index(project);
+      cg.close();
+      const cli = (...args: string[]) => execFileSync(process.execPath, [BIN, ...args, '-p', project], {
+        env: { ...process.env, HOME: fakeHome },
+        encoding: 'utf8',
+      });
+
+      const firstOut = cli('note', 'add', 'parseToken', 'Initial note.');
+      const firstId = storedNotes(project)[0]!.id;
+      expect(firstOut).toContain(`Saved note ${firstId}`);
+      expect(firstOut).not.toContain('--replace');
+
+      const secondOut = cli('note', 'add', 'parseToken', 'Second note.');
+      expect(secondOut).toContain(`already has note ${firstId}. Use --replace <id> to replace one.`);
+
+      const replacedOut = cli('note', 'add', 'parseToken', 'Replaced note.', '--replace', firstId);
+      const latestSym = storedNotes(project).find((n) => 'hash' in n && n.text === 'Replaced note.')!;
+      expect(replacedOut).toContain(`Replaced note ${firstId} with ${latestSym.id}`);
+      expect(replacedOut).not.toContain('Use --replace <id>');
+      expect(storedNotes(project).some((n) => n.id === firstId)).toBe(false);
+
+      cli('note', 'add', '--project', 'Old project rule.');
+      const projId = storedNotes(project).find((n) => !('hash' in n))!.id;
+      const projOut = cli('note', 'add', '--project', 'New project rule.', '--replace', projId);
+      const newProj = storedNotes(project).find((n) => !('hash' in n))!;
+      expect(newProj.id).not.toBe(projId);
+      expect(newProj.text).toBe('New project rule.');
+      expect(projOut).toContain(`Replaced note ${projId} with ${newProj.id}`);
+    } finally {
+      process.env.HOME = oldHome;
+    }
+  });
+});

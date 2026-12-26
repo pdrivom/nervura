@@ -25,7 +25,7 @@ foreign() {
 # name of one, which the code printed may call. The keys of the call are left
 # out: a function named "command" would be in every one.
 noted() {
-  [ -d "$notes" ] || return 1
+  [ -d "$notes" ] && [ ! -L "$notes" ] || return 1
   names="$(find "$notes" -maxdepth 1 -type f -name '*.jsonl' -user "$me" ! -perm -020 ! -perm -002 -exec sed -n -e h -e 's/.*,"name":"\([^"]*\)".*/\1/p' -e g -e 's/.*"file":"\([^"]*\)".*/\1/p' {} + 2>/dev/null | sed 's|.*/||' | sort -u)"
   [ -n "$names" ] && printf '%s' "$call" | LC_ALL=C sed 's/"[A-Za-z_]*"://g' | LC_ALL=C grep -qF -- "$names"
 }
@@ -36,7 +36,8 @@ if [ "${1:-}" = grep-hook ]; then
   # Codex runs this after every shell command, and Claude Code after every file
   # read: what cannot lead to a note ends here, before Nervura starts.
   [ "${CODEGRAPH_NO_GREP_HOOK:-}" != 1 ] || exit 0
-  # Check ownership and mode before reading notes or starting Nervura.
+  # Check ownership, mode, and symlink status before reading notes or starting Nervura.
+  [ ! -L "$notes" ] && [ ! -L "$sessions" ] || exit 0
   [ -z "$(foreign "$HOME/.nervura" "$notes" "$sessions")" ] || exit 0
   case "${2:-}" in
     session | stop) [ -d "$notes" ] || [ -d "${HOME:-}/.nervura/indexes" ] || [ -d "$sessions" ] || exit 0 ;;

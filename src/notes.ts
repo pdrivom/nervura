@@ -221,12 +221,20 @@ function newNote(text: string): ProjectNote {
   return { id: crypto.randomBytes(4).toString('hex'), text: said, date: new Date().toISOString().slice(0, 10) };
 }
 
-export function addProjectNote(projectRoot: string, text: string): ProjectNote {
+export function addProjectNote(projectRoot: string, text: string, replaceId?: string): ProjectNote {
   const note = newNote(text);
-  return changeStore(projectRoot, (notes) => ({ notes: [...notes, note], result: note }));
+  return changeStore(projectRoot, (notes) => {
+    if (replaceId !== undefined) {
+      const target = notes.find((one) => one.id === replaceId);
+      if (!target) throw new Error(`No note has id ${replaceId}.`);
+      if (isOnSymbol(target)) throw new Error(`Note ${replaceId} is on ${target.qualifiedName} (${target.file}); drop --project to replace it.`);
+    }
+    const kept = replaceId !== undefined ? notes.filter((one) => one.id !== replaceId) : notes;
+    return { notes: [...kept, note], result: note };
+  });
 }
 
-export function addNote(project: Project, name: string, text: string, inFile?: string, syncError?: string): SymbolNote {
+export function addNote(project: Project, name: string, text: string, inFile?: string, syncError?: string, replaceId?: string): SymbolNote {
   const root = project.getProjectRoot();
   const written = newNote(text);
   const notUpdated = syncError ? ` It could not be updated: ${syncError}` : '';
@@ -264,7 +272,18 @@ export function addNote(project: Project, name: string, text: string, inFile?: s
     file: repositoryPath(repositoryOf(root).top, root, node.filePath),
     hash: hashOf(lines.slice(node.startLine - 1, node.endLine)),
   };
-  return changeStore(root, (notes) => ({ notes: [...notes, note], result: note }));
+  return changeStore(root, (notes) => {
+    if (replaceId !== undefined) {
+      const target = notes.find((one) => one.id === replaceId);
+      if (!target) throw new Error(`No note has id ${replaceId}.`);
+      if (!isOnSymbol(target)) throw new Error(`Note ${replaceId} is a project note; pass --project to replace it.`);
+      if (target.qualifiedName !== note.qualifiedName || target.file !== note.file || target.kind !== note.kind) {
+        throw new Error(`Note ${replaceId} is on ${target.qualifiedName} (${target.file}); name that symbol or remove it with \`nervura note remove ${replaceId}\`.`);
+      }
+    }
+    const kept = replaceId !== undefined ? notes.filter((one) => one.id !== replaceId) : notes;
+    return { notes: [...kept, note], result: note };
+  });
 }
 
 export function removeNote(projectRoot: string, id: string): boolean {
