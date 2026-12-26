@@ -231,15 +231,18 @@ export function findCallers(ctx: OutlineContext, definitions: readonly Node[]): 
       let guess = site.edge ? isGuess(site.edge) : true;
       // Upgrade a heuristic TS field-chain edge to confident only when on-demand resolution proves this exact target.
       if (guess && hasTsMethod && site.edge && fieldChainBudget.refsRemaining > 0) {
-        const refName = typeof site.edge.metadata?.refName === 'string' ? site.edge.metadata.refName : '';
         const sourceLine = readLines(site.filePath)?.[line - 1];
-        const written = writtenOnLine(
-          { fromNodeId: site.edge.source, referenceName: refName, referenceKind: 'calls', line, column: site.edge.column ?? 0, filePath: site.filePath, language: def.language },
-          def.name,
-          sourceLine,
-        );
-        const matched = resolveTsFieldChainTarget(cg, site.filePath, line, written, definitions, readLines, fieldChainBudget);
-        if (matched?.id === def.id) guess = false;
+        const col = sourceLine ? sourceLine.indexOf(def.name) : -1;
+        if (sourceLine && col > 0 && sourceLine.slice(0, col).includes('.')) {
+          const refName = typeof site.edge.metadata?.refName === 'string' ? site.edge.metadata.refName : '';
+          const written = writtenOnLine(
+            { fromNodeId: site.edge.source, referenceName: refName, referenceKind: 'calls', line, column: site.edge.column ?? 0, filePath: site.filePath, language: def.language },
+            def.name,
+            sourceLine,
+          );
+          const matched = resolveTsFieldChainTarget(cg, site.filePath, line, written, definitions, readLines, fieldChainBudget);
+          if (matched?.id === def.id) guess = false;
+        }
       }
       return {
         filePath: site.filePath,

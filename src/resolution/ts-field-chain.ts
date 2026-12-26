@@ -1,9 +1,7 @@
 /**
- * Bounded, on-demand resolver for TypeScript calls through a chain of fields
- * (`app.cursor.reset()`, `this.app.cursor.reset()`). Runs only from
- * `explore-callers` when a query asks for callers of a TS/JS method, with strict
- * per-query and per-file budgets and linear-time line scanning (never touches
- * indexing or sync).
+ * Bounded, on-demand resolver for TypeScript calls through field chains
+ * (`app.cursor.reset()`, `this.app.cursor.reset()`), called only from
+ * `explore-callers` on TS/JS method queries. Linear-time scanning, zero sync work.
  */
 import type CodeGraph from '../index';
 import type { Node } from '../types';
@@ -14,11 +12,14 @@ export const MAX_LINE_CHARS = 2000;
 export const MAX_SCAN_LINES = 400;
 export const MAX_REFS_PER_QUERY = 100;
 export const MAX_FILES_READ = 50;
+const MAX_VISITED = 32;
+const MAX_SUPERS = 8;
 
 const TS_EXT_RE = /\.[cm]?tsx?$/;
 const IDENT_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 const escRe = (name: string): string => name.replace(/\$/g, '\\$');
-const PRIMITIVE_OR_OPAQUE = new Set([
+const MODIFIERS = new Set(['public', 'private', 'protected', 'readonly', 'override']);
+const OPAQUE = new Set([
   'any', 'unknown', 'never', 'object', 'void', 'null', 'undefined',
   'string', 'number', 'boolean', 'symbol', 'bigint',
   'Array', 'ReadonlyArray', 'Map', 'WeakMap', 'Set', 'WeakSet', 'Promise', 'Record', 'Partial', 'Required', 'Pick', 'Omit',
@@ -32,9 +33,9 @@ export interface FieldChainBudget {
   fileLines: Map<string, readonly string[] | null>;
 }
 
-export function createFieldChainBudget(): FieldChainBudget {
-  return { refsRemaining: MAX_REFS_PER_QUERY, filesRead: new Set(), fileLines: new Map() };
-}
+export const createFieldChainBudget = (): FieldChainBudget => ({
+  refsRemaining: MAX_REFS_PER_QUERY, filesRead: new Set(), fileLines: new Map(),
+});
 
 type TypeRef =
   | { kind: 'named'; name: string; filePath: string }
@@ -44,43 +45,44 @@ type TypeRef =
 
 interface ResolvedType {
   node?: Node;
-  name?: string;
   filePath: string;
   lines: readonly string[];
   startLine: number;
   endLine: number;
 }
 
-/** Read a file's lines subject to the per-query file count and size caps. */
-function getBoundedLines(
-  filePath: string,
-  readLines: (filePath: string) => readonly string[] | null,
-  budget: FieldChainBudget,
-): readonly string[] | null {
+/** Strip leading TS member/parameter modifiers in linear time (no regex backtracking). */
+function stripModifiers(raw: string): string {
+  let s = raw.trimStart();
+  for (;;) {
+    const sp = s.search(/\s/);
+    if (sp < 0 || !MODIFIERS.has(s.slice(0, sp))) return s;
+    s = s.slice(sp).trimStart();
+  }
+}
+
+function matchingParen(s: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < s.length; i++) {
+    if (s[i] === '(') depth++;
+    else if (s[i] === ')' && --depth === 0) return i;
+  }
+  return -1;
+}
+
+function getBoundedLines(filePath: string, readLines: (p: string) => readonly string[] | null, budget: FieldChainBudget): readonly string[] | null {
   if (!TS_EXT_RE.test(filePath)) return null;
   if (budget.fileLines.has(filePath)) return budget.fileLines.get(filePath)!;
   if (budget.filesRead.size >= MAX_FILES_READ) return null;
   budget.filesRead.add(filePath);
   const lines = readLines(filePath);
-  if (!lines) {
-    budget.fileLines.set(filePath, null);
-    return null;
-  }
   let chars = 0;
-  for (let i = 0; i < lines.length; i++) {
-    const len = lines[i]!.length;
-    chars += len + 1;
-    if (chars > MAX_FILE_CHARS) {
-      budget.fileLines.set(filePath, null);
-      return null;
-    }
-  }
-  budget.fileLines.set(filePath, lines);
-  return lines;
+  const ok = !!lines && lines.every((l) => (chars += l.length + 1) <= MAX_FILE_CHARS);
+  budget.fileLines.set(filePath, ok ? lines : null);
+  return ok ? lines : null;
 }
 
-/** Strip line and block comments while preserving code layout within bounded lines. */
-function stripCommentsFromSlice(lines: readonly string[], start: number, end: number): string[] {
+function stripComments(lines: readonly string[], start: number, end: number): string[] {
   const out: string[] = [];
   let inBlock = false;
   for (let i = Math.max(0, start); i < Math.min(lines.length, end); i++) {
@@ -91,16 +93,8 @@ function stripCommentsFromSlice(lines: readonly string[], start: number, end: nu
     for (let j = 0; j < raw.length; j++) {
       const ch = raw[j]!;
       const next = raw[j + 1];
-      if (inBlock) {
-        if (ch === '*' && next === '/') { inBlock = false; j++; }
-        continue;
-      }
-      if (inStr) {
-        res += ch;
-        if (ch === '\\' && j + 1 < raw.length) { res += raw[++j]!; continue; }
-        if (ch === inStr) inStr = null;
-        continue;
-      }
+      if (inBlock) { if (ch === '*' && next === '/') { inBlock = false; j++; } continue; }
+      if (inStr) { res += ch; if (ch === '\\' && j + 1 < raw.length) res += raw[++j]!; else if (ch === inStr) inStr = null; continue; }
       if (ch === '"' || ch === "'" || ch === '`') { inStr = ch; res += ch; continue; }
       if (ch === '/' && next === '/') break;
       if (ch === '/' && next === '*') { inBlock = true; j++; continue; }
@@ -111,25 +105,15 @@ function stripCommentsFromSlice(lines: readonly string[], start: number, end: nu
   return out;
 }
 
-/**
- * Parse a dotted chain (`app.cursor.reset`, `this.app?.cursor!.reset`, or
- * multi-line `.reset`) into receiver segments and method name. Returns null on
- * spread prefixes, calls/subscripts inside the receiver, or chains out of bounds.
- */
 function parseChain(lines: readonly string[], lineNo: number, written: string): { receiver: string[]; method: string } | null {
   const callLine = lines[lineNo - 1];
   if (!callLine || callLine.length > MAX_LINE_CHARS) return null;
   let expr = written.trim();
   if (expr.startsWith('...')) return null;
-
-  // Multi-line chain: prepend up to 4 preceding non-empty trimmed lines ending at the call.
   if (expr.startsWith('.') || expr.startsWith('?.')) {
     const parts = [expr];
-    let idx = lineNo - 2;
-    let added = 0;
-    while (idx >= 0 && added < MAX_CHAIN_DEPTH) {
+    for (let idx = lineNo - 2, added = 0; idx >= 0 && added < MAX_CHAIN_DEPTH; idx--) {
       const prev = lines[idx]!.trim();
-      idx--;
       if (!prev) continue;
       if (prev.length > MAX_LINE_CHARS) return null;
       parts.unshift(prev);
@@ -138,129 +122,91 @@ function parseChain(lines: readonly string[], lineNo: number, written: string): 
     }
     expr = parts.join('');
   }
-
-  // Guard against spread/call/subscript prefix on the source line (`...a.b.c()`, `a().b.c()`, `(a.b).c()`).
-  const tail = expr.length > 240 ? expr.slice(-240) : expr;
-  const pos = callLine.indexOf(tail);
+  const pos = callLine.indexOf(expr.length > 240 ? expr.slice(-240) : expr);
   if (pos > 0) {
     const before = callLine.slice(0, pos).trimEnd();
     if (before.endsWith('...') || before.endsWith(')') || before.endsWith(']')) return null;
   }
-
   const normalized = expr.replace(/\?\./g, '.').replace(/!/g, '');
   if (/[()[\]{}\s,;:'"`]/.test(normalized)) return null;
   const parts = normalized.split('.');
-  if (parts.length < 3 || parts.length - 1 > MAX_CHAIN_DEPTH) return null;
-  for (const part of parts) {
-    if (!IDENT_RE.test(part)) return null;
-  }
+  if (parts.length < 3 || parts.length - 1 > MAX_CHAIN_DEPTH || !parts.every((p) => IDENT_RE.test(p))) return null;
   return { receiver: parts.slice(0, -1), method: parts[parts.length - 1]! };
 }
 
-/** Simplify a TypeScript type expression to a single non-nullish type reference, or null if ambiguous. */
 function parseTypeExpr(raw: string, filePath: string): TypeRef | null {
   let s = raw.trim().replace(/;$/, '').trim();
-  // Strip outer parens once if balanced.
   if (s.startsWith('(') && s.endsWith(')')) s = s.slice(1, -1).trim();
   if (!s || s.length > 240) return null;
-
-  // Handle inline object type `{ app: App; id: string }`.
-  if (s.startsWith('{') && s.endsWith('}')) {
-    return { kind: 'inline', lines: [s.slice(1, -1)], filePath, startLine: 0, endLine: 1 };
-  }
-
-  // Handle `new ClassName(...)` initializer expressions.
+  if (s.startsWith('{') && s.endsWith('}')) return { kind: 'inline', lines: [s.slice(1, -1)], filePath, startLine: 0, endLine: 1 };
   if (s.startsWith('new ')) {
-    const rest = s.slice(4).trimStart();
-    const m = /^([A-Za-z_$][A-Za-z0-9_$]*)(?:\s*<[^>]*>)?\s*\(/.exec(rest);
-    if (!m || PRIMITIVE_OR_OPAQUE.has(m[1]!)) return null;
-    return { kind: 'named', name: m[1]!, filePath };
+    const m = /^([A-Za-z_$][A-Za-z0-9_$]*)(?:\s*<[^>]*>)?\s*\(/.exec(s.slice(4).trimStart());
+    return m && !OPAQUE.has(m[1]!) ? { kind: 'named', name: m[1]!, filePath } : null;
   }
-
-  // Handle `InstanceType<typeof Cursor>["reset"]`.
-  const instMatch = /^InstanceType\s*<\s*typeof\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*>\s*\[\s*['"]([A-Za-z_$][A-Za-z0-9_$]*)['"]\s*\]$/.exec(s);
-  if (instMatch) return { kind: 'instanceMember', className: instMatch[1]!, filePath, member: instMatch[2]! };
-
-  // Handle indexed access `App["cursor"]`.
-  const idxMatch = /^([A-Za-z_$][A-Za-z0-9_$]*)\s*\[\s*['"]([A-Za-z_$][A-Za-z0-9_$]*)['"]\s*\]$/.exec(s);
-  if (idxMatch && !PRIMITIVE_OR_OPAQUE.has(idxMatch[1]!)) {
-    return { kind: 'indexed', base: { kind: 'named', name: idxMatch[1]!, filePath }, key: idxMatch[2]! };
-  }
-
-  // Strip null/undefined union members; reject multi-class unions.
+  const inst = /^InstanceType\s*<\s*typeof\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*>\s*\[\s*['"]([A-Za-z_$][A-Za-z0-9_$]*)['"]\s*\]$/.exec(s);
+  if (inst) return { kind: 'instanceMember', className: inst[1]!, filePath, member: inst[2]! };
+  const idx = /^([A-Za-z_$][A-Za-z0-9_$]*)\s*\[\s*['"]([A-Za-z_$][A-Za-z0-9_$]*)['"]\s*\]$/.exec(s);
+  if (idx && !OPAQUE.has(idx[1]!)) return { kind: 'indexed', base: { kind: 'named', name: idx[1]!, filePath }, key: idx[2]! };
   if (s.includes('|')) {
     const branches = s.split('|').map((b) => b.trim()).filter((b) => b && b !== 'null' && b !== 'undefined');
     if (branches.length !== 1) return null;
     s = branches[0]!;
   }
-  if (s.includes('&') || s.includes('[') || s.includes('<') || s.includes('>') || s.includes('.')) return null;
-  if (!IDENT_RE.test(s) || PRIMITIVE_OR_OPAQUE.has(s)) return null;
+  if (/[&[<>.\] ]/.test(s) || !IDENT_RE.test(s) || OPAQUE.has(s)) return null;
   return { kind: 'named', name: s, filePath };
 }
 
-/** Find a plain imported/re-exported target file for `name` using the graph's `imports` edges. */
+function superNodes(cg: CodeGraph, node: Node | undefined): Node[] {
+  if (!node) return [];
+  return cg.getOutgoingEdges(node.id)
+    .filter((e) => e.kind === 'extends')
+    .map((e) => cg.getNode(e.target))
+    .filter((n): n is Node => !!n && TYPE_KINDS.has(n.kind))
+    .slice(0, MAX_SUPERS);
+}
+
 function resolveNamedTypeInFile(
-  cg: CodeGraph,
-  filePath: string,
-  name: string,
-  readLines: (filePath: string) => readonly string[] | null,
-  budget: FieldChainBudget,
-  depth = 0,
+  cg: CodeGraph, filePath: string, name: string, readLines: (p: string) => readonly string[] | null,
+  budget: FieldChainBudget, depth = 0, visited = new Set<string>(),
 ): ResolvedType | null {
-  if (depth > MAX_CHAIN_DEPTH) return null;
+  const key = `${filePath}:${name}`;
+  if (depth > MAX_CHAIN_DEPTH || visited.has(key) || visited.size >= MAX_VISITED) return null;
+  visited.add(key);
   const lines = getBoundedLines(filePath, readLines, budget);
   if (!lines) return null;
-
-  // Reject local type declared in a non-top-level block or namespace of this file.
   const localTypes = cg.getNodesInFile(filePath).filter((n) => TYPE_KINDS.has(n.kind) && n.name === name);
   if (localTypes.length === 1) {
     const node = localTypes[0]!;
-    return { node, name: node.name, filePath, lines, startLine: node.startLine - 1, endLine: node.endLine };
+    return { node, filePath, lines, startLine: node.startLine - 1, endLine: node.endLine };
   }
   if (localTypes.length > 1) return null;
 
-  // Check explicit `import { X }` / `import type { X as Y }` / `export { X } from '...'` lines.
   let sourceName = name;
   let specifier: string | null = null;
-  const headLimit = Math.min(lines.length, 160);
-  for (let i = 0; i < headLimit; i++) {
+  for (let i = 0; i < Math.min(lines.length, 160) && !specifier; i++) {
     const line = lines[i]!;
     if (line.length > MAX_LINE_CHARS) continue;
     const m = /^\s*(?:import|export)\s+(?:type\s+)?\{([^}]{1,500})\}\s*from\s*['"]([^'"]+)['"]/.exec(line);
     if (!m) continue;
     for (const part of m[1]!.split(',')) {
-      const cleaned = part.replace(/^\s*type\s+/, '').trim();
-      const [orig, alias] = cleaned.split(/\s+as\s+/).map((p) => p.trim());
-      if ((alias || orig) === name && orig && IDENT_RE.test(orig)) {
-        sourceName = orig;
-        specifier = m[2]!;
-        break;
-      }
+      const [orig, alias] = part.replace(/^\s*type\s+/, '').trim().split(/\s+as\s+/).map((p) => p.trim());
+      if ((alias || orig) === name && orig && IDENT_RE.test(orig)) { sourceName = orig; specifier = m[2]!; break; }
     }
-    if (specifier) break;
   }
   if (!specifier) return null;
-
-  // Match specifier against graph `imports` edges from this file's file node.
   const fileNode = cg.getNodesInFile(filePath).find((n) => n.kind === 'file');
   if (!fileNode) return null;
-  const importedFiles = [...new Set(
-    cg.getOutgoingEdges(fileNode.id)
-      .filter((e) => e.kind === 'imports')
-      .map((e) => cg.getNode(e.target)?.filePath)
-      .filter((fp): fp is string => !!fp && fp !== filePath),
-  )];
-
   const specBase = specifier.replace(/\.[cm]?[jt]sx?$/, '').replace(/^\.\//, '');
-  const matched = importedFiles.filter((tBaseRaw) => {
-    const tBase = tBaseRaw.replace(/\.[cm]?[jt]sx?$/, '');
-    return tBase === specBase || tBase.endsWith(`/${specBase}`) || tBase.endsWith(`/${specBase}/index`);
+  const matched = [...new Set(
+    cg.getOutgoingEdges(fileNode.id).filter((e) => e.kind === 'imports')
+      .map((e) => cg.getNode(e.target)?.filePath).filter((fp): fp is string => !!fp && fp !== filePath),
+  )].filter((fp) => {
+    const base = fp.replace(/\.[cm]?[jt]sx?$/, '');
+    return base === specBase || base.endsWith(`/${specBase}`) || base.endsWith(`/${specBase}/index`);
   });
-  if (matched.length !== 1) return null;
-  return resolveNamedTypeInFile(cg, matched[0]!, sourceName, readLines, budget, depth + 1);
+  return matched.length === 1 ? resolveNamedTypeInFile(cg, matched[0]!, sourceName, readLines, budget, depth + 1, visited) : null;
 }
 
-/** Collect type parameters visible in `header` (e.g. `<App extends ...>`). */
 function typeParamsOf(line: string): Set<string> {
   const out = new Set<string>();
   const lt = line.indexOf('<');
@@ -273,22 +219,10 @@ function typeParamsOf(line: string): Set<string> {
   return out;
 }
 
-/** Return the index of the `)` matching `(` at `open`, or -1. */
-function matchingParen(s: string, open: number): number {
-  let depth = 0;
-  for (let i = open; i < s.length; i++) {
-    if (s[i] === '(') depth++;
-    else if (s[i] === ')') { if (--depth === 0) return i; }
-  }
-  return -1;
-}
-
-/** Split class/interface/type body lines into individual member declarations (handles single-line `{ a: A; b: B }`). */
 function memberStatements(body: readonly string[]): string[] {
   const out: string[] = [];
   for (const line of body) {
     let text = line.trim();
-    // For single-line `class/interface/type Name { ... }`, unwrap the outer `{ ... }`.
     if (/^(?:export\s+)?(?:abstract\s+)?(?:class|interface|type)\b/.test(text)) {
       const open = text.indexOf('{');
       const close = text.lastIndexOf('}');
@@ -302,103 +236,73 @@ function memberStatements(body: readonly string[]): string[] {
   return out;
 }
 
-/** Look up a field or getter's declared type on a resolved class/interface/type node. */
 function findMemberType(
-  cg: CodeGraph,
-  type: ResolvedType,
-  member: string,
-  readLines: (filePath: string) => readonly string[] | null,
-  budget: FieldChainBudget,
-  depth = 0,
+  cg: CodeGraph, type: ResolvedType, member: string, readLines: (p: string) => readonly string[] | null,
+  budget: FieldChainBudget, depth = 0, visited = new Set<string>(),
 ): TypeRef | null {
-  if (depth > MAX_CHAIN_DEPTH) return null;
-  const body = stripCommentsFromSlice(type.lines, type.startLine, type.endLine);
-  if (body.length === 0) return null;
-
+  const key = type.node ? `${type.node.id}:${member}` : `${type.filePath}:${type.startLine}:${member}`;
+  if (depth > MAX_CHAIN_DEPTH || visited.has(key) || visited.size >= MAX_VISITED) return null;
+  visited.add(key);
+  const body = stripComments(type.lines, type.startLine, Math.min(type.endLine, type.startLine + MAX_SCAN_LINES));
   const mEsc = escRe(member);
-  for (const trimmed of memberStatements(body)) {
-    if (trimmed.length > MAX_LINE_CHARS) return null;
-    // Constructor parameter property: `constructor(public passed: Cursor)`.
-    if (trimmed.startsWith('constructor(')) {
-      const close = matchingParen(trimmed, 11);
+  const getterRe = new RegExp(`^get\\s+${mEsc}\\s*\\(\\s*\\)\\s*:\\s*([^{;]+)`);
+  const fieldRe = new RegExp(`^${mEsc}\\??\\s*(?::\\s*([^=;]+))?(?:=\\s*([^;]+))?`);
+  for (const raw of memberStatements(body)) {
+    if (raw.length > MAX_LINE_CHARS) return null;
+    const stmt = stripModifiers(raw);
+    if (stmt.startsWith('constructor(')) {
+      const close = matchingParen(stmt, 11);
       if (close > 0) {
-        for (const param of trimmed.slice(12, close).split(',')) {
-          const pm = /^(?:public|private|protected|readonly|\s)+([A-Za-z_$][A-Za-z0-9_$]*)\??\s*:\s*([^=,)]+)/.exec(param.trim());
+        for (const param of stmt.slice(12, close).split(',')) {
+          const p = stripModifiers(param);
+          if (p === param.trimStart()) continue;
+          const pm = /^([A-Za-z_$][A-Za-z0-9_$]*)\??\s*:\s*([^=,)]+)/.exec(p);
           if (pm && pm[1] === member) return parseTypeExpr(pm[2]!, type.filePath);
         }
       }
     }
-    // Getter: `get got(): Cursor { ... }`.
-    const gm = new RegExp(`^(?:public|private|protected|\\s)*get\\s+${mEsc}\\s*\\(\\s*\\)\\s*:\\s*([^{;]+)`).exec(trimmed);
+    const gm = getterRe.exec(stmt);
     if (gm) return parseTypeExpr(gm[1]!, type.filePath);
-    // Field or property: `cursor = new Cursor()`, `typed: Cursor`, `maybe: Cursor | null = null`.
-    const fm = new RegExp(`^(?:public|private|protected|readonly|override|\\s)*${mEsc}\\??\\s*(?::\\s*([^=;]+))?(?:=\\s*([^;]+))?`).exec(trimmed);
-    if (fm && (fm[1] || fm[2])) {
-      const fromAnn = fm[1] ? parseTypeExpr(fm[1], type.filePath) : null;
-      if (fromAnn) return fromAnn;
-      const fromInit = fm[2] ? parseTypeExpr(fm[2], type.filePath) : null;
-      if (fromInit) return fromInit;
-    }
+    const fm = fieldRe.exec(stmt);
+    if (fm && (fm[1] || fm[2])) return (fm[1] && parseTypeExpr(fm[1], type.filePath)) || (fm[2] && parseTypeExpr(fm[2], type.filePath)) || null;
   }
-
-  // Walk `extends` supertypes up to MAX_CHAIN_DEPTH.
-  if (type.node) {
-    const supers = cg.getOutgoingEdges(type.node.id)
-      .filter((e) => e.kind === 'extends')
-      .map((e) => cg.getNode(e.target))
-      .filter((n): n is Node => !!n && TYPE_KINDS.has(n.kind));
-    for (const sup of supers) {
-      const supLines = getBoundedLines(sup.filePath, readLines, budget);
-      if (!supLines) continue;
-      const found = findMemberType(cg, { node: sup, name: sup.name, filePath: sup.filePath, lines: supLines, startLine: sup.startLine - 1, endLine: sup.endLine }, member, readLines, budget, depth + 1);
-      if (found) return found;
-    }
+  for (const sup of superNodes(cg, type.node)) {
+    const supLines = getBoundedLines(sup.filePath, readLines, budget);
+    if (!supLines) continue;
+    const found = findMemberType(cg, { node: sup, filePath: sup.filePath, lines: supLines, startLine: sup.startLine - 1, endLine: sup.endLine }, member, readLines, budget, depth + 1, visited);
+    if (found) return found;
   }
   return null;
 }
 
-/** Resolve a `TypeRef` into a concrete `ResolvedType` (following indexed access & imports). */
 function resolveTypeRef(
-  cg: CodeGraph,
-  ref: TypeRef,
-  readLines: (filePath: string) => readonly string[] | null,
-  budget: FieldChainBudget,
-  depth = 0,
+  cg: CodeGraph, ref: TypeRef, readLines: (p: string) => readonly string[] | null, budget: FieldChainBudget, depth = 0,
 ): ResolvedType | null {
   if (depth > MAX_CHAIN_DEPTH) return null;
   if (ref.kind === 'named') return resolveNamedTypeInFile(cg, ref.filePath, ref.name, readLines, budget, depth);
-  if (ref.kind === 'inline') return { node: ref.node, name: ref.node?.name, filePath: ref.filePath, lines: ref.lines, startLine: ref.startLine, endLine: ref.endLine };
+  if (ref.kind === 'inline') return { node: ref.node, filePath: ref.filePath, lines: ref.lines, startLine: ref.startLine, endLine: ref.endLine };
   if (ref.kind === 'indexed') {
     const base = resolveTypeRef(cg, ref.base, readLines, budget, depth + 1);
-    if (!base) return null;
-    const member = findMemberType(cg, base, ref.key, readLines, budget, depth + 1);
+    const member = base && findMemberType(cg, base, ref.key, readLines, budget, depth + 1);
     return member ? resolveTypeRef(cg, member, readLines, budget, depth + 1) : null;
   }
   return resolveNamedTypeInFile(cg, ref.filePath, ref.className, readLines, budget, depth + 1);
 }
 
-/** Resolve the root identifier (`app` or `this`) inside the enclosing function/class lines. */
 function resolveRootType(
-  cg: CodeGraph,
-  filePath: string,
-  lineNo: number,
-  rootName: string,
-  lines: readonly string[],
-  readLines: (filePath: string) => readonly string[] | null,
-  budget: FieldChainBudget,
+  cg: CodeGraph, filePath: string, lineNo: number, rootName: string, lines: readonly string[],
+  readLines: (p: string) => readonly string[] | null, budget: FieldChainBudget, depth = 0,
 ): TypeRef | null {
+  if (depth > 2) return null;
   const fileNodes = cg.getNodesInFile(filePath);
-  const enclosingClass = fileNodes
-    .filter((n) => n.kind === 'class' && n.startLine <= lineNo && n.endLine >= lineNo)
+  const enclosingClass = fileNodes.filter((n) => n.kind === 'class' && n.startLine <= lineNo && n.endLine >= lineNo)
     .sort((a, b) => (a.endLine - a.startLine) - (b.endLine - b.startLine))[0];
-  const enclosingFn = fileNodes
-    .filter((n) => CALLABLE_KINDS.has(n.kind) && n.startLine <= lineNo && n.endLine >= lineNo)
+  const enclosingFn = fileNodes.filter((n) => CALLABLE_KINDS.has(n.kind) && n.startLine <= lineNo && n.endLine >= lineNo)
     .sort((a, b) => (a.endLine - a.startLine) - (b.endLine - b.startLine))[0];
 
   if (rootName === 'this') {
-    if (!enclosingClass) return null;
-    // Refuse `this` inside static fields, nested non-arrow functions, or unindexed anonymous class expressions.
-    const body = stripCommentsFromSlice(lines, enclosingClass.startLine - 1, lineNo);
+    if (!enclosingClass || lineNo - (enclosingClass.startLine - 1) > MAX_SCAN_LINES) return null;
+    const body = stripComments(lines, enclosingClass.startLine - 1, lineNo);
     const fnStart = enclosingFn ? enclosingFn.startLine - enclosingClass.startLine : -1;
     if (fnStart >= 0 && body[fnStart] && /\bstatic\b/.test(body[fnStart]!)) return null;
     if (enclosingFn && enclosingFn.kind === 'function' && enclosingFn.startLine > enclosingClass.startLine) return null;
@@ -409,33 +313,31 @@ function resolveRootType(
     return { kind: 'inline', node: enclosingClass, lines, filePath, startLine: enclosingClass.startLine - 1, endLine: enclosingClass.endLine };
   }
 
-  const scanStart = Math.max(0, (enclosingFn ? enclosingFn.startLine - 1 : 0));
+  const scanStart = Math.max(0, enclosingFn ? enclosingFn.startLine - 1 : 0);
   if (lineNo - scanStart > MAX_SCAN_LINES) return null;
-  const body = stripCommentsFromSlice(lines, scanStart, lineNo);
+  const body = stripComments(lines, scanStart, lineNo);
   if (body.length === 0) return null;
 
-  // Reject type-parameter shadowing (`<App extends ...>`) and local `interface`/`type` declarations.
   const rEsc = escRe(rootName);
   const shadowedTypes = new Set<string>();
   if (enclosingClass) for (const t of typeParamsOf(lines[enclosingClass.startLine - 1] ?? '')) shadowedTypes.add(t);
   if (enclosingFn) for (const t of typeParamsOf(lines[enclosingFn.startLine - 1] ?? '')) shadowedTypes.add(t);
   for (const s of body) {
     if (enclosingFn) {
-      const localType = /\b(?:interface|type|class)\s+([A-Za-z_$][A-Za-z0-9_$]*)/.exec(s);
-      if (localType) shadowedTypes.add(localType[1]!);
+      const lt = /\b(?:interface|type|class)\s+([A-Za-z_$][A-Za-z0-9_$]*)/.exec(s);
+      if (lt) shadowedTypes.add(lt[1]!);
     }
     if (new RegExp(`\\b${rEsc}(?:\\.[A-Za-z_$][A-Za-z0-9_$]*)*\\s+instanceof\\b`).test(s)) return null;
   }
 
-  // Check enclosing function parameter list.
   let bound: TypeRef | null = null;
+  let bodyPrefixSkip = 0;
   if (enclosingFn) {
     const header = body[0] ?? '';
     const open = header.indexOf('(');
     const close = open >= 0 ? matchingParen(header, open) : -1;
     if (open >= 0 && close > open) {
       const params = header.slice(open + 1, close);
-      // Reject calls inside a parameter default expression referencing another param.
       if (lineNo === enclosingFn.startLine && new RegExp(`=[^,]*\\b${rEsc}\\b`).test(params)) return null;
       const dm = new RegExp(`\\{[^}]*\\b${rEsc}\\b[^}]*\\}\\s*:\\s*\\{([^}]*)\\}`).exec(params);
       if (dm) {
@@ -443,85 +345,71 @@ function resolveRootType(
         if (fm) bound = parseTypeExpr(fm[1]!, filePath);
       } else {
         for (const p of params.split(',')) {
-          const pm = new RegExp(`^\\s*(?:public|private|protected|readonly|\\s)*${rEsc}\\??\\s*:\\s*([^=,)]+)`).exec(p);
+          const pm = new RegExp(`^${rEsc}\\??\\s*:\\s*([^=,)]+)`).exec(stripModifiers(p));
           if (pm) bound = parseTypeExpr(pm[1]!, filePath);
         }
       }
+      const brace = header.indexOf('{', close);
+      if (brace >= 0) bodyPrefixSkip = brace + 1;
     }
   }
 
-  // Scan local declarations & reassignments before `lineNo` (skipping the last line itself for the call).
+  const typedRe = new RegExp(`^(?:const|let|var)\\s+${rEsc}\\s*:\\s*([^=;]+)`);
+  const initRe = new RegExp(`^(?:const|let|var)\\s+${rEsc}\\s*=\\s*([^;]+)`);
+  const destrRe = new RegExp(`^(?:const|let|var)\\s*\\{[^}]*\\b${rEsc}\\b[^}]*\\}\\s*=\\s*([A-Za-z_$][A-Za-z0-9_$]*)`);
+  const reassignRe = new RegExp(`^${rEsc}\\s*=[^=]`);
   for (let i = 0; i < body.length; i++) {
-    const s = body[i]!.trim();
-    const typedLocal = new RegExp(`\\b(?:const|let|var)\\s+${rEsc}\\s*:\\s*([^=;]+)`).exec(s);
-    if (typedLocal) { bound = parseTypeExpr(typedLocal[1]!, filePath); continue; }
-    const initLocal = new RegExp(`\\b(?:const|let|var)\\s+${rEsc}\\s*=\\s*([^;]+)`).exec(s);
-    if (initLocal) {
-      const rhs = initLocal[1]!.trim();
-      const fromNew = parseTypeExpr(rhs, filePath);
-      if (fromNew) { bound = fromNew; continue; }
-      const propMatch = /^([A-Za-z_$][A-Za-z0-9_$]*)\.([A-Za-z_$][A-Za-z0-9_$]*)$/.exec(rhs);
-      if (propMatch && propMatch[1] !== rootName) {
-        const baseRef = resolveRootType(cg, filePath, scanStart + i + 1, propMatch[1]!, lines, readLines, budget);
-        const base = baseRef ? resolveTypeRef(cg, baseRef, readLines, budget) : null;
-        bound = base ? findMemberType(cg, base, propMatch[2]!, readLines, budget) : null;
+    const lineText = i === 0 && bodyPrefixSkip > 0 ? body[i]!.slice(bodyPrefixSkip) : body[i]!;
+    for (const part of lineText.split(';')) {
+      const s = part.trim().replace(/^\{+\s*/, '').trim();
+      if (!s) continue;
+      const typed = typedRe.exec(s);
+      if (typed) { bound = parseTypeExpr(typed[1]!, filePath); continue; }
+      const init = initRe.exec(s);
+      if (init) {
+        const rhs = init[1]!.trim();
+        const fromNew = parseTypeExpr(rhs, filePath);
+        if (fromNew) { bound = fromNew; continue; }
+        const prop = /^([A-Za-z_$][A-Za-z0-9_$]*)\.([A-Za-z_$][A-Za-z0-9_$]*)$/.exec(rhs);
+        if (prop && prop[1] !== rootName) {
+          const baseRef = resolveRootType(cg, filePath, scanStart + i + 1, prop[1]!, lines, readLines, budget, depth + 1);
+          const base = baseRef && resolveTypeRef(cg, baseRef, readLines, budget);
+          bound = base ? findMemberType(cg, base, prop[2]!, readLines, budget) : null;
+          continue;
+        }
+        bound = null;
         continue;
       }
-      bound = null;
-      continue;
+      const destr = destrRe.exec(s);
+      if (destr && destr[1] !== rootName) {
+        const baseRef = resolveRootType(cg, filePath, scanStart + i + 1, destr[1]!, lines, readLines, budget, depth + 1);
+        const base = baseRef && resolveTypeRef(cg, baseRef, readLines, budget);
+        bound = base ? findMemberType(cg, base, rootName, readLines, budget) : null;
+        continue;
+      }
+      if (reassignRe.test(s)) bound = null;
     }
-    const destrLocal = new RegExp(`\\b(?:const|let|var)\\s*\\{[^}]*\\b${rEsc}\\b[^}]*\\}\\s*=\\s*([A-Za-z_$][A-Za-z0-9_$]*)`).exec(s);
-    if (destrLocal && destrLocal[1] !== rootName) {
-      const baseRef = resolveRootType(cg, filePath, scanStart + i + 1, destrLocal[1]!, lines, readLines, budget);
-      const base = baseRef ? resolveTypeRef(cg, baseRef, readLines, budget) : null;
-      bound = base ? findMemberType(cg, base, rootName, readLines, budget) : null;
-      continue;
-    }
-    // Reassignment invalidates the prior type.
-    if (i > 0 && new RegExp(`(?:^|[;{}\\s])${rEsc}\\s*=[^=]`).test(s)) bound = null;
   }
-
-  if (bound && bound.kind === 'named' && shadowedTypes.has(bound.name)) return null;
-  return bound;
+  return bound && bound.kind === 'named' && shadowedTypes.has(bound.name) ? null : bound;
 }
 
-/** Match a resolved final owner type (and its `extends` ancestors) to a unique node in `definitions`. */
-function matchDefinition(
-  cg: CodeGraph,
-  owner: ResolvedType,
-  definitions: readonly Node[],
-  depth = 0,
-): Node | null {
-  if (depth > MAX_CHAIN_DEPTH || !owner.node) return null;
+function matchDefinition(cg: CodeGraph, owner: ResolvedType, definitions: readonly Node[], depth = 0, visited = new Set<string>()): Node | null {
+  if (depth > MAX_CHAIN_DEPTH || !owner.node || visited.has(owner.node.id) || visited.size >= MAX_VISITED) return null;
+  visited.add(owner.node.id);
   const direct = definitions.filter((d) =>
-    d.filePath === owner.filePath
-    && d.kind === 'method'
-    && d.qualifiedName.split(/::|[.#/]/).at(-2) === owner.node!.name,
+    d.filePath === owner.filePath && d.kind === 'method' && d.qualifiedName.split(/::|[.#/]/).at(-2) === owner.node!.name,
   );
   if (direct.length === 1) return direct[0]!;
   if (direct.length > 1) return null;
-  const supers = cg.getOutgoingEdges(owner.node.id)
-    .filter((e) => e.kind === 'extends')
-    .map((e) => cg.getNode(e.target))
-    .filter((n): n is Node => !!n && TYPE_KINDS.has(n.kind));
-  const inheritedMatches = supers
-    .map((sup) => matchDefinition(cg, { node: sup, name: sup.name, filePath: sup.filePath, lines: owner.lines, startLine: sup.startLine - 1, endLine: sup.endLine }, definitions, depth + 1))
+  const inherited = superNodes(cg, owner.node)
+    .map((sup) => matchDefinition(cg, { node: sup, filePath: sup.filePath, lines: owner.lines, startLine: sup.startLine - 1, endLine: sup.endLine }, definitions, depth + 1, visited))
     .filter((n): n is Node => n !== null);
-  return inheritedMatches.length === 1 ? inheritedMatches[0]! : null;
+  return inherited.length === 1 ? inherited[0]! : null;
 }
 
-/**
- * Resolve a single unlinked TS/JS field-chain call site to a unique matching
- * definition in `definitions`, or null when uncertain or over budget.
- */
 export function resolveTsFieldChainTarget(
-  cg: CodeGraph,
-  filePath: string,
-  lineNo: number,
-  written: string,
-  definitions: readonly Node[],
-  readLines: (filePath: string) => readonly string[] | null,
-  budget: FieldChainBudget,
+  cg: CodeGraph, filePath: string, lineNo: number, written: string,
+  definitions: readonly Node[], readLines: (p: string) => readonly string[] | null, budget: FieldChainBudget,
 ): Node | null {
   if (budget.refsRemaining <= 0) return null;
   budget.refsRemaining--;
@@ -536,11 +424,8 @@ export function resolveTsFieldChainTarget(
     if (!current) return null;
     currentRef = findMemberType(cg, current, parsed.receiver[i]!, readLines, budget);
   }
-  if (!currentRef) return null;
-  const finalType = resolveTypeRef(cg, currentRef, readLines, budget);
+  const finalType = currentRef && resolveTypeRef(cg, currentRef, readLines, budget);
   if (!finalType) return null;
-
-  // Handle `interface Api { reset: InstanceType<typeof Cursor>["reset"] }`.
   const memberRef = findMemberType(cg, finalType, parsed.method, readLines, budget);
   if (memberRef?.kind === 'instanceMember') {
     const cls = resolveNamedTypeInFile(cg, memberRef.filePath, memberRef.className, readLines, budget);

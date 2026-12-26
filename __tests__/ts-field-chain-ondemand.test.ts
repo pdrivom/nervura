@@ -225,4 +225,28 @@ export function viaField(app: App) { app.cursor.reset(); }
     expect(resolveTsFieldChainTarget(cg!, 'hostile.ts', 2, 'app.cursor.reset', defs, () => lines, tight)).toBeNull();
     expect(MAX_REFS_PER_QUERY).toBe(100);
   });
+
+  it('guards mutual destructuring cycles, 200k-space modifiers, dense inheritance lattices, and single-line reassignment', async () => {
+    const each = (n: number, fn: (i: number) => string, sep = '\n') => Array.from({ length: n }, (_, i) => fn(i)).join(sep);
+    const lattice = each(11, (l) => each(7, (i) => `interface L${l}x${i}${l < 10 ? ` extends ${each(7, (j) => `L${l + 1}x${j}`, ', ')}` : ''} { p${l}x${i}: number }`));
+    await index('cycles.ts', `
+import { App } from './types';
+export function cycle() { const { a } = b; const { b } = a; a.cursor.reset(); }
+export function reassignedInline(i: { app: App }) { let app = i.app; app = load(); app.cursor.reset(); }
+${lattice}
+export function dense(x: L0x0) { x.missing.reset(); }
+`);
+    const defs = cg!.getNodesByName('reset').filter((n) => n.kind === 'method');
+    const fileLines = fs.readFileSync(path.join(dir, 'cycles.ts'), 'utf8').split('\n');
+    const t0 = performance.now();
+    expect(resolveTsFieldChainTarget(cg!, 'cycles.ts', 3, 'a.cursor.reset', defs, () => fileLines, createFieldChainBudget())).toBeNull();
+    expect(resolveTsFieldChainTarget(cg!, 'cycles.ts', 82, 'x.missing.reset', defs, () => fileLines, createFieldChainBudget())).toBeNull();
+    const spaceLine = `constructor(${' '.repeat(200_000)}public a: App) {}`;
+    expect(resolveTsFieldChainTarget(cg!, 'cycles.ts', 1, 'a.cursor.reset', defs, () => [spaceLine], createFieldChainBudget())).toBeNull();
+    expect(performance.now() - t0).toBeLessThan(100);
+
+    const answer = await whoCalls('who calls Cursor.reset');
+    expect(cursorSection(answer)).not.toContain('reassignedInline:');
+    expect(cursorSection(answer)).not.toContain('cycle:');
+  });
 });
