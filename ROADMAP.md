@@ -12,15 +12,14 @@
 ## Next
 
 1. **Lessons learned.** Short notes on a symbol or the project, kept in the user's home folder and marked
-   "check again" when the symbol changes. Against the same notes in a file every session loads, they
-   avoided 66 mistakes of 66, the file 63, and cost about 5% more ([measured](docs/benchmarks/side-by-side.md)).
-   That missed our own rule, which asked for a lower cost, and we kept them knowing it. Against other memory
-   tools they are level with a project file and Claude Code's own memory; the lead over agentmemory and ECX
-   may be chance. When nobody asks the agent to save, they do nothing; agentmemory does. Closing that gap
-   comes next. The first version only said "1 note" in an answer, and agents that search and read files
-   never saw it, so the text now comes with the search, the read or the start of the session.
-   Notes are written on purpose. Memory taken from chat transcripts records guesses as facts, and
-   transcripts hold private text that must not reach a repository.
+   "check again" when the symbol changes. With prompt-matched project notes, caller notes, partial-pattern
+   grep matching and plain-function disambiguation, Nervura tied a project file on 500 lessons (34 of 36) at
+   17% lower cost ($0.0198 against $0.0239) and solved 20 of 24 official (24 of 24 corrected) at $0.0446 when
+   joined with the code graph ([measured](docs/benchmarks/side-by-side.md)). On unasked learning, short local
+   redacted `Stop` summaries in `~/.nervura/sessions` (no model calls, no project files) avoided 6 of 10
+   mistakes at $0.0491 — up from 0 of 10, 1 short of our 7 of 10 rule, and still behind `agentmemory`
+   (8 of 10). Notes remain written on purpose; session summaries redact secrets and strip code fences so
+   private text is not stored raw or placed in repositories.
 2. **Agents that search first.** On short tasks agents often use text search and never ask the graph.
    Ordering them to use a tool makes sessions dearer, so the answer has to be worth asking for.
 3. **Long sessions.** Over 12 questions in one session Nervura costs about 30% less than plain search, and

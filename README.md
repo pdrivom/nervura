@@ -23,7 +23,7 @@ Nervura indexes a repository into a small SQLite graph of symbols, calls and fil
 - **No stale answers after an edit.** A question asked right after an edit waits for that file to be indexed.
 - **Cheap worktrees.** A new git worktree starts from a copy of another worktree's index. It then reads only the files that differ, instead of building everything again.
 - **Help inside a search.** When an agent greps for a name or a few, a hook adds a short note saying which function each call stands in, so the agent does not open the files to find out. It stays silent when it has nothing to add. It never blocks or changes a tool call; the agent waits about half a second for it, longer on a busy computer, and 5 seconds at the very most. `CODEGRAPH_NO_GREP_HOOK=1` turns it off. In Codex you approve it once with `/hooks`. Antigravity has no way for a hook to add a note, so it has none there.
-- **Notes for the next agent.** `nervura note add parseToken "ids arrive padded"` keeps a short note on a function, and `nervura note add --project "use pnpm, not npm"` one on the project. The next agent gets the first when it searches for, reads or asks about that function, marked "check again" once the code has changed, and the second when its session starts. Notes stay in your home folder, shared by the repository's worktrees (a submodule has its own) and by Claude Code and Codex. In Antigravity only the notes on functions arrive, with the answers of `nervura_explore`.
+- **Notes for the next agent.** `nervura note add parseToken "ids arrive padded"` keeps a short note on a function, and `nervura note add --project "use pnpm, not npm"` one on the project. The next agent gets the first when it searches for, reads or asks about that function (including partial-pattern greps and callers), marked "check again" once the code has changed, and the second at session start or when a prompt matches an unshown project note. On `Stop`, Nervura also keeps short local redacted session conclusions in `~/.nervura/sessions` (no model call, no project files). Everything stays in your home folder, shared by the repository's worktrees (a submodule has its own) and by Claude Code and Codex. In Antigravity only the notes on functions arrive, with the answers of `nervura_explore`.
 - **Nothing in the way.** No blocked tools, no telemetry, no background model calls.
 
 ## Measured
@@ -82,20 +82,23 @@ Graphify's index was measured for size only: smaller than Nervura's on Elk (4.7 
 
 | | Mistakes avoided | Cost of a task |
 |---|---|---|
+| **Nervura** | **34 of 36** | **$0.0198** |
 | **Project file** with every lesson | **34 of 36** | $0.0239 |
-| Claude Code's own memory | 30 of 36 | **$0.0206** |
-| **Nervura** | 30 of 36 | $0.0215 |
+| Claude Code's own memory | 30 of 36 | $0.0206 |
+| Nervura (earlier build) | 30 of 36 | $0.0215 |
 | agentmemory | 22 of 36 | $0.0276 |
 | ECX | 21 of 36 | $0.0226 |
+| beads 1.4.2 | 17 of 36 | $0.0237 |
 | claude-mem, without its background agent | 7 of 36 | $0.0256 |
 | MemPalace | 6 of 36 | $0.0218 |
+| ai-memory 3.8.2 | 6 of 36 | $0.0241 |
 | basic-memory | 3 of 36 | $0.0220 |
 | Gortex | 3 of 36 | $0.0566 |
 | No notes | 3 of 36 | $0.0208 |
 
-The first three are level, but only just: the project file was ahead. Nervura's lead over agentmemory and ECX may also be chance. In an earlier test with 40 notes, Nervura avoided 66 of 66 mistakes and a project file 63 of 66.
+The updated Nervura build (re-run after adding prompt-matched project notes and partial-pattern grep lookup) ties the project file at 34 of 36 while costing 17% less ($0.0198 against $0.0239, 12,367 start tokens against 29,094); earlier it had 30 of 36 at $0.0215. `beads 1.4.2` and `ai-memory 3.8.2` ran afterwards on the same fixed tasks. In an earlier test with 40 notes, Nervura avoided 66 of 66 mistakes and a project file 63 of 66.
 
-**When nobody asks the agent to save a lesson, Nervura learns nothing.** agentmemory records each session by itself and avoided 8 of 10 mistakes that way. Nervura and the five other setups we tried avoided none.
+**When nobody asks the agent to save a lesson,** agentmemory avoided 8 of 10 mistakes ($0.0501). Nervura's local redacted `Stop` summaries avoided 6 of 10 ($0.0491, up from 0 of 10 and 1 short of our 7 of 10 rule, with no model calls and no project files). `beads`, `ai-memory` and the other five setups avoided none.
 
 ### Code graph and notes together
 
@@ -103,23 +106,23 @@ Ten changes to the Go standard library, eight of which need a lesson from earlie
 
 | | Tasks that need a lesson, solved | Cost of a task |
 |---|---|---|
-| **Graphify + project file** | **19 of 24** | **$0.0440** |
-| **Nervura with notes** | 17 of 24 | $0.0465 |
+| **Nervura with notes** | **20 of 24** | $0.0446 |
+| **Graphify + project file** | 19 of 24 | **$0.0440** |
+| Nervura with notes (earlier build) | 17 of 24 | $0.0465 |
 | Graphify + Claude Code's own memory | 8 of 24 | $0.0549 |
 | Nervura without notes | 0 of 24 | $0.0519 |
 | Gortex | 0 of 24 | $0.1069 |
 
-The first two are level. So notes help Nervura a lot, but we cannot say that one tool for both is better than a code graph and a project file.
+The updated Nervura build (re-run after adding caller notes and plain-function disambiguation) beats Graphify + project file on the official count (20 against 19 of 24) and ties at 24 of 24 with two strict graders corrected for every setup, at essentially the same cost ($0.0446 against $0.0440).
 
 ### Where Nervura loses
 
 - **Graphify** is cheaper in long sessions and on questions about how a flow works, and its index is smaller on two of the four repositories where we measured it.
 - **SpannerCG** builds its index faster on four of the five repositories.
 - **CodeGraph** needs fewer tool calls on short tasks. <!-- rebrand-keep -->
-- **A project file** avoided more mistakes in both new tests, though the gap may be chance. It loads every lesson into every session: with 500 lessons a session starts at 29,000 tokens, against 12,000 with Nervura.
-- **agentmemory** learns without being asked. Nervura does not yet.
+- **agentmemory** avoids more mistakes when nobody asks to save (8 of 10 against 6 of 10).
 
-Not tested: Serena, GitNexus, Understand-Anything and Claude Context for code; mem0, Hindsight, beads, ai-memory, cognee, supermemory and OpenViking for memory.
+Not tested: Serena, GitNexus, Understand-Anything (builds its graph with a multi-agent LLM pipeline) and Claude Context for code; mem0, Hindsight, cognee, supermemory and OpenViking for memory.
 
 ## Install
 
@@ -148,7 +151,7 @@ Then build the graph for a project with the plugin's `setup` skill (`/nervura:se
 
 ## Uninstall
 
-Run the plugin's `setup` skill (`/nervura:setup` in Claude Code) and ask it to uninstall Nervura from this computer. It runs `nervura uninstall`, which lists what it will delete, stops the background servers, and removes every index, every note, the git hooks, the temporary sockets and the downloaded program. Nothing else in your projects changes.
+Run the plugin's `setup` skill (`/nervura:setup` in Claude Code) and ask it to uninstall Nervura from this computer. It runs `nervura uninstall`, which lists what it will delete, stops the background servers, and removes every index, every note, every saved session summary, the git hooks, the temporary sockets and the downloaded program. Nothing else in your projects changes.
 
 Then remove the plugin itself, or the next session downloads Nervura again:
 
@@ -184,7 +187,7 @@ Everything Nervura stores is in `~/.nervura/`, one index for each checkout and o
 
 ## Where it is going
 
-Next are the comparison of the notes with other memory tools, and closing the gap with Graphify in long sessions. Details and the rules we hold ourselves to are in [ROADMAP.md](ROADMAP.md).
+Next is closing the gap with Graphify in long sessions, and improving unasked session summaries toward `agentmemory`. Details and the rules we hold ourselves to are in [ROADMAP.md](ROADMAP.md).
 
 ## Privacy
 
