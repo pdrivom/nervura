@@ -99,14 +99,17 @@ describe('session conclusions on Stop', () => {
     const slackLike = ['xoxb', '123456-789012-abcd'].join('-');
     const redacted = redactSecrets(
       `DB_PASSWORD=supersecretval AUTH_TOKEN=my_real_token_123 STRIPE_SECRET=${stripeLive} OPENAI_API_KEY=proj_not_sk_123456 `
-      + `Authorization: Basic dXNlcjpwYXNzMTIz postgres://admin:s3cr3t@db.local:5432/prod `
+      + `AWS_SECRET_ACCESS_KEY=myawssecret123 Authorization: Basic dXNlcjpwYXNzMTIz `
+      + `postgres://admin:s3cr3t@db.local:5432/prod redis://:myredispass@cache.local:6379/0 `
       + `${ghPat} ${stsLike} ${slackLike}`,
     );
-    for (const leaked of ['supersecretval', 'my_real_token_123', stripeLive, 'proj_not_sk_123456', 'dXNlcjpwYXNzMTIz', 's3cr3t', ghPat, stsLike, slackLike]) {
+    for (const leaked of ['supersecretval', 'my_real_token_123', stripeLive, 'proj_not_sk_123456', 'myawssecret123', 'dXNlcjpwYXNzMTIz', 's3cr3t', 'myredispass', ghPat, stsLike, slackLike]) {
       expect(redacted).not.toContain(leaked);
     }
     expect(redacted).toContain('postgres://admin:[redacted]@db.local:5432/prod');
+    expect(redacted).toContain('redis://:[redacted]@cache.local:6379/0');
     expect(redacted).toContain('Basic [redacted]');
+    expect(redactSecrets('Basic authentication is enabled for admin endpoints.')).toBe('Basic authentication is enabled for admin endpoints.');
   });
 
   it('keeps distinct hashed IDs for shared prefixes, derives deterministic fallback, skips corrupt lines, and keeps unmatched fences', () => {

@@ -40,9 +40,10 @@ export function redactSecrets(text: string): string {
   return text
     .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[redacted]')
     .replace(/\b(?:sk-[A-Za-z0-9_-]{16,}|(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{12,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|(?:AKIA|ASIA)[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,})\b/g, '[redacted]')
-    .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '$1 [redacted]')
-    .replace(/(:\/\/[^:\s/@]+:)[^@\s/]+(@)/g, '$1[redacted]$2')
-    .replace(/(^|[^A-Za-z0-9_-])([A-Za-z0-9_-]*(?:password|passwd|secret|token|api[_-]?key|private[_-]?key)["']?\s*[:=]\s*["']?)[^\s"',;}{]{3,}/gi, '$1$2[redacted]');
+    .replace(/\b(Bearer)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '$1 [redacted]')
+    .replace(/\b(Authorization\s*[:=]\s*Basic)\s+[A-Za-z0-9+/=-]{8,}/gi, '$1 [redacted]')
+    .replace(/(:\/\/[^:\s/@]*:)[^@\s/]+(@)/g, '$1[redacted]$2')
+    .replace(/(^|[^A-Za-z0-9_-])([A-Za-z0-9_-]*(?:password|passwd|secret(?:[_-][A-Za-z0-9_-]*)?|token|api[_-]?key|private[_-]?key)["']?\s*[:=]\s*["']?)[^\s"',;}{]{3,}/gi, '$1$2[redacted]');
 }
 
 /** Drop closed fenced code blocks so summaries keep prose conclusions without eating unmatched tails. */
@@ -84,8 +85,8 @@ function readFileHead(file: string, maxBytes: number): string {
     if (!stat.isFile()) return '';
     const size = Math.min(stat.size, maxBytes);
     const buf = Buffer.alloc(size);
-    fs.readSync(fd, buf, 0, size, 0);
-    return buf.toString('utf8');
+    const bytesRead = fs.readSync(fd, buf, 0, size, 0);
+    return buf.subarray(0, bytesRead).toString('utf8');
   } catch {
     return '';
   } finally {
@@ -127,7 +128,8 @@ function extractSessionConclusion(input: Record<string, unknown>): { id: string;
   if (transcriptPath) {
     const { text: rawTail, truncated } = readFileTail(transcriptPath, TAIL_BYTES);
     if (truncated) prompt = firstUserPrompt(readFileHead(transcriptPath, HEAD_BYTES));
-    const tail = truncated ? rawTail.slice(rawTail.indexOf('\n') + 1) : rawTail;
+    const firstNl = rawTail.indexOf('\n');
+    const tail = truncated ? (firstNl < 0 ? '' : rawTail.slice(firstNl + 1)) : rawTail;
     if (tail) {
       for (const line of tail.split('\n')) {
         if (!line.trim()) continue;

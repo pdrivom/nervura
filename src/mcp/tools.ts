@@ -3562,10 +3562,9 @@ export class ToolHandler {
         .flatMap((note) => {
           if (!note.node) return [];
           const direct = directOrCallee(note.node);
-          return direct || callerInShown(note.node) ? [{ note, direct }] : [];
+          return direct || callerInShown(note.node) ? [{ note, named: isNamed(note.name), direct }] : [];
         })
-        .sort((a, b) => Number(isNamed(b.note.name)) - Number(isNamed(a.note.name))
-          || Number(b.direct) - Number(a.direct))
+        .sort((a, b) => Number(b.named) - Number(a.named) || Number(b.direct) - Number(a.direct))
         .map(({ note }) => note);
       if (notes.length > 0) block.text = `${listNotes(notes)}\n\n${shown}`;
     } catch { /* notes that cannot be read leave the answer as it is */ }

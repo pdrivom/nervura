@@ -253,8 +253,8 @@ export function readFileTail(file: string, maxBytes: number): { text: string; tr
     if (!stat.isFile()) return { text: '', truncated: false };
     const size = Math.min(stat.size, maxBytes);
     const buf = Buffer.alloc(size);
-    fs.readSync(fd, buf, 0, size, stat.size - size);
-    return { text: buf.toString('utf8'), truncated: stat.size > maxBytes };
+    const bytesRead = fs.readSync(fd, buf, 0, size, stat.size - size);
+    return { text: buf.subarray(0, bytesRead).toString('utf8'), truncated: stat.size > maxBytes };
   } catch {
     return { text: '', truncated: false };
   } finally {
