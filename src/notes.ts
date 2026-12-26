@@ -42,7 +42,9 @@ export interface SymbolNote extends ProjectNote {
 }
 
 type Note = ProjectNote | SymbolNote;
-const isOnSymbol = (note: Note): note is SymbolNote => 'hash' in note;
+export const isOnSymbol = (note: Note): note is SymbolNote => 'hash' in note;
+const sameSymbol = (a: SymbolNote, b: SymbolNote): boolean =>
+  a.name === b.name && a.qualifiedName === b.qualifiedName && a.file === b.file && a.kind === b.kind;
 
 /** A note, whether its symbol has changed or gone since it was written, and where the symbol is now. */
 export type ReadNote = SymbolNote & { checkAgain: boolean; node?: Node };
@@ -101,7 +103,7 @@ export function storedNotes(projectRoot: string): Note[] {
 /** Every repository's notes, for `nervura uninstall` to say what it deletes. */
 export function countNotes(): number {
   const folder = path.join(nervuraHome(), 'notes');
-  if (!fs.existsSync(folder) || !isPrivateFolder('notes')) return 0;
+  if (!isPrivateFolder('notes')) return 0;
   return fs.readdirSync(folder).filter((name) => name.endsWith('.jsonl')).reduce((sum, name) => {
     try {
       const text = readPrivateFileSync(path.join(folder, name));
@@ -129,7 +131,7 @@ function changeStore<T>(projectRoot: string, change: (notes: Note[]) => { notes:
   const file = storeOf(repositoryOf(projectRoot).repository);
   // Refused, never emptied as an index folder is: notes cannot be rebuilt.
   // Checked before creating notes/ so a foreign ~/.nervura is never touched.
-  if (!ensurePrivateDir('notes')) throw new Error(`Another account could write to ${path.dirname(file)}. Take that permission away first (chmod go-w).`);
+  if (!ensurePrivateDir('notes')) throw new Error(`Another account could write to ${nervuraHome()} or ${path.dirname(file)}, or it is not owned by you. Check ownership and permissions (chmod go-w).`);
   const lock = new FileLock(`${file}.lock`);
   acquireSoon(lock, file);
   try {
@@ -221,20 +223,38 @@ function newNote(text: string): ProjectNote {
   return { id: crypto.randomBytes(4).toString('hex'), text: said, date: new Date().toISOString().slice(0, 10) };
 }
 
-export function addProjectNote(projectRoot: string, text: string, replaceId?: string): ProjectNote {
-  const note = newNote(text);
-  return changeStore(projectRoot, (notes) => {
-    if (replaceId !== undefined) {
-      const target = notes.find((one) => one.id === replaceId);
-      if (!target) throw new Error(`No note has id ${replaceId}.`);
-      if (isOnSymbol(target)) throw new Error(`Note ${replaceId} is on ${target.qualifiedName} (${target.file}); drop --project to replace it.`);
-    }
-    const kept = replaceId !== undefined ? notes.filter((one) => one.id !== replaceId) : notes;
-    return { notes: [...kept, note], result: note };
-  });
+function validateReplaceId(replaceId: string | undefined): void {
+  if (replaceId !== undefined && !replaceId.trim()) throw new Error('Give a note id with --replace.');
 }
 
-export function addNote(project: Project, name: string, text: string, inFile?: string, syncError?: string, replaceId?: string): SymbolNote {
+function applyReplace<T extends Note>(notes: Note[], note: T, replaceId: string | undefined, checkTarget: (target: Note) => void): Note[] {
+  if (replaceId === undefined) return [...notes, note];
+  const target = notes.find((one) => one.id === replaceId);
+  if (!target) throw new Error(`No note has id ${replaceId}.`);
+  checkTarget(target);
+  return [...notes.filter((one) => one.id !== replaceId), note];
+}
+
+export function addProjectNote(projectRoot: string, text: string, replaceId?: string): ProjectNote {
+  validateReplaceId(replaceId);
+  const note = newNote(text);
+  return changeStore(projectRoot, (notes) => ({
+    notes: applyReplace(notes, note, replaceId, (target) => {
+      if (isOnSymbol(target)) throw new Error(`Note ${replaceId} is on ${target.qualifiedName} (${target.file}); drop --project to replace it.`);
+    }),
+    result: note,
+  }));
+}
+
+export function saveNote(
+  project: Project,
+  name: string,
+  text: string,
+  inFile?: string,
+  syncError?: string,
+  replaceId?: string,
+): { note: SymbolNote; otherIds: string[] } {
+  validateReplaceId(replaceId);
   const root = project.getProjectRoot();
   const written = newNote(text);
   const notUpdated = syncError ? ` It could not be updated: ${syncError}` : '';
@@ -273,17 +293,22 @@ export function addNote(project: Project, name: string, text: string, inFile?: s
     hash: hashOf(lines.slice(node.startLine - 1, node.endLine)),
   };
   return changeStore(root, (notes) => {
-    if (replaceId !== undefined) {
-      const target = notes.find((one) => one.id === replaceId);
-      if (!target) throw new Error(`No note has id ${replaceId}.`);
+    const updated = applyReplace(notes, note, replaceId, (target) => {
       if (!isOnSymbol(target)) throw new Error(`Note ${replaceId} is a project note; pass --project to replace it.`);
-      if (target.qualifiedName !== note.qualifiedName || target.file !== note.file || target.kind !== note.kind) {
-        throw new Error(`Note ${replaceId} is on ${target.qualifiedName} (${target.file}); name that symbol or remove it with \`nervura note remove ${replaceId}\`.`);
+      if (!sameSymbol(target, note)) {
+        const detail = target.qualifiedName === note.qualifiedName && target.file === note.file && target.kind !== note.kind
+          ? `${target.kind} ${target.qualifiedName} (${target.file}), not ${note.kind}`
+          : `${target.qualifiedName} (${target.file})`;
+        throw new Error(`Note ${replaceId} is on ${detail}; name that symbol or remove it with \`nervura note remove ${replaceId}\`.`);
       }
-    }
-    const kept = replaceId !== undefined ? notes.filter((one) => one.id !== replaceId) : notes;
-    return { notes: [...kept, note], result: note };
+    });
+    const otherIds = updated.filter((one): one is SymbolNote => isOnSymbol(one) && one.id !== note.id && sameSymbol(one, note)).map((one) => one.id).reverse();
+    return { notes: updated, result: { note, otherIds } };
   });
+}
+
+export function addNote(project: Project, name: string, text: string, inFile?: string, syncError?: string, replaceId?: string): SymbolNote {
+  return saveNote(project, name, text, inFile, syncError, replaceId).note;
 }
 
 export function removeNote(projectRoot: string, id: string): boolean {

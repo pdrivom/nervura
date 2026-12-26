@@ -9,13 +9,13 @@ set -eu
 # session, unasked. It never downloads, says nothing on stderr, and whatever
 # stops this script counts as success.
 hook=
-notes="${HOME:-}/.nervura/notes"
-sessions="${HOME:-}/.nervura/sessions"
+nervura_home="${HOME:-}/.nervura"
+notes="$nervura_home/notes"
+sessions="$nervura_home/sessions"
 # Whoever can write to these folders chooses what this script runs or reads. If
 # another account could, refuse them (the runtime store is rebuilt below; notes
 # and sessions are never deleted). A link is checked as well as what it points
 # to, but not for its mode, which means nothing.
-me="$(id -u)"
 foreign() {
   # find fails on a folder that is not there yet; only its output counts.
   find "$@" -prune ! -user "$me" 2>/dev/null || :
@@ -36,11 +36,18 @@ if [ "${1:-}" = grep-hook ]; then
   # Codex runs this after every shell command, and Claude Code after every file
   # read: what cannot lead to a note ends here, before Nervura starts.
   [ "${CODEGRAPH_NO_GREP_HOOK:-}" != 1 ] || exit 0
-  # Check ownership, mode, and symlink status before reading notes or starting Nervura.
-  [ ! -L "$notes" ] && [ ! -L "$sessions" ] || exit 0
-  [ -z "$(foreign "$HOME/.nervura" "$notes" "$sessions")" ] || exit 0
+  me="$(id -u)"
+  # Check ownership, mode, and symlink status on the stores this event touches.
+  [ -z "$(foreign "$nervura_home")" ] || exit 0
   case "${2:-}" in
-    session | stop) [ -d "$notes" ] || [ -d "${HOME:-}/.nervura/indexes" ] || [ -d "$sessions" ] || exit 0 ;;
+    stop) [ ! -L "$sessions" ] && [ -z "$(foreign "$sessions")" ] || exit 0 ;;
+    session | prompt)
+      [ ! -L "$notes" ] && [ ! -L "$sessions" ] || exit 0
+      [ -z "$(foreign "$notes" "$sessions")" ] || exit 0 ;;
+    *) [ ! -L "$notes" ] && [ -z "$(foreign "$notes")" ] || exit 0 ;;
+  esac
+  case "${2:-}" in
+    session | stop) [ -d "$notes" ] || [ -d "$nervura_home/indexes" ] || [ -d "$sessions" ] || exit 0 ;;
     prompt) [ -d "$notes" ] || [ -d "$sessions" ] || exit 0 ;;
     read | cat | nl | sed | head | tail) [ -d "$notes" ] || exit 0 ;;
   esac
@@ -103,7 +110,8 @@ download() {
   if ln -sn "$(basename "$tmp")/$name" "$app" 2>/dev/null; then trap - EXIT; fi
 }
 
-if [ -n "$(foreign "$HOME/.nervura" "$store" "$store/$VERSION" "$app")" ]; then
+me="${me:-$(id -u)}"
+if [ -n "$(foreign "$nervura_home" "$store" "$store/$VERSION" "$app")" ]; then
   [ -z "$hook" ] || exit 0
   if [ -n "$(find "$HOME/.nervura" -prune ! -user "$me"; find -H "$HOME/.nervura" -prune ! -user "$me")" ]; then
     echo "nervura: $HOME/.nervura belongs to another account, so nothing in it was run" >&2

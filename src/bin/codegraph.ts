@@ -3232,6 +3232,11 @@ note
   .option('-p, --path <path>', 'Project path')
   .option('-f, --file <file>', 'The file that defines it, when several symbols share the name')
   .action(async (symbol: string, text: string | undefined, options: { path?: string; file?: string; project?: boolean; replace?: string }) => {
+    if (options.replace !== undefined && !options.replace.trim()) {
+      error('Give a note id with --replace.');
+      process.exitCode = 1;
+      return;
+    }
     const syncError = !options.project && text !== undefined ? await syncForNote(options.path) : undefined;
     await withNotes(options.path, (cg, projectPath, notes) => {
       if (options.project) {
@@ -3242,17 +3247,12 @@ note
       }
       if (text === undefined) throw new Error('Give a symbol and the text of the note, or --project and the text.');
       if (!cg) throw new Error(`Nervura not initialized in ${projectPath}`);
-      const added = notes.addNote(cg, symbol, text, options.file, syncError, options.replace);
+      const { note: added, otherIds } = notes.saveNote(cg, symbol, text, options.file, syncError, options.replace);
       success(options.replace
         ? `Replaced note ${options.replace} with ${added.id} on ${added.qualifiedName} (${added.file})`
         : `Saved note ${added.id} on ${added.qualifiedName} (${added.file})`);
-      if (!options.replace) {
-        const others = notes.storedNotes(projectPath).filter(
-          (one) => 'hash' in one && one.id !== added.id && one.qualifiedName === added.qualifiedName && one.file === added.file && one.kind === added.kind,
-        );
-        if (others.length > 0) {
-          info(`${added.qualifiedName} already has ${others.length === 1 ? 'note' : 'notes'} ${others.map((one) => one.id).join(', ')}. Use --replace <id> to replace one.`);
-        }
+      if (!options.replace && otherIds.length > 0) {
+        info(`${added.qualifiedName} already has ${otherIds.length === 1 ? 'note' : 'notes'} ${otherIds.join(', ')}. Use --replace <id> to replace one.`);
       }
     });
   });

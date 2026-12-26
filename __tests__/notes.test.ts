@@ -486,7 +486,8 @@ describe('note path and store security checks', () => {
         fs.chmodSync(nervuraHome(), 0o700);
       }
     } finally {
-      process.env.HOME = oldHome;
+      if (oldHome === undefined) delete process.env.HOME;
+      else process.env.HOME = oldHome;
     }
   });
 });
@@ -499,9 +500,9 @@ describe('replacing an existing note', () => {
 
     // Invalid replace ids fail without modifying stored notes.
     expect(() => addNote(cg, 'parseToken', 'Bad id.', undefined, undefined, 'deadbeef')).toThrow('No note has id deadbeef.');
-    expect(() => addNote(cg, 'parseToken', 'Empty id.', undefined, undefined, '')).toThrow('No note has id .');
+    expect(() => addNote(cg, 'parseToken', 'Empty id.', undefined, undefined, '')).toThrow('Give a note id with --replace.');
     expect(() => addProjectNote(project, 'Missing proj.', 'deadbeef')).toThrow('No note has id deadbeef.');
-    expect(() => addProjectNote(project, 'Empty proj.', '')).toThrow('No note has id .');
+    expect(() => addProjectNote(project, 'Empty proj.', '')).toThrow('Give a note id with --replace.');
     expect(() => addNote(cg, 'parseToken', 'Wrong kind.', undefined, undefined, oldProj.id)).toThrow(/project note; pass --project/);
     expect(() => addProjectNote(project, 'Wrong kind.', oldSym.id)).toThrow(/drop --project/);
     expect(() => addNote(cg, 'other', 'Wrong symbol.', undefined, undefined, oldSym.id)).toThrow(/is on parseToken/);
@@ -554,7 +555,8 @@ describe('replacing an existing note', () => {
       expect(newProj.text).toBe('New project rule.');
       expect(projOut).toContain(`Replaced note ${projId} with ${newProj.id}`);
     } finally {
-      process.env.HOME = oldHome;
+      if (oldHome === undefined) delete process.env.HOME;
+      else process.env.HOME = oldHome;
     }
   });
 });

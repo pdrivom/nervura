@@ -148,10 +148,30 @@ describe.runIf(process.platform !== 'win32')('plugin launcher', () => {
     fs.writeFileSync(symlinkTarget, '{"id":"9","text":"x","date":"d","name":"symSecret","qualifiedName":"symSecret","file":"src/secret.ts"}\n');
     fs.symlinkSync(symlinkTarget, path.join(notes, 'sym.jsonl'));
     expect(hook({}, read.replace('a.ts', 'secret.ts'), 'read')).toEqual(silent);
+    const writableNote = path.join(notes, 'writable.jsonl');
+    fs.writeFileSync(writableNote, '{"id":"10","text":"x","date":"d","name":"symWritable","qualifiedName":"symWritable","file":"src/writable.ts"}\n', { mode: 0o666 });
+    fs.chmodSync(writableNote, 0o666);
+    expect(hook({}, read.replace('a.ts', 'writable.ts'), 'read')).toEqual(silent);
     fs.chmodSync(notes, 0o777);
     expect(hook({}, read.replace('grep x', 'x\\nparseToken(y)'), 'read')).toEqual(silent);
     expect(fs.existsSync(notes)).toBe(true);
     fs.chmodSync(notes, 0o700);
+    // Symlinked notes/ or sessions/ directory is ignored silently for its events.
+    const realNotes = path.join(temp, 'real-notes');
+    fs.renameSync(notes, realNotes);
+    fs.symlinkSync(realNotes, notes);
+    expect(hook({}, read.replace('grep x', 'x\\nparseToken(y)'), 'read')).toEqual(silent);
+    fs.unlinkSync(notes);
+    fs.renameSync(realNotes, notes);
+    const sessions = path.join(env.HOME!, '.nervura', 'sessions');
+    const realSessions = path.join(temp, 'real-sessions');
+    fs.mkdirSync(realSessions);
+    fs.symlinkSync(realSessions, sessions);
+    expect(hook({}, '{}', 'stop')).toEqual(silent);
+    // A tampered sessions/ symlink does not suppress read note hooks.
+    fs.writeFileSync(path.join(notes, 'ok.jsonl'), '{"id":"11","text":"x","date":"d","name":"parseToken","qualifiedName":"parseToken","file":"src/b.ts"}\n');
+    expect(hook({}, read.replace('grep x', 'x\\nparseToken(y)'), 'read')).toEqual({ ...silent, stdout: 'ran grep-hook read\n' });
+    fs.unlinkSync(sessions);
   });
 
   it('keeps other accounts out of the folders it runs the program from', () => {

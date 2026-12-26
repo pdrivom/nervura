@@ -124,6 +124,24 @@ describe('session conclusions on Stop', () => {
     expect(extra).toContain("secret='[redacted]'");
     expect(extra).toContain('Basic [redacted]');
     expect(redactSecrets('Authorization: "Basic authentication is enabled"')).toBe('Authorization: "Basic authentication is enabled"');
+
+    // Escaped quotes, unclosed quotes, multiline quoted secrets, and ReDoS resistance.
+    const tricky = redactSecrets(
+      `password="abc\\"def real_secret_part"\n`
+      + `token: "unclosed secret value\n`
+      + `private_key = "line1\nline2"`,
+    );
+    expect(tricky).not.toContain('real_secret_part');
+    expect(tricky).not.toContain('unclosed secret value');
+    expect(tricky).not.toContain('line1');
+    expect(tricky).toContain('password="[redacted]"');
+    expect(tricky).toContain('token: "[redacted]');
+    expect(tricky).toContain('private_key = "[redacted]\nline2"');
+
+    const start = Date.now();
+    const longIdent = `${'secret_'.repeat(10_000)}x`;
+    expect(redactSecrets(longIdent)).toBe(longIdent);
+    expect(Date.now() - start).toBeLessThan(200);
   });
 
   it('keeps distinct hashed IDs for shared prefixes, derives deterministic fallback, skips corrupt lines, and keeps unmatched fences', () => {

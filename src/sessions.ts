@@ -44,10 +44,20 @@ export function redactSecrets(text: string): string {
     .replace(/\b(Authorization\s*[:=]\s*["']?Basic)\s+([A-Za-z0-9+/=-]{8,})/gi, (full, prefix: string, tok: string) =>
       /[A-Z0-9+/=]/.test(tok) ? `${prefix} [redacted]` : full)
     .replace(/(:\/\/[^:\s/@]*:)[^@\s/]+(@)/g, '$1[redacted]$2')
-    .replace(/(^|[^A-Za-z0-9_-])([A-Za-z0-9_-]*(?:password|passwd|secret|token|api[_-]?key|private[_-]?key)(?:[_-][A-Za-z0-9_-]*)?["']?\s*[:=]\s*)("[^"\n]{3,}"|'[^'\n]{3,}'|[^\s"',;}{]{3,})/gi, (_m, lead: string, key: string, val: string) => {
-      const q = val[0];
-      return q === '"' || q === "'" ? `${lead}${key}${q}[redacted]${q}` : `${lead}${key}[redacted]`;
-    });
+    .replace(
+      /(^|[^A-Za-z0-9_-])([A-Za-z0-9_-]+)(["']?\s*[:=]\s*)("(?:\\.|[^"\\\n]){3,}"|'(?:\\.|[^'\\\n]){3,}'|"(?:\\.|[^"\\\n]){3,}|'(?:\\.|[^'\\\n]){3,}|[^\s"',;}{]{3,})/gi,
+      (full, lead: string, ident: string, sep: string, val: string) => {
+        if (!/(?:password|passwd|secret|token|api[_-]?key|private[_-]?key)/i.test(ident)) return full;
+        const q = val[0];
+        if (q === '"' || q === "'") {
+          let bs = 0;
+          for (let i = val.length - 2; i >= 0 && val[i] === '\\'; i--) bs++;
+          const closed = val.length >= 2 && val[val.length - 1] === q && bs % 2 === 0;
+          return closed ? `${lead}${ident}${sep}${q}[redacted]${q}` : `${lead}${ident}${sep}${q}[redacted]`;
+        }
+        return `${lead}${ident}${sep}[redacted]`;
+      },
+    );
 }
 
 /** Drop closed fenced code blocks so summaries keep prose conclusions without eating unmatched tails. */

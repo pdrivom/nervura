@@ -29,6 +29,9 @@ function indexesDir(): string {
   return path.join(nervuraHome(), 'indexes');
 }
 
+const isOwnedPrivateDir = (stat: fs.Stats | undefined): stat is fs.Stats =>
+  !!stat?.isDirectory() && stat.uid === process.getuid?.() && (stat.mode & 0o022) === 0;
+
 /**
  * Whether only this user can have put something in `~/.nervura/<name>`. What
  * another account could write to may hold a link or an index of its making.
@@ -36,11 +39,21 @@ function indexesDir(): string {
 export function isPrivateFolder(name: string): boolean {
   if (process.platform === 'win32') return true;
   // The user may keep ~/.nervura itself elsewhere, through a link of their own.
-  const stats = [
-    fs.statSync(nervuraHome(), { throwIfNoEntry: false }),
-    fs.lstatSync(path.join(nervuraHome(), name), { throwIfNoEntry: false }),
-  ];
-  return stats.every((stat) => stat?.isDirectory() && stat.uid === process.getuid?.() && (stat.mode & 0o022) === 0);
+  return isOwnedPrivateDir(fs.statSync(nervuraHome(), { throwIfNoEntry: false }))
+    && isOwnedPrivateDir(fs.lstatSync(path.join(nervuraHome(), name), { throwIfNoEntry: false }));
+}
+
+function ensureOwnedPrivateDir(dir: string, follow: boolean): boolean {
+  const posix = process.platform !== 'win32';
+  if (posix) {
+    const stat = (follow ? fs.statSync : fs.lstatSync)(dir, { throwIfNoEntry: false });
+    if (stat) {
+      if (!isOwnedPrivateDir(stat)) return false;
+      if ((stat.mode & 0o077) !== 0) fs.chmodSync(dir, 0o700);
+    }
+  }
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  return true;
 }
 
 /**
@@ -53,25 +66,9 @@ export function isPrivateFolder(name: string): boolean {
  */
 export function ensurePrivateDir(name: string): boolean {
   const home = nervuraHome();
-  const dir = path.join(home, name);
-  const posix = process.platform !== 'win32';
-  if (posix) {
-    const homeStat = fs.statSync(home, { throwIfNoEntry: false });
-    if (homeStat) {
-      if (!homeStat.isDirectory() || homeStat.uid !== process.getuid?.() || (homeStat.mode & 0o022) !== 0) return false;
-      if ((homeStat.mode & 0o077) !== 0) fs.chmodSync(home, 0o700);
-    }
-  }
-  fs.mkdirSync(home, { recursive: true, mode: 0o700 });
-  if (posix) {
-    const dirStat = fs.lstatSync(dir, { throwIfNoEntry: false });
-    if (dirStat) {
-      if (!dirStat.isDirectory() || dirStat.uid !== process.getuid?.() || (dirStat.mode & 0o022) !== 0) return false;
-      if ((dirStat.mode & 0o077) !== 0) fs.chmodSync(dir, 0o700);
-    }
-  }
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  return isPrivateFolder(name);
+  return ensureOwnedPrivateDir(home, true)
+    && ensureOwnedPrivateDir(path.join(home, name), false)
+    && isPrivateFolder(name);
 }
 
 /** Make `~/.nervura/<name>` for this user alone, empty if another account could write to it. */
