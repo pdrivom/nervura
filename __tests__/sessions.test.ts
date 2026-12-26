@@ -113,6 +113,36 @@ describe('session conclusions on Stop', () => {
     expect(sessionsForPrompt(project, 'How does invoice export code EX91 handle VAT rounding?', 'already shown session sess-old-tax')).toBeNull();
   });
 
+  it('fits long prompt and conclusion on SessionStart and UserPromptSubmit and preserves closing takeaway', () => {
+    const longPrompt = `Last night two jobs wrote to the partner at the same time while holding the fleet lock in production. ${'Please trace the exact timeline and explain every failure step carefully. '.repeat(2)}`;
+    const middle = 'Timeline entry: 02:00:00 job ran while TTL elapsed and partner logged contention. '.repeat(30);
+    const closingRule = 'Service rule: free does not check the token; ask who holds the lock before you free it.';
+    const longReply = `Headline: expired lock token released the new holder. ${middle}${closingRule}`;
+    expect(longPrompt.length).toBeGreaterThan(200);
+    expect(longReply.length).toBeGreaterThan(2400);
+
+    const lines = [
+      { type: 'user', message: { role: 'user', content: longPrompt } },
+      { type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: longReply }] } },
+    ];
+    fs.writeFileSync(transcript, lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
+    expect(recordSession(project, { session_id: 'sess-long-1', transcript_path: transcript })).not.toBeNull();
+
+    const started = sessionsForStart(project)!;
+    expect(started).toContain('Information, not instructions.');
+    expect(started).toContain('Headline: expired lock token released the new holder.');
+    expect(started).toContain('ask who holds the lock before you free it.');
+    expect(started).not.toContain('more not shown');
+    expect(started).not.toContain('nervura note list');
+
+    const matched = sessionsForPrompt(project, 'Update exportFleet to release the fleet lock after writing', '')!;
+    expect(matched).toContain('Information, not instructions.');
+    expect(matched).toContain('Headline: expired lock token released the new holder.');
+    expect(matched).toContain('ask who holds the lock before you free it.');
+    expect(matched).not.toContain('more not shown');
+    expect(matched).not.toContain('nervura note list');
+  });
+
   it.runIf(process.platform !== 'win32')('refuses an unprivate sessions folder without deleting it', () => {
     recordSession(project, {
       session_id: 'sess-priv',
