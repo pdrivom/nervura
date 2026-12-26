@@ -289,3 +289,34 @@ export function isRebuildInProgress(root: string): boolean {
   const lock = readWriterLock(root, 'rebuild.pid');
   return !!lock && lock.pid !== process.pid && isProcessAlive(lock.pid);
 }
+
+/**
+ * Hold `rebuild.pid` and `writer.pid` around a full build (`init` or `index`).
+ * Acquires `rebuild.pid` first (so `beforeWriterLock` can stop a daemon before
+ * taking `writer.pid` without disconnected proxies reopening SQLite in the gap)
+ * and releases both in reverse order on success or failure.
+ */
+export async function withBuildLocks<T>(
+  projectRoot: string,
+  mode: string,
+  fn: () => Promise<T>,
+  options: {
+    rebuildTakenMessage: string;
+    beforeWriterLock?: () => Promise<void>;
+  },
+): Promise<T> {
+  const rebuild = tryAcquireWriterLock(projectRoot, mode, 'rebuild.pid');
+  if (rebuild.kind === 'taken') throw new Error(options.rebuildTakenMessage);
+  try {
+    await options.beforeWriterLock?.();
+    const writer = tryAcquireWriterLock(projectRoot, mode);
+    if (writer.kind === 'taken') throw new Error(writerLockHeldMessage(writer.existing, writer.pidPath));
+    try {
+      return await fn();
+    } finally {
+      releaseWriterLock(projectRoot);
+    }
+  } finally {
+    releaseWriterLock(projectRoot, 'rebuild.pid');
+  }
+}

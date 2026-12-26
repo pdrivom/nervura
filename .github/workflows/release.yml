@@ -1,8 +1,8 @@
 name: Release
 
 # Manually triggered ("Run workflow") to build all four platform kernels and
-# self-contained bundles, pin plugin/runtime.sha256, and create the GitHub
-# Release v<version>. Never publishes to npm.
+# self-contained bundles, pin plugin/runtime.sha256, create the GitHub Release
+# v<version>, and attest provenance after pushing. Never publishes to npm.
 on:
   workflow_dispatch:
     inputs:
@@ -16,6 +16,10 @@ on:
         type: boolean
         required: false
         default: true
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 permissions: {}
 
@@ -55,20 +59,17 @@ jobs:
           path: codegraph-kernel/prebuilds/
           if-no-files-found: error
 
-  release:
+  build:
     needs: kernel
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      contents: write
-      id-token: write
-      attestations: write
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     env:
       DRY_RUN: ${{ inputs.dry_run }}
-      DRAFT: ${{ inputs.draft }}
       GIT_REF: ${{ github.ref }}
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
     steps:
       - name: Require main branch for real releases
         run: |
@@ -80,8 +81,8 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.ref }}
-          persist-credentials: true
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
       - name: Verify version manifests match
         id: version
@@ -92,6 +93,8 @@ jobs:
             const read = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
             const pkg = read("package.json");
             const lock = read("package-lock.json");
+            const cargo = fs.readFileSync("codegraph-kernel/Cargo.toml", "utf8");
+            const cargoMatch = /^version\s*=\s*"([^"]+)"/m.exec(cargo);
             const versions = {
               "package.json": pkg.version,
               "package-lock.json": lock.version,
@@ -100,6 +103,7 @@ jobs:
               "plugin/plugin.json": read("plugin/plugin.json").version,
               "plugin/.claude-plugin/plugin.json": read("plugin/.claude-plugin/plugin.json").version,
               "plugin/.codex-plugin/plugin.json": read("plugin/.codex-plugin/plugin.json").version,
+              "codegraph-kernel/Cargo.toml": cargoMatch?.[1],
             };
             const v = versions["package.json"];
             if (typeof v !== "string" || !/^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/.test(v)) {
@@ -119,7 +123,12 @@ jobs:
         id: node
         run: |
           set -euo pipefail
-          echo "version=$(sed -n 's/^FROM node://p' runtime/Dockerfile)" >> "$GITHUB_OUTPUT"
+          NODE_VER="$(sed -n 's/^FROM node://p' runtime/Dockerfile)"
+          case "$NODE_VER" in
+            24.*) ;;
+            *) echo "::error::Unexpected bundled Node version in runtime/Dockerfile: $NODE_VER"; exit 1 ;;
+          esac
+          echo "version=$NODE_VER" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -144,53 +153,71 @@ jobs:
             ls -lh "$node_file"
           done
 
-      - name: Build bundles and pin plugin/runtime.sha256
+      - name: Build bundles and write SHA256SUMS.txt
         run: |
           set -euo pipefail
           for target in darwin-arm64 darwin-x64 linux-arm64 linux-x64; do
             bash scripts/build-bundle.sh "$target"
-            tar -tzf "release/nervura-${target}.tar.gz" | grep -qx "nervura-${target}/lib/kernel/codegraph-kernel.node"
+            tar -tzf "release/nervura-${target}.tar.gz" "nervura-${target}/lib/kernel/codegraph-kernel.node" >/dev/null
           done
-          (cd release && LC_ALL=C sha256sum nervura-darwin-arm64.tar.gz nervura-darwin-x64.tar.gz nervura-linux-arm64.tar.gz nervura-linux-x64.tar.gz) > plugin/runtime.sha256
-          cp plugin/runtime.sha256 release/SHA256SUMS.txt
-          cat plugin/runtime.sha256
+          (cd release && LC_ALL=C sha256sum nervura-darwin-arm64.tar.gz nervura-darwin-x64.tar.gz nervura-linux-arm64.tar.gz nervura-linux-x64.tar.gz) > release/SHA256SUMS.txt
+          cat release/SHA256SUMS.txt
 
-      - name: Upload dry-run bundles
-        if: inputs.dry_run
+      - name: Upload built bundles
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: nervura-bundles-dry-run
+          name: nervura-bundles
           path: |
             release/nervura-*.tar.gz
             release/SHA256SUMS.txt
           retention-days: 7
           if-no-files-found: error
 
-      - name: Refuse to overwrite existing tag
-        if: ${{ !inputs.dry_run }}
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
+  publish:
+    needs: build
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      DRAFT: ${{ inputs.draft }}
+      VERSION: ${{ needs.build.outputs.version }}
+      EXPECTED_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nervura-bundles
+          path: release
+
+      - name: Verify bundle checksums
         run: |
           set -euo pipefail
-          if [ -n "$(git ls-remote --tags origin "refs/tags/v${VERSION}")" ]; then
+          (cd release && LC_ALL=C sha256sum -c SHA256SUMS.txt)
+
+      - name: Commit runtime.sha256, tag, push, and create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ -n "$(git -c credential.helper='!gh auth git-credential' ls-remote --tags origin "refs/tags/v${VERSION}")" ]; then
             echo "::error::Tag v${VERSION} already exists on origin."
             exit 1
           fi
-
-      - name: Attest bundle artifacts
-        if: ${{ !inputs.dry_run }}
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: |
-            release/nervura-*.tar.gz
-            release/SHA256SUMS.txt
-
-      - name: Commit runtime.sha256, tag, and create release
-        if: ${{ !inputs.dry_run }}
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          set -euo pipefail
+          git -c credential.helper='!gh auth git-credential' fetch origin main --depth=1
+          REMOTE_MAIN="$(git rev-parse FETCH_HEAD)"
+          if [ "$REMOTE_MAIN" != "$EXPECTED_SHA" ]; then
+            echo "::error::origin/main moved during build ($EXPECTED_SHA -> $REMOTE_MAIN). Re-run Release from current main."
+            exit 1
+          fi
+          cp release/SHA256SUMS.txt plugin/runtime.sha256
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add plugin/runtime.sha256
@@ -199,8 +226,8 @@ jobs:
           fi
           COMMIT_SHA="$(git rev-parse HEAD)"
           git tag -a "v${VERSION}" -m "Nervura v${VERSION}" "$COMMIT_SHA"
-          git push origin HEAD:main
-          git push origin "refs/tags/v${VERSION}"
+          git -c credential.helper='!gh auth git-credential' push origin HEAD:main
+          git -c credential.helper='!gh auth git-credential' push origin "refs/tags/v${VERSION}"
           DRAFT_ARGS=()
           if [ "$DRAFT" = "true" ]; then
             DRAFT_ARGS=(--draft)
@@ -214,4 +241,15 @@ jobs:
             release/nervura-darwin-x64.tar.gz \
             release/nervura-linux-arm64.tar.gz \
             release/nervura-linux-x64.tar.gz \
+            release/SHA256SUMS.txt
+
+      # Emitted only after the push and release succeed, so failed runs never
+      # publish permanent provenance attestations for unreleased tarballs.
+      # Provenance subjects point at the build commit (github.sha), while the
+      # release tag points at the runtime.sha256 pin commit immediately after it.
+      - name: Attest bundle artifacts
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            release/nervura-*.tar.gz
             release/SHA256SUMS.txt

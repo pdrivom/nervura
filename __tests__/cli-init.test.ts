@@ -91,6 +91,19 @@ describe('nervura init --yes (#1578)', () => {
     expect(fs.existsSync(path.join(dir, 'writer.pid'))).toBe(false);
   });
 
+  it('releases rebuild.pid when writer.pid is held by a live process', () => {
+    const dir = makeIndexFolder(tempDir);
+    const writerPath = path.join(dir, 'writer.pid');
+    const writerLock = JSON.stringify({ pid: process.pid, mode: 'direct', startedAt: Date.now(), ready: true }) + '\n';
+    fs.writeFileSync(writerPath, writerLock);
+    const r = runCodegraph(['init', '--yes'], tempDir);
+    expect(r.status).toBe(1);
+    expect(r.stdout + r.stderr).toContain('Nervura writer lock held by');
+    expect(fs.readFileSync(writerPath, 'utf8')).toBe(writerLock);
+    expect(fs.existsSync(path.join(dir, 'rebuild.pid'))).toBe(false);
+    expect(fs.existsSync(path.join(dir, 'codegraph.db'))).toBe(false);
+  });
+
   it('prints help, and installs nothing, when run with no arguments', () => {
     const r = runCodegraph([], tempDir);
     expect(r.status).toBe(0);

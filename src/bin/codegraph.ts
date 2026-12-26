@@ -795,80 +795,77 @@ async function runInit(
     }
 
     makeIndexFolder(projectPath);
-    const { tryAcquireWriterLock, releaseWriterLock, writerLockHeldMessage } = await import('../mcp/writer-lock');
-    const rebuild = tryAcquireWriterLock(projectPath, 'init', 'rebuild.pid');
-    if (rebuild.kind === 'taken') throw new Error('Another index build is already in progress.');
-    let seededSummary: { from: string; filesChecked: number } | null = null;
-    try {
-      const writer = tryAcquireWriterLock(projectPath, 'init');
-      if (writer.kind === 'taken') throw new Error(writerLockHeldMessage(writer.existing, writer.pidPath));
-      try {
+    const { withBuildLocks } = await import('../mcp/writer-lock');
+    const outcome = await withBuildLocks<
+      | { kind: 'seeded'; from: string; filesChecked: number }
+      | { kind: 'initialized' }
+    >(
+      projectPath,
+      'init',
+      async () => {
         const seededFrom = seedWorktreeIndex(projectPath);
         if (seededFrom && isInitialized(projectPath)) {
           const { default: CodeGraph } = await loadCodeGraph();
           const cg = await CodeGraph.open(projectPath);
           try {
             const synced = await cg.sync();
-            seededSummary = { from: seededFrom, filesChecked: synced.filesChecked };
-          } finally {
-            cg.destroy();
-          }
-        } else {
-          if (hasSchemalessDb(projectPath)) {
-            clack.log.warn(`Found a codegraph.db without the nervura schema in ${getCodeGraphDir(projectPath)} (left by an interrupted init?) — rebuilding it.`);
-          }
-          const { default: CodeGraph, getDatabasePath } = await loadCodeGraph();
-          const cg = await CodeGraph.init(projectPath, { index: false });
-          try {
-            clack.log.success(`Initialized in ${projectPath}`);
-            // Indexing runs by default now. The legacy -i/--index flag is still
-            // accepted (so existing muscle memory and scripts don't break) but is a
-            // no-op — initializing always builds the initial index.
-            // Supervise the index: self-terminate if orphaned or wedged (#999).
-            // The DB + WAL paths let the liveness watchdog tell a slow store on
-            // degraded storage from a true wedge (#1231).
-            // A closure so we can re-run the exact same supervised, progress-rendered
-            // index if the user opts gitignored child repos in below (#1156).
-            const dbPath = getDatabasePath(projectPath);
-            const runIndex = async (): Promise<IndexResult> => {
-              const supervision = installCommandSupervision('init', { progressPaths: [dbPath, `${dbPath}-wal`] });
-              try {
-                if (options.verbose) {
-                  return await cg.indexAll({ onProgress: createVerboseProgress(), verbose: true });
-                }
-                process.stdout.write(`${colors.dim}${getGlyphs().rail}${colors.reset}\n`);
-                const progress = createShimmerProgress();
-                const r = await cg.indexAll({ onProgress: progress.onProgress });
-                await progress.stop();
-                return r;
-              } finally {
-                supervision.stop();
-              }
-            };
-            const result = await runIndex();
-            printIndexResult(clack, result, projectPath);
-
-            // An empty graph at a git super-repo usually means `.gitignore` excludes
-            // the child repos that hold the code — surface them and offer to opt in
-            // rather than leaving the user with a silent 0-node "Done". (#1156)
-            // Under --yes the offer prints its one-line opt-in snippet instead of
-            // prompting (same as a non-TTY run).
-            if (result.nodesCreated === 0) {
-              await offerIndexIgnoredRepos(clack, projectPath, runIndex, { interactive: !options.yes });
-            }
+            return { kind: 'seeded', from: seededFrom, filesChecked: synced.filesChecked };
           } finally {
             cg.destroy();
           }
         }
-      } finally {
-        releaseWriterLock(projectPath);
-      }
-    } finally {
-      releaseWriterLock(projectPath, 'rebuild.pid');
-    }
+        if (hasSchemalessDb(projectPath)) {
+          clack.log.warn(`Found a codegraph.db without the nervura schema in ${getCodeGraphDir(projectPath)} (left by an interrupted init?) — rebuilding it.`);
+        }
+        const { default: CodeGraph, getDatabasePath } = await loadCodeGraph();
+        const cg = await CodeGraph.init(projectPath, { index: false });
+        try {
+          clack.log.success(`Initialized in ${projectPath}`);
+          // Indexing runs by default now. The legacy -i/--index flag is still
+          // accepted (so existing muscle memory and scripts don't break) but is a
+          // no-op — initializing always builds the initial index.
+          // Supervise the index: self-terminate if orphaned or wedged (#999).
+          // The DB + WAL paths let the liveness watchdog tell a slow store on
+          // degraded storage from a true wedge (#1231).
+          // A closure so we can re-run the exact same supervised, progress-rendered
+          // index if the user opts gitignored child repos in below (#1156).
+          const dbPath = getDatabasePath(projectPath);
+          const runIndex = async (): Promise<IndexResult> => {
+            const supervision = installCommandSupervision('init', { progressPaths: [dbPath, `${dbPath}-wal`] });
+            try {
+              if (options.verbose) {
+                return await cg.indexAll({ onProgress: createVerboseProgress(), verbose: true });
+              }
+              process.stdout.write(`${colors.dim}${getGlyphs().rail}${colors.reset}\n`);
+              const progress = createShimmerProgress();
+              const r = await cg.indexAll({ onProgress: progress.onProgress });
+              await progress.stop();
+              return r;
+            } finally {
+              supervision.stop();
+            }
+          };
+          const result = await runIndex();
+          printIndexResult(clack, result, projectPath);
 
-    if (seededSummary) {
-      clack.log.success(`Copied the index of ${seededSummary.from} and brought it up to date (${seededSummary.filesChecked} files checked).`);
+          // An empty graph at a git super-repo usually means `.gitignore` excludes
+          // the child repos that hold the code — surface them and offer to opt in
+          // rather than leaving the user with a silent 0-node "Done". (#1156)
+          // Under --yes the offer prints its one-line opt-in snippet instead of
+          // prompting (same as a non-TTY run).
+          if (result.nodesCreated === 0) {
+            await offerIndexIgnoredRepos(clack, projectPath, runIndex, { interactive: !options.yes });
+          }
+          return { kind: 'initialized' };
+        } finally {
+          cg.destroy();
+        }
+      },
+      { rebuildTakenMessage: 'Another index build is already in progress.' },
+    );
+
+    if (outcome.kind === 'seeded') {
+      clack.log.success(`Copied the index of ${outcome.from} and brought it up to date (${outcome.filesChecked} files checked).`);
       clack.outro('Done');
       return;
     }
@@ -1054,25 +1051,11 @@ program
         process.exit(1);
       }
 
-      const { tryAcquireWriterLock, releaseWriterLock, writerLockHeldMessage } = await import('../mcp/writer-lock');
-      const rebuild = tryAcquireWriterLock(projectPath, 'rebuild', 'rebuild.pid');
-      if (rebuild.kind === 'taken') throw new Error('Another index rebuild is already in progress.');
-      try {
-        // A live MCP daemon keeps SQLite handles open. Verify it by its socket
-        // before stopping it so a stale pidfile can never signal another process.
-        // A lock left naming a process that isn't CodeGraph is cleared (#2770).
-        const { stopDaemonAt, daemonStopFailureMessage } = await import('../mcp/daemon-registry');
-        const realRoot = fs.realpathSync(projectPath);
-        const daemonStop = await stopDaemonAt(realRoot, { preserveUnverified: true });
-        if (daemonStop.outcome === 'unverified' || daemonStop.outcome === 'still-running') {
-          throw new Error(await daemonStopFailureMessage(realRoot, daemonStop));
-        }
-
-        // Keep the writer slot through recreation AND indexing. A reconnecting
-        // proxy/daemon must not open the replacement database halfway through.
-        const writer = tryAcquireWriterLock(projectPath, 'rebuild');
-        if (writer.kind === 'taken') throw new Error(writerLockHeldMessage(writer.existing, writer.pidPath));
-        try {
+      const { withBuildLocks } = await import('../mcp/writer-lock');
+      await withBuildLocks(
+        projectPath,
+        'rebuild',
+        async () => {
           const { default: CodeGraph, getDatabasePath } = await loadCodeGraph();
           // `index` is a FULL re-index — identical to a fresh `init`. RECREATE the
           // database from scratch (discard .codegraph/codegraph.db + its WAL) rather
@@ -1135,12 +1118,22 @@ program
             supervision.stop();
             cg.destroy();
           }
-        } finally {
-          releaseWriterLock(projectPath);
-        }
-      } finally {
-        releaseWriterLock(projectPath, 'rebuild.pid');
-      }
+        },
+        {
+          rebuildTakenMessage: 'Another index rebuild is already in progress.',
+          // A live MCP daemon keeps SQLite handles open. Verify it by its socket
+          // before stopping it so a stale pidfile can never signal another process.
+          // A lock left naming a process that isn't CodeGraph is cleared (#2770).
+          beforeWriterLock: async () => {
+            const { stopDaemonAt, daemonStopFailureMessage } = await import('../mcp/daemon-registry');
+            const realRoot = fs.realpathSync(projectPath);
+            const daemonStop = await stopDaemonAt(realRoot, { preserveUnverified: true });
+            if (daemonStop.outcome === 'unverified' || daemonStop.outcome === 'still-running') {
+              throw new Error(await daemonStopFailureMessage(realRoot, daemonStop));
+            }
+          },
+        },
+      );
     } catch (err) {
       // The rebuild now takes the write lock before it replaces the database,
       // so a busy lock is reported here instead of from indexAll's result.
