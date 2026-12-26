@@ -110,6 +110,20 @@ describe('session conclusions on Stop', () => {
     expect(redacted).toContain('redis://:[redacted]@cache.local:6379/0');
     expect(redacted).toContain('Basic [redacted]');
     expect(redactSecrets('Basic authentication is enabled for admin endpoints.')).toBe('Basic authentication is enabled for admin endpoints.');
+
+    // Quoted secrets with spaces, suffixed credential keys, and quoted Basic auth.
+    const extra = redactSecrets(
+      `password: "my secret pass" secret='another secret value' `
+      + `ACCESS_TOKEN_VALUE=tok_val_123 API_KEY_V2=key_v2_456 DB_PASSWORD_ALT=pw_alt_789 `
+      + `Authorization: "Basic dXNlcjpwYXNzMTIz"`,
+    );
+    for (const leaked of ['my secret pass', 'another secret value', 'tok_val_123', 'key_v2_456', 'pw_alt_789', 'dXNlcjpwYXNzMTIz']) {
+      expect(extra).not.toContain(leaked);
+    }
+    expect(extra).toContain('password: "[redacted]"');
+    expect(extra).toContain("secret='[redacted]'");
+    expect(extra).toContain('Basic [redacted]');
+    expect(redactSecrets('Authorization: "Basic authentication is enabled"')).toBe('Authorization: "Basic authentication is enabled"');
   });
 
   it('keeps distinct hashed IDs for shared prefixes, derives deterministic fallback, skips corrupt lines, and keeps unmatched fences', () => {
@@ -224,6 +238,32 @@ describe('session conclusions on Stop', () => {
       fs.chmodSync(dir, 0o700);
     }
     expect(storedSessions(project)).toHaveLength(1);
+
+    // Group/world-writable store file and symlink store file are ignored/refused.
+    const storeFile = path.join(dir, fs.readdirSync(dir).find((f) => f.endsWith('.jsonl'))!);
+    fs.chmodSync(storeFile, 0o666);
+    try {
+      expect(storedSessions(project)).toEqual([]);
+      expect(recordSession(project, { session_id: 'sess-3', last_assistant_message: 'Should not write through writable file.' })).toBeNull();
+    } finally {
+      fs.chmodSync(storeFile, 0o600);
+    }
+    const backup = path.join(temp, 'sessions-backup.jsonl');
+    fs.renameSync(storeFile, backup);
+    fs.symlinkSync(backup, storeFile);
+    try {
+      expect(storedSessions(project)).toEqual([]);
+      expect(recordSession(project, { session_id: 'sess-4', last_assistant_message: 'Should not follow symlink.' })).toBeNull();
+    } finally {
+      fs.unlinkSync(storeFile);
+      fs.renameSync(backup, storeFile);
+    }
+    expect(storedSessions(project)).toHaveLength(1);
+
+    // Pre-existing 0o755 sessions dir owned by this user is tightened to 0o700 on write.
+    fs.chmodSync(dir, 0o755);
+    expect(recordSession(project, { session_id: 'sess-5', last_assistant_message: 'Tightens sessions dir mode safely on write.' })).not.toBeNull();
+    expect(fs.statSync(dir).mode & 0o077).toBe(0);
   });
 
   it('removes stored sessions on uninstall', async () => {

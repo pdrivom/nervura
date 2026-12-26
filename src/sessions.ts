@@ -9,8 +9,8 @@
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { isAgentMessage, isCrossSessionMessage, isPrivateFolder, isTaskNotification, nervuraHome, stripSystemReminders } from './directory';
-import { readFileTail, readRegularFileSync } from './file-limits';
+import { ensurePrivateDir, isAgentMessage, isCrossSessionMessage, isPrivateFolder, isTaskNotification, nervuraHome, stripSystemReminders } from './directory';
+import { readFileTail, readPrivateFileSync } from './file-limits';
 import { matchByWords, oneLine, repositoryOf } from './notes';
 import { FileLock } from './utils';
 
@@ -41,9 +41,13 @@ export function redactSecrets(text: string): string {
     .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[redacted]')
     .replace(/\b(?:sk-[A-Za-z0-9_-]{16,}|(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{12,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|(?:AKIA|ASIA)[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,})\b/g, '[redacted]')
     .replace(/\b(Bearer)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '$1 [redacted]')
-    .replace(/\b(Authorization\s*[:=]\s*Basic)\s+[A-Za-z0-9+/=-]{8,}/gi, '$1 [redacted]')
+    .replace(/\b(Authorization\s*[:=]\s*["']?Basic)\s+([A-Za-z0-9+/=-]{8,})/gi, (full, prefix: string, tok: string) =>
+      /[A-Z0-9+/=]/.test(tok) ? `${prefix} [redacted]` : full)
     .replace(/(:\/\/[^:\s/@]*:)[^@\s/]+(@)/g, '$1[redacted]$2')
-    .replace(/(^|[^A-Za-z0-9_-])([A-Za-z0-9_-]*(?:password|passwd|secret(?:[_-][A-Za-z0-9_-]*)?|token|api[_-]?key|private[_-]?key)["']?\s*[:=]\s*["']?)[^\s"',;}{]{3,}/gi, '$1$2[redacted]');
+    .replace(/(^|[^A-Za-z0-9_-])([A-Za-z0-9_-]*(?:password|passwd|secret|token|api[_-]?key|private[_-]?key)(?:[_-][A-Za-z0-9_-]*)?["']?\s*[:=]\s*)("[^"\n]{3,}"|'[^'\n]{3,}'|[^\s"',;}{]{3,})/gi, (_m, lead: string, key: string, val: string) => {
+      const q = val[0];
+      return q === '"' || q === "'" ? `${lead}${key}${q}[redacted]${q}` : `${lead}${key}[redacted]`;
+    });
 }
 
 /** Drop closed fenced code blocks so summaries keep prose conclusions without eating unmatched tails. */
@@ -161,14 +165,15 @@ function extractSessionConclusion(input: Record<string, unknown>): { id: string;
   return { id, prompt: cleanedPrompt, summary };
 }
 
-function readStore(file: string): SessionRecord[] {
-  let text: string;
+function readStore(file: string): SessionRecord[] | null {
+  let text: string | null;
   try {
-    text = readRegularFileSync(file, 'utf8');
+    text = readPrivateFileSync(file);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw err;
   }
+  if (text === null) return null;
   const out: SessionRecord[] = [];
   for (const line of text.split('\n')) {
     if (!line.trim()) continue;
@@ -185,13 +190,7 @@ function readStore(file: string): SessionRecord[] {
 export function recordSession(cwd: string, input: Record<string, unknown>): SessionRecord | null {
   const extracted = extractSessionConclusion(input);
   if (!extracted) return null;
-  if (process.platform !== 'win32') {
-    const homeStat = fs.statSync(nervuraHome(), { throwIfNoEntry: false });
-    if (homeStat && (!homeStat.isDirectory() || homeStat.uid !== process.getuid?.() || (homeStat.mode & 0o022) !== 0)) return null;
-  }
-  const folder = path.join(nervuraHome(), 'sessions');
-  fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
-  if (!isPrivateFolder('sessions')) return null;
+  if (!ensurePrivateDir('sessions')) return null;
   const file = storeOf(repositoryOf(cwd).repository);
   const record: SessionRecord = { ...extracted, date: new Date().toISOString().slice(0, 10) };
   const lock = new FileLock(`${file}.lock`);
@@ -202,7 +201,9 @@ export function recordSession(cwd: string, input: Record<string, unknown>): Sess
     }
   }
   try {
-    const kept = [...readStore(file).filter((item) => item.id !== record.id), record].slice(-MAX_SESSIONS);
+    const existing = readStore(file);
+    if (existing === null) return null;
+    const kept = [...existing.filter((item) => item.id !== record.id), record].slice(-MAX_SESSIONS);
     const draft = `${file}.${crypto.randomBytes(6).toString('hex')}.tmp`;
     try {
       fs.writeFileSync(draft, kept.map((item) => `${JSON.stringify(item)}\n`).join(''), { mode: 0o600, flag: 'wx' });
@@ -219,7 +220,9 @@ export function recordSession(cwd: string, input: Record<string, unknown>): Sess
 
 /** Recorded sessions for this repository, newest first. Empty if unprivate or absent. */
 export function storedSessions(projectRoot: string): SessionRecord[] {
-  return isPrivateFolder('sessions') ? readStore(storeOf(repositoryOf(projectRoot).repository)).reverse() : [];
+  if (!isPrivateFolder('sessions')) return [];
+  const sessions = readStore(storeOf(repositoryOf(projectRoot).repository));
+  return sessions ? sessions.reverse() : [];
 }
 
 const describeSession = (rec: SessionRecord): string =>

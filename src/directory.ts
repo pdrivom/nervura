@@ -43,6 +43,37 @@ export function isPrivateFolder(name: string): boolean {
   return stats.every((stat) => stat?.isDirectory() && stat.uid === process.getuid?.() && (stat.mode & 0o022) === 0);
 }
 
+/**
+ * Ensure `~/.nervura/<name>` exists and is private to this user without ever
+ * deleting its contents (unlike `makePrivateFolder`). Checks `~/.nervura`
+ * before creating `<name>` so a foreign or group/world-writable home dir is
+ * never modified. Refuses folders writable by other accounts; tightens
+ * owner-only writable folders that are group/world-readable (e.g. `0o755`) to
+ * `0o700`.
+ */
+export function ensurePrivateDir(name: string): boolean {
+  const home = nervuraHome();
+  const dir = path.join(home, name);
+  const posix = process.platform !== 'win32';
+  if (posix) {
+    const homeStat = fs.statSync(home, { throwIfNoEntry: false });
+    if (homeStat) {
+      if (!homeStat.isDirectory() || homeStat.uid !== process.getuid?.() || (homeStat.mode & 0o022) !== 0) return false;
+      if ((homeStat.mode & 0o077) !== 0) fs.chmodSync(home, 0o700);
+    }
+  }
+  fs.mkdirSync(home, { recursive: true, mode: 0o700 });
+  if (posix) {
+    const dirStat = fs.lstatSync(dir, { throwIfNoEntry: false });
+    if (dirStat) {
+      if (!dirStat.isDirectory() || dirStat.uid !== process.getuid?.() || (dirStat.mode & 0o022) !== 0) return false;
+      if ((dirStat.mode & 0o077) !== 0) fs.chmodSync(dir, 0o700);
+    }
+  }
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  return isPrivateFolder(name);
+}
+
 /** Make `~/.nervura/<name>` for this user alone, empty if another account could write to it. */
 export function makePrivateFolder(name: string): string {
   const dir = path.join(nervuraHome(), name);

@@ -141,6 +141,17 @@ describe.runIf(process.platform !== 'win32')('plugin launcher', () => {
     fs.chmodSync(path.join(env.HOME!, '.nervura', 'runtime'), 0o777);
     expect([hook(), hook({}, read, 'read'), hook({}, '{}', 'session')]).toEqual([silent, silent, silent]);
     expect(fs.statSync(path.join(env.HOME!, '.nervura', 'runtime')).mode & 0o777).toBe(0o777);
+    fs.chmodSync(path.join(env.HOME!, '.nervura', 'runtime'), 0o700);
+    // Writable notes dir or symlink/writable note file is ignored silently without deleting notes.
+    fs.writeFileSync(runtime + '/' + installed, '#!/bin/sh\necho "ran $*"\n', { mode: 0o755 });
+    const symlinkTarget = path.join(temp, 'outside-notes.jsonl');
+    fs.writeFileSync(symlinkTarget, '{"id":"9","text":"x","date":"d","name":"symSecret","qualifiedName":"symSecret","file":"src/secret.ts"}\n');
+    fs.symlinkSync(symlinkTarget, path.join(notes, 'sym.jsonl'));
+    expect(hook({}, read.replace('a.ts', 'secret.ts'), 'read')).toEqual(silent);
+    fs.chmodSync(notes, 0o777);
+    expect(hook({}, read.replace('grep x', 'x\\nparseToken(y)'), 'read')).toEqual(silent);
+    expect(fs.existsSync(notes)).toBe(true);
+    fs.chmodSync(notes, 0o700);
   });
 
   it('keeps other accounts out of the folders it runs the program from', () => {

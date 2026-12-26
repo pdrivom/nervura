@@ -7,6 +7,7 @@ import { execFile, execFileSync } from 'child_process';
 import { promisify } from 'util';
 import CodeGraph from '../src/index';
 import { getDatabasePath } from '../src/db';
+import { nervuraHome } from '../src/directory';
 import { FileLock } from '../src/utils';
 import { ToolHandler } from '../src/mcp/tools';
 import { addNote, addProjectNote, describeNote, readNotes, removeNote, storedNotes } from '../src/notes';
@@ -418,4 +419,74 @@ it('shows a note on a caller in the same file when exploring its callee', async 
   addNote(cg, 'parseToken', 'Trims whitespace.');
   const answer = await explore(cg, 'parseToken');
   expect(answer).toMatch(/Trims whitespace\.[^]*Returns days\./);
+});
+
+describe('note path and store security checks', () => {
+  it('refuses symlink escapes and oversize files in linesOnDisk', async () => {
+    const outside = path.join(temp, 'outside.ts');
+    fs.writeFileSync(outside, 'export const secret = 1;\n');
+    write(project, 'export function ok() { return 1; }\n');
+    const cg = await index(project);
+    const node = cg.getNodesByName('ok')[0]!;
+    const { linesOnDisk } = await import('../src/notes');
+
+    fs.symlinkSync(outside, path.join(project, 'link.ts'));
+    expect(linesOnDisk(project, { ...node, filePath: 'link.ts' })).toBeNull();
+    expect(linesOnDisk(project, { ...node, filePath: '../outside.ts' })).toBeNull();
+
+    const big = path.join(project, 'big.ts');
+    fs.writeFileSync(big, 'a'.repeat(4 * 1024 * 1024 + 16));
+    expect(linesOnDisk(project, { ...node, filePath: 'big.ts' })).toBeNull();
+  });
+
+  it.runIf(process.platform !== 'win32')('ignores symlink or writable store files and does not create notes/ inside a writable home dir', () => {
+    const oldHome = process.env.HOME;
+    const fakeHome = path.join(temp, 'home');
+    fs.mkdirSync(fakeHome);
+    process.env.HOME = fakeHome;
+    try {
+      const added = addProjectNote(project, 'Keep this project note safe.');
+      const notesDir = path.join(nervuraHome(), 'notes');
+      const storeFile = path.join(notesDir, fs.readdirSync(notesDir).find((f) => f.endsWith('.jsonl'))!);
+
+      // Group/world-writable store file is ignored on read and refused on write.
+      fs.chmodSync(storeFile, 0o666);
+      try {
+        expect(storedNotes(project)).toEqual([]);
+        expect(() => addProjectNote(project, 'Should not overwrite.')).toThrow(/not a private regular file/);
+      } finally {
+        fs.chmodSync(storeFile, 0o600);
+      }
+      expect(storedNotes(project)).toMatchObject([{ id: added.id }]);
+
+      // Symlink replacing the store file is ignored on read and refused on write.
+      const backup = path.join(temp, 'notes-backup.jsonl');
+      fs.renameSync(storeFile, backup);
+      fs.symlinkSync(backup, storeFile);
+      try {
+        expect(storedNotes(project)).toEqual([]);
+        expect(() => addProjectNote(project, 'Should not follow symlink.')).toThrow(/not a private regular file/);
+      } finally {
+        fs.unlinkSync(storeFile);
+        fs.renameSync(backup, storeFile);
+      }
+
+      // Group/world-readable (0o755) notes dir owned by this user is tightened to 0o700 on write.
+      fs.chmodSync(notesDir, 0o755);
+      addProjectNote(project, 'Tightens directory mode.');
+      expect(fs.statSync(notesDir).mode & 0o077).toBe(0);
+
+      // A world-writable ~/.nervura without notes/ must not have notes/ created inside it.
+      fs.rmSync(notesDir, { recursive: true, force: true });
+      fs.chmodSync(nervuraHome(), 0o777);
+      try {
+        expect(() => addProjectNote(project, 'Refused before mkdir.')).toThrow(/Another account could write/);
+        expect(fs.existsSync(notesDir)).toBe(false);
+      } finally {
+        fs.chmodSync(nervuraHome(), 0o700);
+      }
+    } finally {
+      process.env.HOME = oldHome;
+    }
+  });
 });

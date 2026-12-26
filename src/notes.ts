@@ -10,14 +10,14 @@
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { canonicalProjectRoot, isPrivateFolder, nervuraHome } from './directory';
-import { readRegularFileSync } from './file-limits';
+import { canonicalProjectRoot, ensurePrivateDir, isPrivateFolder, nervuraHome } from './directory';
+import { readPrivateFileSync, readSourceText } from './file-limits';
 import { fileDrift } from './graph/file-drift';
 import { wholeNamePattern } from './graph/symbol-references';
 import { gitCommonDir } from './sync/worktree';
 import { isRegisteredWorktree } from './sync/worktree-seed';
 import type { FileRecord, Node } from './types';
-import { FileLock, isConfigLeafNode, plainName, plainPath } from './utils';
+import { FileLock, isConfigLeafNode, plainName, plainPath, validatePathWithinRoot } from './utils';
 
 /** A note is a hint in an answer, so it is one short paragraph. */
 export const MAX_NOTE_CHARS = 300;
@@ -75,14 +75,15 @@ function storeOf(repository: string): string {
   return path.join(nervuraHome(), 'notes', `${path.basename(repository).replace(/[^\w.-]/g, '_')}-${id}.jsonl`);
 }
 
-function readStore(file: string): Note[] {
-  let text: string;
+function readStore(file: string): Note[] | null {
+  let text: string | null;
   try {
-    text = readRegularFileSync(file, 'utf8');
+    text = readPrivateFileSync(file);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw err;
   }
+  if (text === null) return null;
   try {
     return text.split('\n').filter(Boolean).map((line) => JSON.parse(line) as Note);
   } catch {
@@ -92,16 +93,19 @@ function readStore(file: string): Note[] {
 
 /** The repository's notes, newest first. None when another account could have written them. */
 export function storedNotes(projectRoot: string): Note[] {
-  return isPrivateFolder('notes') ? readStore(storeOf(repositoryOf(projectRoot).repository)).reverse() : [];
+  if (!isPrivateFolder('notes')) return [];
+  const notes = readStore(storeOf(repositoryOf(projectRoot).repository));
+  return notes ? notes.reverse() : [];
 }
 
 /** Every repository's notes, for `nervura uninstall` to say what it deletes. */
 export function countNotes(): number {
   const folder = path.join(nervuraHome(), 'notes');
-  if (!fs.existsSync(folder)) return 0;
+  if (!fs.existsSync(folder) || !isPrivateFolder('notes')) return 0;
   return fs.readdirSync(folder).filter((name) => name.endsWith('.jsonl')).reduce((sum, name) => {
     try {
-      return sum + readRegularFileSync(path.join(folder, name), 'utf8').split('\n').filter(Boolean).length;
+      const text = readPrivateFileSync(path.join(folder, name));
+      return text === null ? sum : sum + text.split('\n').filter(Boolean).length;
     } catch {
       return sum; // a file that cannot be read must not keep Nervura on the computer
     }
@@ -123,13 +127,15 @@ function acquireSoon(lock: FileLock, file: string): void {
 
 function changeStore<T>(projectRoot: string, change: (notes: Note[]) => { notes: Note[]; result: T }): T {
   const file = storeOf(repositoryOf(projectRoot).repository);
-  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   // Refused, never emptied as an index folder is: notes cannot be rebuilt.
-  if (!isPrivateFolder('notes')) throw new Error(`Another account could write to ${path.dirname(file)}. Take that permission away first (chmod go-w).`);
+  // Checked before creating notes/ so a foreign ~/.nervura is never touched.
+  if (!ensurePrivateDir('notes')) throw new Error(`Another account could write to ${path.dirname(file)}. Take that permission away first (chmod go-w).`);
   const lock = new FileLock(`${file}.lock`);
   acquireSoon(lock, file);
   try {
-    const { notes, result } = change(readStore(file));
+    const existing = readStore(file);
+    if (existing === null) throw new Error(`${file} is not a private regular file owned by your account.`);
+    const { notes, result } = change(existing);
     const draft = `${file}.${crypto.randomBytes(6).toString('hex')}.tmp`;
     try {
       fs.writeFileSync(draft, notes.map((note) => `${JSON.stringify(note)}\n`).join(''), { mode: 0o600, flag: 'wx' });
@@ -153,7 +159,10 @@ const hashOf = (lines: readonly string[]): string =>
 
 export function linesOnDisk(projectRoot: string, node: Node): string[] | null {
   try {
-    return readRegularFileSync(path.join(projectRoot, node.filePath), 'utf8').split(/\r?\n/);
+    const safePath = validatePathWithinRoot(projectRoot, node.filePath);
+    if (!safePath) return null;
+    const text = readSourceText(safePath, 'utf8');
+    return text === null ? null : text.split(/\r?\n/);
   } catch {
     return null;
   }

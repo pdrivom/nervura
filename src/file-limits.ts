@@ -85,6 +85,32 @@ export function readRegularFileSync(file: string, encoding?: BufferEncoding): st
 }
 
 /**
+ * Read a private regular file owned by this user and not group/world writable,
+ * without following a trailing symlink (`O_NOFOLLOW`) or blocking on a FIFO
+ * (`O_NONBLOCK`). Throws `ENOENT` when absent so callers can treat missing files
+ * as empty; returns `null` for symlinks, non-regular files, foreign owners, or
+ * group/world-writable files.
+ */
+export function readPrivateFileSync(file: string): string | null {
+  let fd: number;
+  try {
+    fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0) | (fs.constants.O_NOFOLLOW ?? 0));
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === 'ELOOP' || code === 'ENOTSUP') return null;
+    throw err;
+  }
+  try {
+    const stats = fs.fstatSync(fd);
+    if (!stats.isFile()) return null;
+    if (process.platform !== 'win32' && (stats.uid !== process.getuid?.() || (stats.mode & 0o022) !== 0)) return null;
+    return fs.readFileSync(fd, 'utf-8');
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/**
  * `fs.writeFileSync` for the same kind of name: it replaces a regular file's
  * text, or creates the file. Opening a FIFO to write waits for a reader as
  * opening it to read waits for a writer, so a reader that writes its file back
