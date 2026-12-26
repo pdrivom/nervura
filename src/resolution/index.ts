@@ -828,9 +828,11 @@ export class ReferenceResolver {
   }
 
   /**
-   * Clear internal caches
+   * Clear edge- and resolution-derived caches while preserving immutable
+   * node, file, and filesystem caches (used between resolution passes on an
+   * unchanged set of files and definitions).
    */
-  clearCaches(): void {
+  clearEdgeCaches(): void {
     this.mocklessContext = null;
     this.mocklessBase = null;
     this.manualMocks = undefined;
@@ -838,39 +840,14 @@ export class ReferenceResolver {
     this.classExpressionFreeBases = new WeakMap();
     this.classExpressionIndex = undefined;
     this.classExpressionOnlyNameSet = null;
-    this.nodeCache.clear();
-    this.namedLookups.clear();
-    this.fileCache.clear();
     this.importMappingCache.clear();
     this.reExportCache.clear();
-    this.nameCache.clear();
-    this.lowerNameCache.clear();
-    this.qualifiedNameCache.clear();
-    this.fileLinesCache.clear();
-    this.nodeByIdCache.clear();
     this.methodMatchCache.clear();
     this.methodOwnerIndexCache.clear();
     this.supertypeMemo.clear();
     this.supertypeNodeMemo.clear();
     this.superclassNodeMemo.clear();
     this.supertypeGen++;
-    this.nodesByKindCache.clear();
-    this.fileExistsMemo.clear();
-    this.fileContainsMemo.clear();
-    this.manifestScopes.clear();
-    this.installedPackages.clear();
-    this.directoryListings.clear();
-    this.searchedModules.clear();
-    this.realModulesDirs.clear();
-    this.ownPackageNames = null;
-    this.phpWebRoots = null;
-    this.installedNames.clear();
-    this.knownNames = null;
-    this.knownLowerNames = null;
-    this.knownFiles = null;
-    this.goModules = null;
-    this.goPackageDirs.clear();
-    this.cachesWarmed = false;
     this.pythonFileBindings = null;
     // The import-resolver's and name-matcher's per-context memos assume the
     // same stable window as the caches above — drop them together.
@@ -894,6 +871,38 @@ export class ReferenceResolver {
       clearPythonOverloadMemos(this.context);
       clearDeclaredDependencies(this.context);
     }
+  }
+
+  /**
+   * Clear internal caches
+   */
+  clearCaches(): void {
+    this.clearEdgeCaches();
+    this.nodeCache.clear();
+    this.namedLookups.clear();
+    this.fileCache.clear();
+    this.nameCache.clear();
+    this.lowerNameCache.clear();
+    this.qualifiedNameCache.clear();
+    this.fileLinesCache.clear();
+    this.nodeByIdCache.clear();
+    this.nodesByKindCache.clear();
+    this.fileExistsMemo.clear();
+    this.fileContainsMemo.clear();
+    this.manifestScopes.clear();
+    this.installedPackages.clear();
+    this.directoryListings.clear();
+    this.searchedModules.clear();
+    this.realModulesDirs.clear();
+    this.ownPackageNames = null;
+    this.phpWebRoots = null;
+    this.installedNames.clear();
+    this.knownNames = null;
+    this.knownLowerNames = null;
+    this.knownFiles = null;
+    this.goModules = null;
+    this.goPackageDirs.clear();
+    this.cachesWarmed = false;
   }
 
   /**
@@ -2626,7 +2635,7 @@ export class ReferenceResolver {
       unresolved,
       stats: { total: deferred.length, resolved: resolved.length, unresolved: unresolved.length, byMethod: {} },
     }, createYielder());
-    if (count > 0) this.clearCaches();
+    if (count > 0) this.clearEdgeCaches();
     return count;
   }
 
@@ -2673,7 +2682,7 @@ export class ReferenceResolver {
     // Read fresh edges (the main pass built the implements/extends edges after
     // these refs were deferred). matchDottedCallChain now resolves a method on a
     // supertype via context.getSupertypes -> resolveMethodOnType's conformance walk.
-    this.clearCaches();
+    this.clearEdgeCaches();
     // This post-pass runs synchronously on the indexer's main thread; yield
     // periodically so the #850 liveness watchdog heartbeat can fire on a repo
     // with many deferred chained calls (#1091).

@@ -12,6 +12,7 @@ import { filesChangedSinceIndexed } from '../graph/file-drift';
 import { type ReferenceReadOptions, collectReferenceSites, memberContainer, wholeNamePattern, type ReferenceSite } from '../graph/symbol-references';
 import { buildTypeHierarchy } from '../graph/type-hierarchy';
 import { CALLABLE_KINDS } from './explore-one-symbol';
+import { createFieldChainBudget, resolveTsFieldChainTarget } from '../resolution/ts-field-chain';
 import { CALL_KINDS, clip, groupBy, listLine, MOVED_RESERVE_CHARS, shortName, type OutlineContext } from './explore-outline';
 import { askedNames, isConfigNode } from './explore-targets';
 
@@ -203,23 +204,63 @@ export function findCallers(ctx: OutlineContext, definitions: readonly Node[]): 
   for (const words of receiversById.values()) for (const word of words) definitionsByReceiver.set(word, (definitionsByReceiver.get(word) ?? 0) + 1);
   const mentions: ReferenceReadOptions['mentions'] = new Map();
 
+  // Bounded on-demand TS/JS field-chain resolution (`app.cursor.reset()`, `this.app.cursor.reset()`).
+  const tsLanguages = new Set(['typescript', 'tsx', 'javascript', 'jsx']);
+  const fieldChainBudget = createFieldChainBudget();
+  const hasTsMethod = definitions.some((d) => d.kind === 'method' && tsLanguages.has(d.language));
+  const fieldChainHits = new Map<string, Site[]>();
+  if (hasTsMethod && unplaced.size > 0) {
+    for (const [site, written] of [...unplaced]) {
+      if (fieldChainBudget.refsRemaining <= 0) break;
+      const matched = resolveTsFieldChainTarget(cg, site.filePath, site.line, written, definitions, readLines, fieldChainBudget);
+      if (!matched) continue;
+      const hits = fieldChainHits.get(matched.id) ?? [];
+      hits.push({ ...site, guess: false });
+      fieldChainHits.set(matched.id, hits);
+      unplaced.delete(site);
+    }
+  }
+
   const sitesOf = (def: Node): { sites: Site[]; imported: string[] } => {
     // An overridden definition may go by another name (a constructor's), whose mentions are its own.
     const found = collectReferenceSites(cg, def, { readLines, unlinkedLimit: 0, maxScannedFiles: 200, mentions: def.name === definitions[0]!.name ? mentions : undefined }).sites
       .filter((site) => !(site.owner && isConfigNode(site.owner)));
     const isImport = (site: ReferenceSite) => site.relation === 'imports' || site.relation === 'exports';
-    const sites = found.filter((site) => !isImport(site)).map((site): Site => ({
-      filePath: site.filePath,
-      line: site.line || (site.owner?.startLine ?? 1),
-      owner: site.owner?.kind === 'file' ? null : site.owner,
-      // Without a link only the wording says so, and two packages can both be called `subtle`.
-      guess: site.edge ? isGuess(site.edge) : true,
-      confidence: confidenceOf(site.edge),
-      named: site.relation !== 'calls' && site.relation !== 'instantiates',
-    }));
+    const sites = found.filter((site) => !isImport(site)).map((site): Site => {
+      const line = site.line || (site.owner?.startLine ?? 1);
+      let guess = site.edge ? isGuess(site.edge) : true;
+      // Upgrade a heuristic TS field-chain edge to confident only when on-demand resolution proves this exact target.
+      if (guess && hasTsMethod && site.edge && fieldChainBudget.refsRemaining > 0) {
+        const refName = typeof site.edge.metadata?.refName === 'string' ? site.edge.metadata.refName : '';
+        const sourceLine = readLines(site.filePath)?.[line - 1];
+        const written = writtenOnLine(
+          { fromNodeId: site.edge.source, referenceName: refName, referenceKind: 'calls', line, column: site.edge.column ?? 0, filePath: site.filePath, language: def.language },
+          def.name,
+          sourceLine,
+        );
+        const matched = resolveTsFieldChainTarget(cg, site.filePath, line, written, definitions, readLines, fieldChainBudget);
+        if (matched?.id === def.id) guess = false;
+      }
+      return {
+        filePath: site.filePath,
+        line,
+        owner: site.owner?.kind === 'file' ? null : site.owner,
+        // Without a link only the wording says so, and two packages can both be called `subtle`.
+        guess,
+        confidence: confidenceOf(site.edge),
+        named: site.relation !== 'calls' && site.relation !== 'instantiates',
+      };
+    });
+    const placed = new Set(sites.map((site) => `${site.filePath}:${site.line}`));
+    for (const site of fieldChainHits.get(def.id) ?? []) {
+      const key = `${site.filePath}:${site.line}`;
+      if (!placed.has(key)) {
+        sites.push(site);
+        placed.add(key);
+      }
+    }
     // A call the resolver gave up on, on a receiver it tied to this definition elsewhere and to no other one.
     const receivers = new Set([...(receiversById.get(def.id) ?? [])].filter((word) => definitionsByReceiver.get(word) === 1));
-    const placed = new Set(sites.map((site) => `${site.filePath}:${site.line}`));
     for (const [site, written] of unplaced) {
       const isPlaced = placed.has(`${site.filePath}:${site.line}`);
       if (!isPlaced && !receivers.has(receiverOf(written) ?? '')) continue;
