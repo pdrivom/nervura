@@ -3202,6 +3202,12 @@ async function withNotes(pathArg: string | undefined, run: (cg: import('../index
   }
 }
 
+function isTransientSyncLock(err: unknown): boolean {
+  if (err instanceof LockUnavailableError) return true;
+  const sqliteCode = (err as { sqliteCode?: unknown } | null)?.sqliteCode;
+  return sqliteCode === 'SQLITE_BUSY' || sqliteCode === 'SQLITE_LOCKED';
+}
+
 /** A note is often written right after edits a server is still reading. Returns why the index could not be updated. */
 async function syncForNote(pathArg: string | undefined): Promise<string | undefined> {
   const projectPath = resolveProjectPath(pathArg);
@@ -3213,7 +3219,7 @@ async function syncForNote(pathArg: string | undefined): Promise<string | undefi
       try { await cg.sync(); } finally { cg.destroy(); }
       return;
     } catch (err) {
-      if (!(err instanceof LockUnavailableError) || Date.now() > end) return err instanceof Error ? err.message : String(err);
+      if (!isTransientSyncLock(err) || Date.now() > end) return err instanceof Error ? err.message : String(err);
     }
   }
 }
@@ -3225,7 +3231,7 @@ note
   .option('-p, --path <path>', 'Project path')
   .option('-f, --file <file>', 'The file that defines it, when several symbols share the name')
   .action(async (symbol: string, text: string | undefined, options: { path?: string; file?: string; project?: boolean }) => {
-    const syncError = options.project ? undefined : await syncForNote(options.path);
+    const syncError = !options.project && text !== undefined ? await syncForNote(options.path) : undefined;
     await withNotes(options.path, (cg, projectPath, notes) => {
       if (options.project) {
         if (text !== undefined) throw new Error('With --project, give the text of the note alone, in quotes.');

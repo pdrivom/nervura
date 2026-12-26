@@ -181,13 +181,15 @@ function lineOf(project: Project, node: Node, hash: string): number | null {
   const changed = fileDrift(project, node.filePath) !== 'current';
   const indent = (line: string) => line.length - line.trimStart().length;
   // A line added at the end of a function leaves the text above it as it was, where indentation ends one and
-  // where a body without braces goes on with `.call()`. A comment ends nothing. A callback inside such a chain is
-  // marked too, until the index has seen the edit.
-  const comment = node.language === 'python' ? /^\s*(?:#|$)/ : /^\s*(?:\/\/|$)/;
-  const more = node.language === 'python' || node.language === 'scala' ? /\S/ : /^\s*(?:[?&]?\.(?!\.)|\?:)/;
+  // where a body without braces goes on with `.call()`, `?.call()`, or `?:`. A comment ends nothing.
+  const comment = node.language === 'python' || node.language === 'ruby' ? /^\s*(?:#|$)/ : /^\s*(?:\/\/|$)/;
+  const byIndent = node.language === 'python' || node.language === 'scala';
   const goesOn = (start: number) => {
-    const next = changed && lines.slice(start - 1 + length).find((line) => !comment.test(line));
-    return !!next && more.test(next) && indent(next) > indent(lines[start - 1]!);
+    if (!changed) return false;
+    const next = lines.slice(start - 1 + length).find((line) => !comment.test(line)) ?? '';
+    if (byIndent && indent(next) > indent(lines[start - 1]!)) return true;
+    const tail = lines[start - 1 + length - 1] ?? '';
+    return !/[};]\s*(?:\/\/.*)?$/.test(tail) && /^\s*(?:[?&]?\.(?!\.)|\?:)/.test(next);
   };
   const isAt = (start: number) => start > 0 && hashOf(lines.slice(start - 1, start - 1 + length)) === hash && !goesOn(start);
   if (isAt(node.startLine)) return node.startLine;

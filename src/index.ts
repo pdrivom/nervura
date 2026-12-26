@@ -1248,6 +1248,7 @@ export class CodeGraph {
       try {
         this.fileLock.acquire();
       } catch (err) {
+        if ((err as NodeJS.ErrnoException).code) throw err;
         throw new LockUnavailableError(
           `Sync could not acquire the file lock; retry when the index is available. ${err instanceof Error ? err.message : String(err)}`
         );

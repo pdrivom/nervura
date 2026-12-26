@@ -289,3 +289,109 @@ it('names the file with a damaged line', () => {
   expect(() => storedNotes(project)).toThrow(file);
   fs.writeFileSync(file, good);
 });
+
+it.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)('names the real cause quickly when the index folder cannot be written to', async () => {
+  const cg = await index(project);
+  write(project, `// sync\n${SOURCE}`);
+  await cg.sync(); // leaves WAL/SHM open so read-only open still works while lock creation fails
+  const indexDir = path.dirname(getDatabasePath(project));
+  write(project, `// one\n// two\n${SOURCE}`);
+  fs.chmodSync(indexDir, 0o500);
+  try {
+    const started = Date.now();
+    const err = await promisify(execFile)(process.execPath, [BIN, 'note', 'add', 'parseToken', 'Trims.', '-p', project], { encoding: 'utf8' })
+      .then(() => null, (e: { stderr?: string; message: string }) => e);
+    expect(Date.now() - started).toBeLessThan(10_000);
+    expect(err).not.toBeNull();
+    const stderr = err!.stderr ?? err!.message;
+    expect(stderr).not.toContain('Try again in a few seconds');
+    expect(stderr).toContain('It could not be updated:');
+    expect(stderr).toMatch(/EACCES|permission denied/i);
+  } finally {
+    fs.chmodSync(indexDir, 0o700);
+  }
+});
+
+it.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)('still saves a note on an unchanged symbol when the index folder cannot be written to', async () => {
+  const cg = await index(project);
+  write(project, `// sync\n${SOURCE}`);
+  await cg.sync(); // leaves WAL/SHM open so read-only open still works while lock creation fails
+  const indexDir = path.dirname(getDatabasePath(project));
+  fs.chmodSync(indexDir, 0o500);
+  try {
+    const said = await promisify(execFile)(process.execPath, [BIN, 'note', 'add', 'parseToken', 'Trims.', '-p', project], { encoding: 'utf8' });
+    expect(said.stdout).toContain('Saved note');
+  } finally {
+    fs.chmodSync(indexDir, 0o700);
+  }
+  expect(readNotes(cg)).toMatchObject([{ checkAgain: false }]);
+});
+
+it.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)('reports SQLITE_READONLY quickly when a closed index folder cannot be written to', async () => {
+  const cg = await index(project);
+  cg.close();
+  open.pop();
+  const indexDir = path.dirname(getDatabasePath(project));
+  fs.chmodSync(indexDir, 0o500);
+  try {
+    const started = Date.now();
+    const err = await promisify(execFile)(process.execPath, [BIN, 'note', 'add', 'parseToken', 'Trims.', '-p', project], { encoding: 'utf8' })
+      .then(() => null, (e: { stderr?: string; message: string }) => e);
+    expect(Date.now() - started).toBeLessThan(10_000);
+    expect(err).not.toBeNull();
+    const stderr = err!.stderr ?? err!.message;
+    expect(stderr).not.toContain('Try again in a few seconds');
+    expect(stderr).toMatch(/SQLITE_READONLY|read-only/i);
+  } finally {
+    fs.chmodSync(indexDir, 0o700);
+  }
+});
+
+describe('says to check again when a chain is added under a function without braces', () => {
+  it.each([
+    ['indented dot chain', '  .toLowerCase()\n'],
+    ['indented optional chain', '  ?.toLowerCase()\n'],
+    ['unindented optional chain', '?.toLowerCase()\n'],
+    ['optional chain after a comment', '  // normalize\n  ?.toLowerCase()\n'],
+  ])('TypeScript arrow function: %s', async (_case, suffix) => {
+    const ARROW = 'export const parseToken = (raw: string) =>\n  raw.trim()\n';
+    write(project, ARROW);
+    const cg = await index(project);
+    addNote(cg, 'parseToken', 'Keeps case.');
+    expect(readNotes(cg)).toMatchObject([{ checkAgain: false }]);
+    write(project, `${ARROW}${suffix}`);
+    expect(readNotes(cg)).toMatchObject([{ checkAgain: true }]);
+    await cg.sync();
+    expect(readNotes(cg)).toMatchObject([{ checkAgain: true }]);
+  });
+
+  it('TypeScript arrow function only moved down stays current', async () => {
+    const ARROW = 'export const parseToken = (raw: string) =>\n  raw.trim()\n';
+    write(project, ARROW);
+    const cg = await index(project);
+    addNote(cg, 'parseToken', 'Keeps case.');
+    write(project, `// one\n// two\n${ARROW}`);
+    expect(readNotes(cg)).toMatchObject([{ checkAgain: false, node: { startLine: 3 } }]);
+  });
+
+  it('TypeScript arrow returning parenthesized object literal with chained property', async () => {
+    const ARROW = 'export const parseToken = (raw: string) => ({ v: raw.trim() })\n';
+    write(project, ARROW);
+    const cg = await index(project);
+    addNote(cg, 'parseToken', 'Returns object.');
+    write(project, `${ARROW}  .v\n`);
+    expect(readNotes(cg)).toMatchObject([{ checkAgain: true }]);
+  });
+
+  it('Scala braceless function with unindented chained call', async () => {
+    const SCALA = 'def scalaToken(raw: String) =\n  raw.trim\n';
+    const file = path.join(project, 'm.scala');
+    fs.writeFileSync(file, SCALA);
+    const cg = await index(project);
+    addNote(cg, 'scalaToken', 'Keeps case.');
+    fs.writeFileSync(file, `${SCALA}.toLowerCase\n`);
+    expect(readNotes(cg)).toMatchObject([{ checkAgain: true }]);
+    await cg.sync();
+    expect(readNotes(cg)).toMatchObject([{ checkAgain: true }]);
+  });
+});
