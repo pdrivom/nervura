@@ -223,12 +223,19 @@ export function addNote(project: Project, name: string, text: string, inFile?: s
   const notUpdated = syncError ? ` It could not be updated: ${syncError}` : '';
   const asked = name.split(/\.|::|#/);
   const wanted = asked.at(-1)!;
-  const found = project.getNodesByName(wanted).filter((node) =>
+  let found = project.getNodesByName(wanted).filter((node) =>
     !['file', 'import', 'export'].includes(node.kind) &&
     (name === wanted || node.qualifiedName.replace(/::|#/g, '.').split('.').slice(-asked.length).join('.') === asked.join('.')) &&
     (!inFile || node.filePath === inFile || node.filePath.endsWith(`/${inFile}`)));
   // The answer that would show the note must not lead to the value of a key.
   if (found.some(isConfigLeafNode)) throw new Error(`${name} is a configuration key, which takes no notes.`);
+  // A plain function shares its bare name with a method in the same file (e.g. Go `UnmarshalCompressed` and `Curve::UnmarshalCompressed`).
+  if (found.length > 1 && name === wanted) {
+    const plain = found.filter((node) => node.qualifiedName === name);
+    if (plain.length === 1 && found.every((node) => node.filePath === plain[0]!.filePath)) {
+      found = plain;
+    }
+  }
   if (found.length === 0) throw new Error(`The index has no symbol named ${name}${inFile ? ` in ${inFile}` : ''}.${notUpdated}`);
   if (found.length > 1) {
     throw new Error(`${found.length} symbols are named ${name}. Name one with its class or --file: ${found.slice(0, 5).map((node) => `${node.qualifiedName} (${node.filePath}:${node.startLine})`).join(', ')}`);

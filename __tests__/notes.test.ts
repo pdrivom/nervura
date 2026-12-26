@@ -395,3 +395,18 @@ describe('says to check again when a chain is added under a function without bra
     expect(readNotes(cg)).toMatchObject([{ checkAgain: true }]);
   });
 });
+
+it('notes a plain function when a method in the same file shares its name, and still refuses cross-file ambiguity', async () => {
+  fs.writeFileSync(path.join(project, 'elliptic.go'), 'package elliptic\ntype Curve struct{}\nfunc (c *Curve) UnmarshalCompressed(data []byte) {}\nfunc UnmarshalCompressed(data []byte) {}\n');
+  write(project, 'export class Box {\n  parse() {}\n}\nexport function parse() {}\n');
+  fs.writeFileSync(path.join(project, 'other.ts'), 'export function parse() {}\n');
+  const cg = await index(project);
+  const goFn = addNote(cg, 'UnmarshalCompressed', 'Top-level helper.');
+  const goMethod = addNote(cg, 'Curve.UnmarshalCompressed', 'Receiver method.');
+  expect(goFn.qualifiedName).toBe('UnmarshalCompressed');
+  expect(goMethod.qualifiedName).toBe('Curve::UnmarshalCompressed');
+  expect(addNote(cg, 'parse', 'Plain TS function.', 'a.ts').qualifiedName).toBe('parse');
+  expect(addNote(cg, 'Box.parse', 'TS method.', 'a.ts').qualifiedName).toBe('Box::parse');
+  expect(() => addNote(cg, 'parse', 'Ambiguous.')).toThrow('3 symbols');
+  expect(readNotes(cg)).toHaveLength(4);
+});
