@@ -8,7 +8,7 @@ import * as path from 'path';
 import type CodeGraph from '../index';
 import { findNearestCodeGraphRoot } from '../directory';
 import { wholeNamePattern } from '../graph/symbol-references';
-import { fitNotes, isCalledFrom, linesOnDisk, listNotes, markOf, quoteNote, readNotes, storedNotes, type ReadNote } from '../notes';
+import { fitNotes, callsInto, isCalledFrom, linesOnDisk, listNotes, markOf, quoteNote, readNotes, storedNotes, type ReadNote } from '../notes';
 import type { Node } from '../types';
 import { commandsOf, foldersOf, isRecord, MAX_OUTPUT_CHARS, outputOf, readOutput, type Search } from './grep-hook';
 import { readSourceFile } from './explore-outline';
@@ -103,12 +103,16 @@ export function notesOnCall(cg: CodeGraph, root: string, input: Record<string, u
       || cg.getNodesByName(node.name).filter((other) => !isConfigNode(other)).length === 1);
   };
   const isRead = (file: string): boolean => files.has(realPath(path.join(root, file)));
-  const isShown = ({ node }: ReadNote): boolean => node !== undefined && (listed.has(node.id) || searchedFor(node)
-    || (isRead(node.filePath) && shows(rows, root, node)));
-  // Who changes a function that calls it needs the note as much, and may never open the noted code.
+  const shownTarget = (node: Node): boolean => listed.has(node.id) || searchedFor(node)
+    || (isRead(node.filePath) && shows(rows, root, node));
+  const isShown = ({ node }: ReadNote): boolean => node !== undefined && shownTarget(node);
+  // Who changes a function that calls or is called by it needs the note as much, and may never open the noted code.
   const isCalled = ({ name, node }: ReadNote): boolean => node !== undefined && wholeNamePattern(name).test(printed) && isCalledFrom(cg, node, isRead);
+  const isCaller = ({ node }: ReadNote): boolean => node !== undefined && callsInto(cg, node, shownTarget);
   const own = candidates.filter(isShown);
-  const notes = [...own, ...candidates.filter((note) => !own.includes(note) && isCalled(note))];
+  const called = candidates.filter((note) => !own.includes(note) && isCalled(note));
+  const callers = candidates.filter((note) => !own.includes(note) && !called.includes(note) && isCaller(note));
+  const notes = [...own, ...called, ...callers];
   if (notes.length === 0) return null;
   const tail = sessionTail(input);
   const fresh = notes.filter((note) => !tail.includes(markOf(note))).sort((a, b) => Number(names.has(b.name)) - Number(names.has(a.name)));

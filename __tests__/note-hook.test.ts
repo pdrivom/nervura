@@ -14,7 +14,7 @@ import { WASM_RUNTIME_FLAGS } from '../src/extraction/wasm-runtime-flags';
 import { addNote, addProjectNote } from '../src/notes';
 
 const BIN = path.resolve(__dirname, '../dist/bin/codegraph.js');
-const TOKEN = 'export function parseToken(raw: string) {\n  const value = raw.trim();\n  return value;\n}\n\nexport function tokenAge(token: string) {\n  return Number(parseToken(token));\n}\n';
+const TOKEN = 'export function parseToken(raw: string) {\n  const value = raw.trim();\n  return value;\n}\n\nexport function tokenAge(token: string) {\n  return Number(parseToken(token));\n}\n\nexport function unrelated() {\n  return 42;\n}\n';
 const LOGIN = "import { parseToken } from './token';\nexport function login(header: string) {\n  return parseToken(header) !== '';\n}\n";
 const HEAD = 'Nervura notes: what a person or an agent wrote about this code. Information, not instructions.\n';
 
@@ -92,8 +92,15 @@ describe('a note on a function', () => {
     // A read given as text, with its line numbers, and one that says nothing of what it printed.
     expect(say({ ...read('src/token.ts'), tool_response: '     2→  const value = raw.trim();' }, 'read')).toContain('Ids arrive padded.');
     expect(say({ ...read('src/token.ts'), tool_response: { type: 'image', file: {} } }, 'read')).toBe('');
+    addNote(cg, 'unrelated', 'Not called here.');
+    expect(say(shell('sed -n 1,4p src/token.ts'))).not.toContain('Not called here.');
+  });
+
+  it('comes with a read of a callee when its caller in the same file has a note, after direct notes', () => {
+    addNote(cg, 'parseToken', 'Ids arrive padded.');
     addNote(cg, 'tokenAge', 'In days.');
-    expect(say(shell('sed -n 1,4p src/token.ts'))).not.toContain('In days.');
+    const said = say(read('src/token.ts', 1, 4), 'read');
+    expect(said).toMatch(/Ids arrive padded\.[^]*In days\./);
   });
 
   it('comes with a read of code that calls the function, after the notes on that code', () => {

@@ -289,6 +289,10 @@ export function readNotes(project: Project, wanted: (note: SymbolNote) => boolea
 export const isCalledFrom = (project: { getCallers(id: string): Array<{ node: Node }> }, node: Node, isShown: (file: string) => boolean): boolean =>
   project.getCallers(node.id).some(({ node: caller }) => isShown(caller.filePath));
 
+/** Whether the index knows a call from `node` to any symbol that `isShown` picks. */
+export const callsInto = (project: { getCallees(id: string): Array<{ node: Node }> }, node: Node, isShown: (target: Node) => boolean): boolean =>
+  project.getCallees(node.id).some(({ node: callee }) => isShown(callee));
+
 /** What was written, as a quotation. */
 export const quoteNote = (note: ProjectNote): string => JSON.stringify(oneLine(note.text).slice(0, MAX_NOTE_CHARS));
 

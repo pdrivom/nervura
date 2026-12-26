@@ -410,3 +410,12 @@ it('notes a plain function when a method in the same file shares its name, and s
   expect(() => addNote(cg, 'parse', 'Ambiguous.')).toThrow('3 symbols');
   expect(readNotes(cg)).toHaveLength(4);
 });
+
+it('shows a note on a caller in the same file when exploring its callee', async () => {
+  write(project, 'export function parseToken(raw: string) {\n  return raw.trim();\n}\nexport function tokenAge(token: string) {\n  return Number(parseToken(token));\n}\nexport function untouched() {\n  return 1;\n}\n');
+  const cg = await index(project);
+  addNote(cg, 'tokenAge', 'Returns days.');
+  addNote(cg, 'parseToken', 'Trims whitespace.');
+  const answer = await explore(cg, 'parseToken');
+  expect(answer).toMatch(/Trims whitespace\.[^]*Returns days\./);
+});

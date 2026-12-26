@@ -51,7 +51,7 @@ import {
   realpathSync,
   statSync,
 } from 'fs';
-import { isCalledFrom, listNotes, readNotes } from '../notes';
+import { callsInto, isCalledFrom, listNotes, readNotes } from '../notes';
 import { clamp, validatePathWithinRoot, validateProjectPath, isConfigLeafNode, CONFIG_LEAF_LANGUAGES } from '../utils';
 import { guardLabel, guardsForFileSync, siteKey, supportsBranchGuards, warmBranchGuardGrammars } from '../graph/branch-guards';
 import { findDynamicBoundaries, type BoundarySite } from '../graph/dynamic-boundary-report';
@@ -3554,9 +3554,14 @@ export class ToolHandler {
       const shown = block.text;
       const isNamed = (name: string) => wholeNamePattern(name).test(String(args.query));
       const cg = this.getCodeGraph(args.projectPath as string | undefined);
-      const notes = readNotes(cg, (note) => wholeNamePattern(note.name).test(shown))
-        .filter(({ node }) => node && (shown.includes(node.filePath) || isCalledFrom(cg, node, (file) => shown.includes(file))))
-        .sort((a, b) => Number(isNamed(b.name)) - Number(isNamed(a.name)));
+      const directOrCallee = (node: Node) => wholeNamePattern(node.name).test(shown)
+        && (shown.includes(node.filePath) || isCalledFrom(cg, node, (file) => shown.includes(file)));
+      const callerInShown = (node: Node) => shown.includes(node.filePath)
+        && callsInto(cg, node, (callee) => shown.includes(callee.filePath) && wholeNamePattern(callee.name).test(shown));
+      const notes = readNotes(cg, (note) => wholeNamePattern(note.name).test(shown) || shown.includes(note.file))
+        .filter(({ node }) => node && (directOrCallee(node) || callerInShown(node)))
+        .sort((a, b) => Number(isNamed(b.name)) - Number(isNamed(a.name))
+          || Number(directOrCallee(b.node!)) - Number(directOrCallee(a.node!)));
       if (notes.length > 0) block.text = `${listNotes(notes)}\n\n${shown}`;
     } catch { /* notes that cannot be read leave the answer as it is */ }
     return result;
