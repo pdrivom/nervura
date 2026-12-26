@@ -199,3 +199,36 @@ describe('a session that starts', () => {
     expect(start()).toContain('leave for the next agent: `nervura note add --project');
   });
 });
+
+describe('a user prompt', () => {
+  it('surfaces matching unshown project notes, skips already-shown ones, and stays silent on unrelated prompts', () => {
+    addProjectNote(project, 'Invoice gateway returns error E4209 when rounding exceeds two decimals.');
+    addProjectNote(project, 'Structured audit log lines must include correlation_id in UTC ISO format.');
+    for (let i = 0; i < 48; i++) addProjectNote(project, `General convention ${i}: keep module ${i} documented clearly.`);
+
+    const started = start();
+    expect(started).not.toContain('E4209');
+    expect(started).not.toContain('correlation_id');
+
+    const promptSay = (prompt: string) => say({ hook_event_name: 'UserPromptSubmit', prompt }, 'prompt');
+    const matched = promptSay('Why does the invoice gateway reject with E4209?');
+    expect(matched).toContain('E4209');
+    expect(matched).not.toContain('correlation_id');
+    expect(matched).not.toContain('General convention');
+
+    // Already shown in transcript -> skipped on repeat.
+    fs.appendFileSync(transcript, `${JSON.stringify({ type: 'attachment', content: [matched] })}\n`);
+    expect(promptSay('Why does the invoice gateway reject with E4209?')).toBe('');
+
+    // Unrelated prompt -> silent.
+    expect(promptSay('Rename the local variable in the header widget.')).toBe('');
+  });
+
+  it('stays silent when all project notes already fit at session start', () => {
+    addProjectNote(project, 'Invoice gateway returns error E4209.');
+    const started = start();
+    expect(started).toContain('E4209');
+    fs.appendFileSync(transcript, `${JSON.stringify({ type: 'attachment', content: [started] })}\n`);
+    expect(say({ hook_event_name: 'UserPromptSubmit', prompt: 'Check invoice gateway E4209' }, 'prompt')).toBe('');
+  });
+});

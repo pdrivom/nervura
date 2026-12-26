@@ -474,13 +474,20 @@ if (!isMainThread && isRecord(workerData) && workerData.grepHook) {
 function answer(input: unknown, program?: string, command?: string): object | null {
   if (!isRecord(input)) return null;
   const isStart = input.hook_event_name === 'SessionStart';
-  const text = isStart ? answerStart(input, command) : answerCall(input, program);
-  return text === null ? null : { hookSpecificOutput: { hookEventName: isStart ? 'SessionStart' : 'PostToolUse', additionalContext: text } };
+  const isPrompt = input.hook_event_name === 'UserPromptSubmit' || program === 'prompt';
+  const event = isStart ? 'SessionStart' : isPrompt ? 'UserPromptSubmit' : 'PostToolUse';
+  const text = isStart ? answerStart(input, command) : isPrompt ? answerPrompt(input) : answerCall(input, program);
+  return text === null ? null : { hookSpecificOutput: { hookEventName: event, additionalContext: text } };
 }
 
 function answerStart(input: Record<string, unknown>, command?: string): string | null {
   if (typeof input.cwd !== 'string' || !path.isAbsolute(input.cwd)) return null;
   return (require('./note-hook') as typeof import('./note-hook')).notesForSession(input.cwd, command);
+}
+
+function answerPrompt(input: Record<string, unknown>): string | null {
+  if (typeof input.cwd !== 'string' || !path.isAbsolute(input.cwd)) return null;
+  return (require('./note-hook') as typeof import('./note-hook')).notesForPrompt(input.cwd, input);
 }
 
 function answerCall(input: Record<string, unknown>, program?: string): string | null {
@@ -524,7 +531,7 @@ function readStdin(): Promise<string | null> {
 /** Run the hook, for one `program` when the host runs it once for each; `command` is how the agent starts Nervura. A note on stdout as the hosts' JSON, or nothing. Never fails, and ends the process. */
 export async function runGrepHook(program?: string, command?: string): Promise<void> {
   // Killed, not ended: an exit waits for the thread, which can be stuck reading a file.
-  const limit = program === 'session' || isPrivateFolder('notes') ? NOTES_TIME_LIMIT_MS : TIME_LIMIT_MS;
+  const limit = program === 'session' || program === 'prompt' || isPrivateFolder('notes') ? NOTES_TIME_LIMIT_MS : TIME_LIMIT_MS;
   setTimeout(() => process.kill(process.pid, 'SIGKILL'), Math.max(1, limit - process.uptime() * 1000));
   try {
     const note = process.env.CODEGRAPH_NO_GREP_HOOK === '1' || process.stdin.isTTY ? null : await answerInTime(program, command);

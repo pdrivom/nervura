@@ -130,6 +130,21 @@
           }
         ]
       }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/nervura",
+            "args": [
+              "grep-hook",
+              "prompt"
+            ],
+            "timeout": 5
+          }
+        ]
+      }
     ]
   }
 }

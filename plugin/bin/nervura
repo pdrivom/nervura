@@ -27,11 +27,12 @@ if [ "${1:-}" = grep-hook ]; then
   [ "${CODEGRAPH_NO_GREP_HOOK:-}" != 1 ] || exit 0
   case "${2:-}" in
     session) [ -d "$notes" ] || [ -d "${HOME:-}/.nervura/indexes" ] || exit 0 ;;
+    prompt) [ -d "$notes" ] || exit 0 ;;
     read | cat | nl | sed | head | tail) [ -d "$notes" ] || exit 0 ;;
   esac
   call="$(cat)"
   case "${2:-}" in
-    session) ;;
+    session | prompt) ;;
     read | cat | nl | sed | head | tail) noted || exit 0 ;;
     *) case "$call" in *[gG]rep* | *"rg "*) ;; *) noted || exit 0 ;; esac ;;
   esac
