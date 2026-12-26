@@ -28,7 +28,7 @@ Nervura indexes a repository into a small SQLite graph of symbols, calls and fil
 
 ## Measured
 
-Every figure is for Claude Sonnet 5.5 in Claude Code on one Apple silicon Mac, with public repositories. We ran every tool ourselves. The code graph and the notes are measured apart. [Method, every task, the spread and the limits](docs/benchmarks/side-by-side.md).
+Every figure is for Claude Sonnet 5.5 in Claude Code on one Apple silicon Mac, with public repositories. We ran every tool ourselves. The code graph and the notes are measured apart, then together. [Method, every task, the spread and the limits](docs/benchmarks/side-by-side.md).
 
 ### Code graph: short tasks
 
@@ -78,24 +78,48 @@ Graphify's index was measured for size only: smaller than Nervura's on Elk (4.7 
 
 ### Notes
 
-The same 40 notes, given to agents by Nervura or in a project file that every session loads. 18 tasks, six runs each.
+500 lessons in store, twelve tasks with a known mistake, three runs each.
 
-| | Project file | Nervura |
+| | Mistakes avoided | Cost of a task |
 |---|---|---|
-| Mistakes a note warned about, avoided | 63 of 66 | **66 of 66** |
-| Average cost of a task | **$0.0199** | $0.0208 |
-| Cost of tasks no note is about | $0.0130 | **$0.0120** |
+| **Project file** with every lesson | **34 of 36** | $0.0239 |
+| Claude Code's own memory | 30 of 36 | **$0.0206** |
+| **Nervura** | 30 of 36 | $0.0215 |
+| agentmemory | 22 of 36 | $0.0276 |
+| ECX | 21 of 36 | $0.0226 |
+| claude-mem, without its background agent | 7 of 36 | $0.0256 |
+| MemPalace | 6 of 36 | $0.0218 |
+| basic-memory | 3 of 36 | $0.0220 |
+| Gortex | 3 of 36 | $0.0566 |
+| No notes | 3 of 36 | $0.0208 |
 
-Nervura's agents made slightly fewer mistakes and cost about 5% more. Both differences are small enough to be chance.
+The first three are level, but only just: the project file was ahead. Nervura's lead over agentmemory and ECX may also be chance. In an earlier test with 40 notes, Nervura avoided 66 of 66 mistakes and a project file 63 of 66.
 
-**Not run yet:** the comparison with other memory tools, and the one on tasks that need both the graph and a note.
+**When nobody asks the agent to save a lesson, Nervura learns nothing.** agentmemory records each session by itself and avoided 8 of 10 mistakes that way. Nervura and the five other setups we tried avoided none.
+
+### Code graph and notes together
+
+Ten changes to the Go standard library, eight of which need a lesson from earlier work. 250 lessons in store, three runs each.
+
+| | Tasks that need a lesson, solved | Cost of a task |
+|---|---|---|
+| **Graphify + project file** | **19 of 24** | **$0.0440** |
+| **Nervura with notes** | 17 of 24 | $0.0465 |
+| Graphify + Claude Code's own memory | 8 of 24 | $0.0549 |
+| Nervura without notes | 0 of 24 | $0.0519 |
+| Gortex | 0 of 24 | $0.1069 |
+
+The first two are level. So notes help Nervura a lot, but we cannot say that one tool for both is better than a code graph and a project file.
 
 ### Where Nervura loses
 
 - **Graphify** is cheaper in long sessions and on questions about how a flow works, and its index is smaller on two of the four repositories where we measured it.
 - **SpannerCG** builds its index faster on four of the five repositories.
 - **CodeGraph** needs fewer tool calls on short tasks. <!-- rebrand-keep -->
-- **A project file** delivers the same notes for slightly less.
+- **A project file** avoided more mistakes in both new tests, though the gap may be chance. It loads every lesson into every session: with 500 lessons a session starts at 29,000 tokens, against 12,000 with Nervura.
+- **agentmemory** learns without being asked. Nervura does not yet.
+
+Not tested: Serena, GitNexus, Understand-Anything and Claude Context for code; mem0, Hindsight, beads, ai-memory, cognee, supermemory and OpenViking for memory.
 
 ## Install
 

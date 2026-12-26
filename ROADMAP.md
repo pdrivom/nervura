@@ -14,9 +14,11 @@
 1. **Lessons learned.** Short notes on a symbol or the project, kept in the user's home folder and marked
    "check again" when the symbol changes. Against the same notes in a file every session loads, they
    avoided 66 mistakes of 66, the file 63, and cost about 5% more ([measured](docs/benchmarks/side-by-side.md)).
-   That missed our own rule, which asked for a lower cost, and we kept them knowing it. Next is a comparison
-   with other memory tools. The first version only said "1 note" in an answer, and agents that search and
-   read files never saw it, so the text now comes with the search, the read or the start of the session.
+   That missed our own rule, which asked for a lower cost, and we kept them knowing it. Against other memory
+   tools they are level with a project file and Claude Code's own memory; the lead over agentmemory and ECX
+   may be chance. When nobody asks the agent to save, they do nothing; agentmemory does. Closing that gap
+   comes next. The first version only said "1 note" in an answer, and agents that search and read files
+   never saw it, so the text now comes with the search, the read or the start of the session.
    Notes are written on purpose. Memory taken from chat transcripts records guesses as facts, and
    transcripts hold private text that must not reach a repository.
 2. **Agents that search first.** On short tasks agents often use text search and never ask the graph.

@@ -16,7 +16,8 @@ searching and the tool under test. This page replaces the first comparison of 23
 | Plain search | | No tool added |
 
 Each tool had its own copy of each project and its own home folder, and ran without network access. The instructions each
-installer writes for the agent were in place. Claude Code's own memory and the machine owner's settings were off.
+installer writes for the agent were in place. Claude Code's own memory was off, except where
+a table names it, and so were the machine owner's settings.
 
 ## Short tasks
 
@@ -169,4 +170,54 @@ All setups had Nervura's code graph, so the notes are the only difference.
   -0.5% to +10.4%. We kept the notes knowing this.
 - These were the third round's results. Two faults found in the second round were fixed in between, so the tasks are not independent of the fixes.
 
-**Not measured yet:** Nervura's notes against other memory tools, and tasks that need both the code graph and a note.
+## Notes against other memory tools
+
+26 December 2026. 500 invented lessons were given to each setup beforehand. Twelve tasks each hide a mistake that one lesson
+warns about, and three tasks need no lesson. Three runs each: 450 sessions. The costs cover all 15 tasks. The ranges compare
+the mistakes avoided with Nervura's, in points out of 100, drawing tasks and runs again at random.
+Versions: claude-mem 17.20.0, agentmemory 0.9.40, MemPalace 3.12.0, basic-memory 1.1.0, ECX commit 435a4ed.
+
+| | Mistakes avoided | Against Nervura, 95% range | Average cost | Tokens at the start |
+|---|---|---|---|---|
+| Project file | 34 of 36 | 0 to +31 | $0.0239 | 29,094 |
+| Claude Code's own memory | 30 of 36 | -28 to +28 | $0.0206 | 15,433 |
+| Nervura | 30 of 36 | | $0.0215 | 12,215 |
+| agentmemory | 22 of 36 | -50 to +8 | $0.0276 | 14,245 |
+| ECX | 21 of 36 | -61 to +17 | $0.0226 | 12,940 |
+| claude-mem | 7 of 36 | -89 to -36 | $0.0256 | 18,160 |
+| MemPalace | 6 of 36 | -92 to -42 | $0.0218 | 14,363 |
+| basic-memory | 3 of 36 | -100 to -50 | $0.0220 | 13,719 |
+| Gortex | 3 of 36 | -100 to -50 | $0.0566 | 14,797 |
+| No notes | 3 of 36 | -100 to -50 | $0.0208 | 11,120 |
+
+- All six of Nervura's misses needed a note on the project that it did not show: it lists the newest notes, up to 800 characters.
+- claude-mem ran without its background agent, which writes its memories, so this shows only what it does with lessons given to it.
+- Nervura's lead over agentmemory and ECX may be chance: both ranges include zero.
+- Nervura and Gortex had their code graph on, which may change their cost.
+- Claude Code refused 14 of the shell writes tried by Nervura's agents and 0 to 6 in the other setups, so Nervura's cost is slightly high.
+
+**Nobody asks the agent to save.** One session works something out from a log, the log is removed, and a second session needs
+it. Five cases, two runs each. agentmemory avoided 8 of 10 mistakes. No notes, Claude Code's own memory, Nervura, MemPalace,
+basic-memory, ECX and Gortex avoided none: no agent tried to save. Only one session lay between learning and needing.
+claude-mem was left out, because its background agent was not tested.
+
+## Code graph and notes together
+
+26 December 2026. Ten changes to a copy of the Go standard library, graded by running tests. Eight need one of 250 lessons in
+store, two do not. Three runs each: 150 sessions.
+
+| | Lesson tasks solved | Other tasks | Average cost | Tool calls |
+|---|---|---|---|---|
+| Graphify + project file | 19 of 24 | 6 of 6 | $0.0440 | 6.3 |
+| Nervura with notes | 17 of 24 | 6 of 6 | $0.0465 | 6.7 |
+| Graphify + Claude Code's own memory | 8 of 24 | 6 of 6 | $0.0549 | 8.6 |
+| Nervura without notes | 0 of 24 | 6 of 6 | $0.0519 | 7.5 |
+| Gortex | 0 of 24 | 6 of 6 | $0.1069 | 9.3 |
+
+- **The rule set before the run was not met.** To say that one tool for both is better, Nervura had to beat both Graphify pairs.
+  Against Graphify with a project file, the 95% range is 0 to 25 points fewer solved, and -10% to +24% in cost.
+- Against Graphify with Claude Code's own memory, Nervura solved more (+8 to +71 points) and cost less (-26% to -2%).
+  We grouped that memory in one file for each Go package. The agent opened such a file in 9 of 24 sessions.
+- Two graders proved too strict once we saw the results. Corrected for every setup, the counts are 24, 20, 8, 0 and 0.
+- Gortex was run again twice, because its server had not finished loading. Here it had, in all 30 sessions.
+- The lessons and tasks were written by the agent that builds Nervura.
