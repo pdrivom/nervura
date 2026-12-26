@@ -22,9 +22,12 @@
    private text is not stored raw or placed in repositories.
 2. **Agents that search first.** On short tasks agents often use text search and never ask the graph.
    Ordering them to use a tool makes sessions dearer, so the answer has to be worth asking for.
-3. **Long sessions.** Over 12 questions in one session Nervura costs about 30% less than plain search, and
-   Graphify about 10% less than Nervura ([measured](docs/benchmarks/side-by-side.md)). Nervura's first answers put more text
-   into the conversation, so shorter ones come first. Then measure sessions that edit code, a second model, and Codex.
+3. **Long sessions and build speed.** With tighter outlines (`TARGET_CHARS=3000`), domain-first ranking and compact
+   `→ name file:line` callee summaries, Nervura reached **$1.58** across 12-question Redis and ripgrep sessions
+   (against Graphify $1.62, overlapping ranges, and earlier Nervura $1.79; [measured](docs/benchmarks/side-by-side.md))
+   and **$0.269** on the 10 short tasks. Remaining gaps: ripgrep recall (97.9% median / 98.7% mean), SpannerCG's faster
+   initial index builds (1.22–1.91× wall time on AC power), and bounded on-demand two-field calls. Then measure sessions
+   that edit code, a second model, and Codex.
 4. **Windows.** The engine has Windows code from CodeGraph, but the plugin's launcher is macOS and Linux only. <!-- rebrand-keep -->
 
 ## Before the first release

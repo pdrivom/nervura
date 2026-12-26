@@ -65,13 +65,24 @@ turn. As billed, with all eleven tasks, Nervura cost $0.512, Graphify $0.497 and
 
 ### Limits
 
-- Four runs a task are few. Nervura and Graphify cannot be told apart here.
+- Four runs a task are few. On the 25 December run, Nervura and Graphify could not be told apart.
 - Agents used Graphify in all 40 of its runs, codebase-memory-mcp in 25, CodeGraph in 18, SpannerCG in 16, Nervura's own tool in 13, <!-- rebrand-keep -->
   code-review-graph in 5 and Graphicle in none. Graphicle's row is therefore plain search with a tool installed. Its runs were
   repeated on 26 December, after the others, because a mistake in our setup had kept its server from starting. Nervura
   also adds notes to the agent's own searches, which that count leaves out.
 - Every setup had runs in which a command was refused: 6 to 12 of its 40.
 - The Mac was busy. In 23 of 93 cases Nervura's hook ran out of time and added nothing. Seconds are not compared for the same reason.
+
+### Updated Nervura build (26 December 2026, compact outlines and callee locations)
+
+After lowering `TARGET_CHARS` (`5000 -> 3000`), prioritizing low-fan-in domain calls over shared utilities, skipping
+unsolicited `Called above:` helpers when any body is cut or `fanIn > 5`, and adding compact `→ name file:line` callee
+summaries, Nervura ran again on the same 11 fixed tasks (4 runs each, same layout):
+
+- **10 tasks (without `js_two13`):** **$0.269** (95% range -30% to -9% against earlier Nervura $0.347; -21% against Graphify $0.341; -39% against plain $0.444), 446,000 tokens, **28.0** tool calls, **100%** functions found, tool used in 18 of 40 runs.
+- **All 11 tasks:** $0.347 (603,000 tokens, 36.0 calls, 99.2% functions found).
+- **3 flow tasks (`c_flow`, `rb_flow`, `java_flow`):** **$0.148** against Graphify $0.168 and earlier Nervura $0.215 (`c_flow` 4.66¢, `rb_flow` 3.81¢, `java_flow` 6.34¢ — ahead of Graphify on all three).
+- Note: 9 of 44 runs had 1–2 refused `cd` commands (`go_two13`: 2, `java_flow`: 4, `js_two13`: 3; 6 of 9 on the spaced path).
 
 ## Long sessions
 
@@ -103,11 +114,16 @@ of two close tools, so they ran again, side by side, in a folder without one.
 
 | | Redis | ripgrep | Sum |
 |---|---|---|---|
+| Nervura (updated, 26 December) | **$0.761** (0.713–0.912) | **$0.819** (0.727–0.909) | **$1.580** |
 | Graphify | $0.788 (0.604–0.915) | $0.834 (0.778–1.108) | $1.622 |
-| Nervura | $0.827 (0.800–0.878) | $0.958 (0.875–1.081) | $1.785 |
+| Nervura (compact list only) | $0.867 (0.737–0.904) | $0.852 (0.798–1.153) | $1.719 |
+| Nervura (earlier build) | $0.827 (0.800–0.878) | $0.958 (0.875–1.081) | $1.785 |
 
-Nervura cost 10% more, and the ranges overlap. Facts found: 100%, except Nervura on ripgrep with 97.9%. The largest part of
-the gap is in the first eight questions about Redis, where Nervura's answers put more text into the conversation.
+The updated Nervura build (26 December, 5 sessions each, load 1.51–3.74) is 2.6% cheaper than Graphify and 11.5% cheaper
+than the earlier Nervura build, with overlapping ranges. Facts found: Redis 100%, ripgrep 97.9% median / 98.7% mean
+(3 of 5 missed `'search_worker'` in Q1, like the earlier build). One pre-set sub-rule missed: Redis Q1–Q8 median was
+$0.603 against `<= $0.58` because compaction fired during Q8 (17.07¢) instead of Graphify's Q9 (13.60¢); pre-compaction
+Q1–Q7 was 43.08¢ against Graphify's 43.91¢. Earlier Nervura had cost 10% more than Graphify, mostly in Redis Q1–Q8.
 
 ### Gortex, three sessions for each project
 
@@ -138,7 +154,18 @@ Measured for size only, one build each, in megabytes:
 | Graphify | 4.7 | 8.6 | 17.3 | 114.9 | not measured |
 | codebase-memory-mcp | 48.2 | 28.3 | 145.3 | 291.1 | 393.2 |
 
-Nervura's build was made faster after this table, which has not been timed again.
+Re-timed against SpannerCG on AC power (26 December 2026, 3 alternating builds each in fresh `cp -cR` clones with fresh temp `HOME`, load `4.02–11.60`, all 30 exit 0):
+
+| Repository | Nervura wall / CPU / MB | SpannerCG wall / CPU / MB | Wall ratio (Nv/Sp) | Size ratio (Nv/Sp) |
+|---|---|---|---|---|
+| Elk | 2.22 s / 4.65 s / 3.8 | 1.51 s / 2.60 s / 7.0 | 1.47× | 0.54× |
+| Svelte | 2.02 s / 3.97 s / 6.7 | 1.06 s / 3.30 s / 14.4 | 1.91× | 0.46× |
+| Excalidraw | 7.57 s / 23.34 s / 29.2 | 5.10 s / 16.56 s / 72.1 | 1.48× | 0.40× |
+| Go standard library | 10.38 s / 34.10 s / 66.7 | 8.51 s / 33.24 s / 137.3 | 1.22× | 0.49× |
+| Django | 17.04 s / 55.26 s / 87.8 | 12.79 s / 42.31 s / 159.6 | 1.33× | 0.55× |
+
+Nervura's index is smaller in all 5 repositories (40–55% of SpannerCG). SpannerCG builds faster in all 5 by wall time
+(1.22–1.91×), and is nearly tied with Nervura on CPU for the Go standard library (33.24 s against 34.10 s).
 
 ## Finding every caller, and fresh answers
 
@@ -206,6 +233,12 @@ session summaries and no model call, avoided 6 of 10 ($0.0491; missed the 7 of 1
 Claude Code's own memory, the earlier Nervura build, MemPalace, basic-memory, ECX, Gortex, beads ($0.0421) and ai-memory
 ($0.0410) avoided none. `ai-memory`'s `SessionStart` hook pointed to a handoff record without inlining its text, and no agent
 opened it. Only one session lay between learning and needing. claude-mem was left out, because its background agent was not tested.
+
+**Claude Code to Codex handoff (`trap_page`, 3 runs each).** With Claude Code's own memory off, ECX (`435a4ed`) saved
+the lesson in 3 of 3 runs (`.remember/hot.md`, $0.0299 mean, no `src/` edits), Codex read it automatically in 3 of 3
+via `AGENTS.md`, and passed 3 of 3 — leaving `CLAUDE.md`, `AGENTS.md`, `.remember/` and `.claude/` in the project.
+Nervura (MCP only, without approved Codex hooks) saved in 3 of 3 runs, Codex fetched the note in 2 of 3, and passed
+3 of 3 — leaving zero files in the project.
 
 ## Code graph and notes together
 
