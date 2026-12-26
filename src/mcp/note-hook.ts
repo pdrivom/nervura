@@ -60,17 +60,25 @@ function shows(output: ReadonlySet<string>, root: string, node: Node): boolean {
 }
 
 /**
- * The part of the session's record that its agent still has before it: what
- * follows the last compaction. A subagent has a record of its own.
+ * The UTF-8 tail of the session's record (or empty when unreadable or when
+ * `agent_id` fails validation). A subagent has a record of its own.
  */
-function sessionTail(input: Record<string, unknown>): string {
+export function transcriptTail(input: Record<string, unknown>): string {
   let file = input.transcript_path;
   if (typeof file !== 'string') return '';
   if (input.agent_id !== undefined) {
     if (!/^[\w-]+$/.test(String(input.agent_id))) return '';
     file = path.join(file.replace(/\.jsonl$/, ''), 'subagents', `agent-${input.agent_id}.jsonl`);
   }
-  const { text } = readFileTail(file as string, TAIL_BYTES);
+  return readFileTail(file as string, TAIL_BYTES).text;
+}
+
+/**
+ * The part of the session's record that its agent still has before it: what
+ * follows the last compaction.
+ */
+function sessionTail(input: Record<string, unknown>): string {
+  const text = transcriptTail(input);
   if (!text) return '';
   return text.slice(Math.max(0, text.lastIndexOf('"subtype":"compact_boundary"'), text.lastIndexOf('"type":"compacted"')));
 }

@@ -490,7 +490,27 @@ function answer(input: unknown, program?: string, command?: string): object | nu
 
 function answerStart(input: Record<string, unknown>, command?: string): string | null {
   if (typeof input.cwd !== 'string' || !path.isAbsolute(input.cwd)) return null;
-  return (require('./note-hook') as typeof import('./note-hook')).notesForSession(input.cwd, command);
+  const { notesForSession, transcriptTail } = require('./note-hook') as typeof import('./note-hook');
+  const notes = notesForSession(input.cwd, command);
+  if (input.source !== 'compact') return notes;
+  let opened: string | null = null;
+  try {
+    const record = transcriptTail(input);
+    if (record) {
+      opened = withIndex(findNearestCodeGraphRoot(input.cwd), (cg, root) =>
+        (require('./compact-hook') as typeof import('./compact-hook')).openedBefore(cg, root, record));
+    }
+  } catch { /* the notes stand without it */ }
+  return [opened, notes].filter(Boolean).join('\n\n') || null;
+}
+
+/** What `use` makes of the project's index, or null when there is none to read. */
+function withIndex(root: string | null, use: (cg: CodeGraph, root: string) => string | null): string | null {
+  const { isRebuildInProgress } = require('./writer-lock') as typeof import('./writer-lock');
+  if (!root || isRebuildInProgress(root)) return null;
+  const { CodeGraph } = require('../index') as typeof import('../index');
+  const cg = CodeGraph.openSync(root, { readOnly: true, busyTimeoutMs: LOCK_WAIT_MS });
+  try { return use(cg, root); } finally { cg.close(); }
 }
 
 function answerPrompt(input: Record<string, unknown>): string | null {
@@ -505,11 +525,7 @@ function answerCall(input: Record<string, unknown>, program?: string): string | 
   const read = notes?.readIn(input, program) ?? null;
   const root = (search?.bases ?? read?.files.map((file) => path.dirname(file)) ?? []).map(findNearestCodeGraphRoot).find((found) => found !== null);
   if (!root || (!search && (require('../notes') as typeof import('../notes')).storedNotes(root).length === 0)) return null;
-  const { isRebuildInProgress } = require('./writer-lock') as typeof import('./writer-lock');
-  if (isRebuildInProgress(root)) return null;
-  const { CodeGraph } = require('../index') as typeof import('../index');
-  const cg = CodeGraph.openSync(root, { readOnly: true, busyTimeoutMs: LOCK_WAIT_MS });
-  try {
+  return withIndex(root, (cg) => {
     const limit = (search?.names.length ?? 0) > 1 ? MAX_NOTES_CHARS : MAX_NOTE_CHARS;
     const listed = new Map<string, string>();
     const calls = search && noteFor(cg, root, search, limit, listed);
@@ -521,7 +537,7 @@ function answerCall(input: Record<string, unknown>, program?: string): string | 
     const room = limit - written.length - 2;
     const rest = calls.length <= room ? calls : noteFor(cg, root, search!, room, listed);
     return rest ? `${written}\n\n${rest}` : written;
-  } finally { cg.close(); }
+  });
 }
 /* eslint-enable @typescript-eslint/no-require-imports */
 
