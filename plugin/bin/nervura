@@ -26,13 +26,13 @@ if [ "${1:-}" = grep-hook ]; then
   # read: what cannot lead to a note ends here, before Nervura starts.
   [ "${CODEGRAPH_NO_GREP_HOOK:-}" != 1 ] || exit 0
   case "${2:-}" in
-    session) [ -d "$notes" ] || [ -d "${HOME:-}/.nervura/indexes" ] || exit 0 ;;
-    prompt) [ -d "$notes" ] || exit 0 ;;
+    session | stop) [ -d "$notes" ] || [ -d "${HOME:-}/.nervura/indexes" ] || [ -d "${HOME:-}/.nervura/sessions" ] || exit 0 ;;
+    prompt) [ -d "$notes" ] || [ -d "${HOME:-}/.nervura/sessions" ] || exit 0 ;;
     read | cat | nl | sed | head | tail) [ -d "$notes" ] || exit 0 ;;
   esac
   call="$(cat)"
   case "${2:-}" in
-    session | prompt) ;;
+    session | prompt | stop) ;;
     read | cat | nl | sed | head | tail) noted || exit 0 ;;
     *) case "$call" in *[gG]rep* | *"rg "*) ;; *) noted || exit 0 ;; esac ;;
   esac

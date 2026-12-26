@@ -473,6 +473,14 @@ if (!isMainThread && isRecord(workerData) && workerData.grepHook) {
 /** What the hook says, as the hosts' output, or null. */
 function answer(input: unknown, program?: string, command?: string): object | null {
   if (!isRecord(input)) return null;
+  if (input.hook_event_name === 'Stop' || program === 'stop') {
+    try {
+      if (typeof input.cwd === 'string' && path.isAbsolute(input.cwd)) {
+        (require('../sessions') as typeof import('../sessions')).recordSession(input.cwd, input);
+      }
+    } catch { /* silent by contract */ }
+    return null;
+  }
   const isStart = input.hook_event_name === 'SessionStart';
   const isPrompt = input.hook_event_name === 'UserPromptSubmit' || program === 'prompt';
   const event = isStart ? 'SessionStart' : isPrompt ? 'UserPromptSubmit' : 'PostToolUse';
@@ -531,7 +539,7 @@ function readStdin(): Promise<string | null> {
 /** Run the hook, for one `program` when the host runs it once for each; `command` is how the agent starts Nervura. A note on stdout as the hosts' JSON, or nothing. Never fails, and ends the process. */
 export async function runGrepHook(program?: string, command?: string): Promise<void> {
   // Killed, not ended: an exit waits for the thread, which can be stuck reading a file.
-  const limit = program === 'session' || program === 'prompt' || isPrivateFolder('notes') ? NOTES_TIME_LIMIT_MS : TIME_LIMIT_MS;
+  const limit = program === 'session' || program === 'prompt' || program === 'stop' || isPrivateFolder('notes') ? NOTES_TIME_LIMIT_MS : TIME_LIMIT_MS;
   setTimeout(() => process.kill(process.pid, 'SIGKILL'), Math.max(1, limit - process.uptime() * 1000));
   try {
     const note = process.env.CODEGRAPH_NO_GREP_HOOK === '1' || process.stdin.isTTY ? null : await answerInTime(program, command);

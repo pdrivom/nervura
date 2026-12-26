@@ -145,6 +145,21 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/nervura",
+            "args": [
+              "grep-hook",
+              "stop"
+            ],
+            "timeout": 5
+          }
+        ]
+      }
     ]
   }
 }

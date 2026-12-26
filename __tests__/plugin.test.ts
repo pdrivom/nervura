@@ -27,9 +27,9 @@ describe('plugin manifests', () => {
     // Codex would read hooks/hooks.json as well, but its manifest names a file of its own: it has no `if` and no `args`.
     expect(json('plugin/.codex-plugin/plugin.json').hooks).toBe('./hooks/codex.json');
     const codex = json('plugin/hooks/codex.json').hooks;
-    expect(Object.keys(claude)).toEqual(['PostToolUse', 'SessionStart', 'UserPromptSubmit']);
+    expect(Object.keys(claude)).toEqual(['PostToolUse', 'SessionStart', 'UserPromptSubmit', 'Stop']);
     expect(Object.keys(codex)).toEqual(['PostToolUse', 'SessionStart', 'UserPromptSubmit']);
-    const handlers = [...claude.PostToolUse, ...claude.SessionStart, ...claude.UserPromptSubmit].flatMap((group: { matcher?: string; hooks: object[] }) => group.hooks.map((hook) => ({ matcher: group.matcher, ...hook })));
+    const handlers = [...claude.PostToolUse, ...claude.SessionStart, ...claude.UserPromptSubmit, ...claude.Stop].flatMap((group: { matcher?: string; hooks: object[] }) => group.hooks.map((hook) => ({ matcher: group.matcher, ...hook })));
     expect(handlers.map((hook: { matcher?: string; if?: string; args: string[] }) => [hook.matcher, hook.if, ...hook.args])).toEqual([
       ['Bash', 'Bash(grep *)', 'grep-hook', 'grep'],
       ['Bash', 'Bash(rg *)', 'grep-hook', 'rg'],
@@ -43,6 +43,7 @@ describe('plugin manifests', () => {
       ['Read', undefined, 'grep-hook', 'read'],
       ['startup|resume|clear|compact', undefined, 'grep-hook', 'session'],
       [undefined, undefined, 'grep-hook', 'prompt'],
+      [undefined, undefined, 'grep-hook', 'stop'],
     ]);
     for (const hook of handlers) expect(hook).toMatchObject({ type: 'command', command: '${CLAUDE_PLUGIN_ROOT}/bin/nervura', timeout: 5 });
     expect(codex.PostToolUse).toEqual([{ matcher: '^Bash$', hooks: [{ type: 'command', command: '"${PLUGIN_ROOT}/bin/nervura" grep-hook', timeout: 5 }] }]);
@@ -107,13 +108,13 @@ describe.runIf(process.platform !== 'win32')('plugin launcher', () => {
     // A command that searches nothing never starts the program, nor does a hook that is off.
     expect(hook({}, '{"tool_input":{"command":"npm test"}}')).toEqual(silent);
     expect(hook({ CODEGRAPH_NO_GREP_HOOK: '1' })).toEqual(silent);
-    // Without a note, neither a file read, whatever is in the file, nor a new session or prompt starts it.
+    // Without a note or session, neither a file read, whatever is in the file, nor a new session, prompt or stop starts it.
     const read = '{"tool_name":"Read","tool_input":{"file_path":"/p/a.ts"},"tool_response":{"file":{"content":"grep x"}}}';
-    expect([hook({}, read, 'read'), hook({}, '{}', 'session'), hook({}, '{}', 'prompt')]).toEqual([silent, silent, silent]);
+    expect([hook({}, read, 'read'), hook({}, '{}', 'session'), hook({}, '{}', 'prompt'), hook({}, '{}', 'stop')]).toEqual([silent, silent, silent, silent]);
     const notes = path.join(env.HOME!, '.nervura', 'notes');
     fs.mkdirSync(notes);
     fs.writeFileSync(path.join(notes, 'p.jsonl'), '{"id":"1","text":"on the project"}\n');
-    expect([hook({}, read, 'read'), hook({}, '{}', 'session'), hook({}, '{}', 'prompt')]).toEqual([silent, { ...silent, stdout: 'ran grep-hook session\n' }, { ...silent, stdout: 'ran grep-hook prompt\n' }]);
+    expect([hook({}, read, 'read'), hook({}, '{}', 'session'), hook({}, '{}', 'prompt'), hook({}, '{}', 'stop')]).toEqual([silent, { ...silent, stdout: 'ran grep-hook session\n' }, { ...silent, stdout: 'ran grep-hook prompt\n' }, { ...silent, stdout: 'ran grep-hook stop\n' }]);
     fs.writeFileSync(path.join(notes, 'q.jsonl'), '{"id":"2","file":"src/b.ts"}\n{"id":"3","file":"src/a.ts"}\n');
     expect(hook({}, read, 'read')).toEqual({ ...silent, stdout: 'ran grep-hook read\n' });
     expect(hook({}, read.replace('a.ts', 'c.ts'), 'read')).toEqual(silent);
