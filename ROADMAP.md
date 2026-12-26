@@ -12,17 +12,18 @@
 ## Next
 
 1. **Lessons learned.** Short notes on a symbol or the project, kept in the user's home folder and marked
-   "check again" when the symbol changes. We found no public measurement showing that such
-   notes help an agent, so a small one must show it before this ships: they must beat the same notes in a
-   file every session loads. The first version only said "1 note" in an answer, and agents that search and
+   "check again" when the symbol changes. Against the same notes in a file every session loads, they
+   avoided 66 mistakes of 66, the file 63, and cost about 5% more ([measured](docs/benchmarks/side-by-side.md)).
+   That missed our own rule, which asked for a lower cost, and we kept them knowing it. Next is a comparison
+   with other memory tools. The first version only said "1 note" in an answer, and agents that search and
    read files never saw it, so the text now comes with the search, the read or the start of the session.
    Notes are written on purpose. Memory taken from chat transcripts records guesses as facts, and
    transcripts hold private text that must not reach a repository.
 2. **Agents that search first.** On short tasks agents often use text search and never ask the graph.
    Ordering them to use a tool makes sessions dearer, so the answer has to be worth asking for.
-3. **Long sessions.** Plain search is still about 7% cheaper over 12 questions in one session
-   ([measured](docs/benchmarks/side-by-side.md)). Nervura's answers there average 9,500 characters and a search call 2,700, so
-   shorter answers come first. Then measure sessions that edit code, a second model, and Codex.
+3. **Long sessions.** Over 12 questions in one session Nervura costs about 30% less than plain search, and
+   Graphify about 10% less than Nervura ([measured](docs/benchmarks/side-by-side.md)). Nervura's first answers put more text
+   into the conversation, so shorter ones come first. Then measure sessions that edit code, a second model, and Codex.
 4. **Windows.** The engine has Windows code from CodeGraph, but the plugin's launcher is macOS and Linux only. <!-- rebrand-keep -->
 
 ## Before the first release

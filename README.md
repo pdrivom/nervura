@@ -21,26 +21,81 @@ Nervura indexes a repository into a small SQLite graph of symbols, calls and fil
 
 - **Short answers.** An answer is built to about 5,000 characters. It shows the source you named without its comments, who calls it and where each of its calls leads; a long function comes as its calls, conditions and returns.
 - **No stale answers after an edit.** A question asked right after an edit waits for that file to be indexed.
-- **Cheap worktrees.** A new git worktree starts from a copy of another worktree's index. On Django that took about 5 seconds and 40 MB, against about 21 seconds and 186 MB for a full build.
+- **Cheap worktrees.** A new git worktree starts from a copy of another worktree's index. It then reads only the files that differ, instead of building everything again.
 - **Help inside a search.** When an agent greps for a name or a few, a hook adds a short note saying which function each call stands in, so the agent does not open the files to find out. It stays silent when it has nothing to add. It never blocks or changes a tool call; the agent waits about half a second for it, longer on a busy computer, and 5 seconds at the very most. `CODEGRAPH_NO_GREP_HOOK=1` turns it off. In Codex you approve it once with `/hooks`. Antigravity has no way for a hook to add a note, so it has none there.
 - **Notes for the next agent.** `nervura note add parseToken "ids arrive padded"` keeps a short note on a function, and `nervura note add --project "use pnpm, not npm"` one on the project. The next agent gets the first when it searches for, reads or asks about that function, marked "check again" once the code has changed, and the second when its session starts. Notes stay in your home folder, shared by the repository's worktrees (a submodule has its own) and by Claude Code and Codex. In Antigravity only the notes on functions arrive, with the answers of `nervura_explore`.
 - **Nothing in the way.** No blocked tools, no telemetry, no background model calls.
 
 ## Measured
 
-Four questions about public repositories, six runs each with Claude Sonnet 5.5. Every setup answered all of them correctly. The table adds up the four medians.
+Every figure is for Claude Sonnet 5.5 in Claude Code on one Apple silicon Mac, with public repositories. We ran every tool ourselves. The code graph and the notes are measured apart. [Method, every task, the spread and the limits](docs/benchmarks/side-by-side.md).
 
-| | Tokens | Cost | Tool calls |
+### Code graph: short tasks
+
+Ten questions, four runs each. The table adds up the medians.
+
+| | Cost | Tokens | Tool calls |
 |---|---|---|---|
-| **Nervura** | **113,685** | **$0.103** | 8 |
-| CodeGraph 1.6.7 <!-- rebrand-keep --> | 129,249 | $0.138 | **6** |
-| Plain text search | 137,016 | $0.120 | 12 |
-| code-review-graph 2.4.0 | 159,686 | $0.118 | 12 |
-| Graphicle 0.1.27 | 166,067 | $0.113 | 10 |
+| Graphify 0.9.133 | $0.341 | 668,000 | 36 |
+| **Nervura** | $0.347 | **564,000** | 35.5 |
+| Plain text search | $0.444 | 661,000 | 51.5 |
+| CodeGraph 1.6.7 <!-- rebrand-keep --> | $0.455 | 728,000 | **29** |
+| Graphicle 0.1.27 | $0.495 | 777,000 | 54 |
+| codebase-memory-mcp 0.13.0 | $0.540 | 821,000 | 49 |
+| code-review-graph 2.4.0 | $0.542 | 807,000 | 60 |
+| SpannerCG 0.1.19 | $0.605 | 875,000 | 36.5 |
 
-It does not win everywhere. Most of the gain comes from one question about a flow through React. On simple lookups agents used text search and Nervura only added a little overhead, and on a Django call path it cost more than plain search. 
+Nervura and Graphify are level: the difference is smaller than the spread between runs. Nervura cost 22% less than plain search. Every tool found at least 99% of the expected functions.
 
-**In long sessions plain search is still cheaper.** Over 12 questions about Django in one session, five sessions each, Nervura cost $0.543 and plain search $0.508 by median. It needed slightly fewer tool calls, but its answers are longer and stay in the conversation. [Method, every task and the limits](docs/benchmarks/side-by-side.md).
+### Code graph: long sessions
+
+Twelve questions in one session, on Redis and on ripgrep, three sessions each. The cost adds up the two medians.
+
+| | Cost | Tokens | Tool calls |
+|---|---|---|---|
+| **Graphify** | **$1.68** | **3.35 M** | **71** |
+| Nervura | $1.98 | 3.55 M | 89 |
+| Graphicle | $2.44 | 4.29 M | 121 |
+| codebase-memory-mcp | $2.47 | 4.47 M | 111 |
+| SpannerCG | $2.76 | 4.12 M | 98 |
+| Plain text search | $2.83 | 4.45 M | 166 |
+| code-review-graph | $2.86 | 4.49 M | 149 |
+| CodeGraph <!-- rebrand-keep --> | $3.08 | 4.16 M | 86 |
+
+Nervura cost 30% less than plain search, and Graphify less still. We ran the two again side by side, five sessions each: Graphify $1.62, Nervura $1.79. Gortex 0.64.14 was measured later, on its own: $3.09.
+
+### Index size and first build
+
+| Repository | Nervura | CodeGraph <!-- rebrand-keep --> | SpannerCG | code-review-graph | Graphicle |
+|---|---|---|---|---|---|
+| Elk | 5 MB, 1.1 s | 8 MB, 0.9 s | 7 MB, **0.6 s** | 12 MB, 0.9 s | 41 MB, 2.1 s |
+| Svelte | **8 MB**, 1.7 s | 16 MB, 1.7 s | 15 MB, **1.0 s** | 29 MB, 1.7 s | 56 MB, 2.0 s |
+| Excalidraw | 32 MB, 5.0 s | 74 MB, 4.9 s | 76 MB, **3.4 s** | 250 MB, 16.2 s | 268 MB, 13.5 s |
+| Go standard library | **71 MB**, 6.7 s | 155 MB, **6.6 s** | 144 MB, 7.4 s | 340 MB, 12.0 s | 513 MB, 15.9 s |
+| Django | **93 MB**, 11.0 s | 186 MB, 11.7 s | 167 MB, **7.3 s** | 641 MB, 29.1 s | 872 MB, 25.2 s |
+
+Graphify's index was measured for size only: smaller than Nervura's on Elk (4.7 against 5.1 MB) and Excalidraw (17 against 32 MB), larger on Svelte and Go. Nervura's build was made faster after these times, which have not been measured again.
+
+### Notes
+
+The same 40 notes, given to agents by Nervura or in a project file that every session loads. 18 tasks, six runs each.
+
+| | Project file | Nervura |
+|---|---|---|
+| Mistakes a note warned about, avoided | 63 of 66 | **66 of 66** |
+| Average cost of a task | **$0.0199** | $0.0208 |
+| Cost of tasks no note is about | $0.0130 | **$0.0120** |
+
+Nervura's agents made slightly fewer mistakes and cost about 5% more. Both differences are small enough to be chance.
+
+**Not run yet:** the comparison with other memory tools, and the one on tasks that need both the graph and a note.
+
+### Where Nervura loses
+
+- **Graphify** is cheaper in long sessions and on questions about how a flow works, and its index is smaller on two of the four repositories where we measured it.
+- **SpannerCG** builds its index faster on four of the five repositories.
+- **CodeGraph** needs fewer tool calls on short tasks. <!-- rebrand-keep -->
+- **A project file** delivers the same notes for slightly less.
 
 ## Install
 
@@ -105,7 +160,7 @@ Everything Nervura stores is in `~/.nervura/`, one index for each checkout and o
 
 ## Where it is going
 
-Next is measuring the notes: they ship only if they beat the same text in a file every session loads. Details and the rules we hold ourselves to are in [ROADMAP.md](ROADMAP.md).
+Next are the comparison of the notes with other memory tools, and closing the gap with Graphify in long sessions. Details and the rules we hold ourselves to are in [ROADMAP.md](ROADMAP.md).
 
 ## Privacy
 
