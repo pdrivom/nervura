@@ -7,7 +7,7 @@
 - Never hide a miss. Say when results are capped, stale or uncertain.
 - Never block, remove or deny an agent's other tools. Earn use by being the better answer.
 - No model calls in the background. Anything that runs unasked is deterministic and free.
-- Nothing about a user's code leaves their machine, and no private code enters this repository.
+- Nervura sends no code over the network. The host agent controls how it shares tool results and hook context. Keep private code out of this repository.
 
 ## Next
 

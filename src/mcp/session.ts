@@ -12,6 +12,7 @@
  * `__tests__/mcp-initialize.test.ts` still drive this code path.
  */
 
+import { readFileSync } from 'fs';
 import * as path from 'path';
 import { JsonRpcRequest, JsonRpcNotification, JsonRpcTransport, ErrorCodes } from './transport';
 import { MCPEngine } from './engine';
@@ -23,17 +24,7 @@ import { resolveServerRoot } from '../directory';
 import { ExploreSessionState } from './explore-session-state';
 import { IndexVersionWarningState } from './index-version-warning';
 
-/**
- * The site's favicon on a light tile: the bare mark is dark ink on nothing,
- * which a dark UI loses. Written out rather than as base64 so a reader can see
- * it is two lines of shapes and nothing else.
- */
-const SERVER_ICON_SVG =
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" stroke="#16150f" stroke-width="2">' +
-  '<rect width="32" height="32" rx="6" fill="#f7f6f2" stroke="none"/>' +
-  '<line x1="16" y1="8" x2="8" y2="23"/><line x1="16" y1="8" x2="24" y2="23"/><line x1="8" y1="23" x2="24" y2="23"/>' +
-  '<circle cx="16" cy="8" r="3.4" fill="#16150f"/><circle cx="8" cy="23" r="3.4" fill="#f7f6f2"/><circle cx="24" cy="23" r="3.4" fill="#f7f6f2"/>' +
-  '</svg>';
+const SERVER_ICON_SVG = readFileSync(path.join(__dirname, 'icon.svg'));
 
 /**
  * MCP Server Info — kept on the session because some clients log it. The
@@ -53,7 +44,7 @@ export const SERVER_INFO = {
   version: CodeGraphPackageVersion,
   icons: [
     {
-      src: `data:image/svg+xml;base64,${Buffer.from(SERVER_ICON_SVG).toString('base64')}`,
+      src: `data:image/svg+xml;base64,${SERVER_ICON_SVG.toString('base64')}`,
       mimeType: 'image/svg+xml',
     },
   ],

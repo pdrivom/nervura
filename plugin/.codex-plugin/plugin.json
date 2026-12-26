@@ -1,11 +1,28 @@
 {
   "name": "nervura",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A local code graph for coding agents. Answers how code connects, stays current after every edit, and works in git worktrees.",
   "homepage": "https://github.com/pdrivom/nervura",
   "repository": "https://github.com/pdrivom/nervura",
   "license": "MIT",
   "skills": "./skills/",
-  "mcpServers": "./codex.mcp.json",
-  "hooks": "./hooks/codex.json"
+  "hooks": "./hooks/codex.json",
+  "onboardingSkill": "./skills/setup/SKILL.md",
+  "interface": {
+    "displayName": "Nervura",
+    "developerName": "pdrivom",
+    "shortDescription": "Trace calls and check the impact of a code change",
+    "longDescription": "Index a local project, then ask which functions call a symbol or which files a change will affect. Supports macOS and Linux.",
+    "category": "Developer tools",
+    "websiteURL": "https://github.com/pdrivom/nervura",
+    "privacyPolicyURL": "https://github.com/pdrivom/nervura#privacy",
+    "brandColor": "#138A57",
+    "logo": "./assets/icon.png",
+    "composerIcon": "./assets/icon.png",
+    "defaultPrompt": [
+      "Set up Nervura for this repository.",
+      "Trace a request from the entry point to the database.",
+      "Which callers would this change affect?"
+    ]
+  }
 }

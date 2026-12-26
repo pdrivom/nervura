@@ -2,7 +2,7 @@
 
 ## Report a problem
 
-Use [a private report](https://github.com/pdrivom/nervura/security/advisories/new), not a public issue. Say what an attacker controls and what they gain. A small example repository helps most.
+While the repository is private, contact the maintainer directly through the channel that provided your build. When GitHub private reporting is available, use [a private report](https://github.com/pdrivom/nervura/security/advisories/new), not a public issue. Say what an attacker controls and what they gain. A small example repository helps most.
 
 ## What Nervura protects against
 
@@ -22,7 +22,7 @@ The same hook delivers the notes you or an agent wrote with `nervura note`, afte
 Additional hook events stay local and make no model calls:
 
 - **`UserPromptSubmit` (`grep-hook prompt`):** reads the prompt and the tail of the session transcript to skip items already shown, then checks matching unshown project notes and past session summaries for the repository. It writes nothing.
-- **`Stop` (`grep-hook stop`, Claude Code only):** keeps a short summary of the session's first user prompt and final reply in `~/.nervura/sessions` (at most 20 per repository, private to your account, symlinks and group/world-writable stores refused). Fenced code blocks and common credential patterns are stripped before saving. Nothing leaves the computer; `nervura uninstall` removes it.
+- **`Stop` (`grep-hook stop`, Claude Code only):** keeps a short summary of the session's first user prompt and final reply in `~/.nervura/sessions` (at most 20 per repository, private to your account, symlinks and group/world-writable stores refused). Fenced code blocks and common credential patterns are stripped before saving. The file stays local, but excerpts can enter the agent conversation and reach its model provider. `nervura uninstall` removes it.
 - **`SessionStart` on `compact` (`grep-hook session`):** reads the tail of the session transcript to list the symbol names, paths and line ranges already opened earlier in that session. It writes nothing.
 
 An answer contains source code from the repository. Text in that code can try to instruct your agent, as it can when the agent opens the file.

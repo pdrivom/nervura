@@ -1,11 +1,15 @@
 {
   "name": "nervura",
-  "owner": { "name": "pdrivom", "url": "https://github.com/pdrivom" },
+  "owner": {
+    "name": "pdrivom",
+    "url": "https://github.com/pdrivom"
+  },
   "plugins": [
     {
       "name": "nervura",
       "source": "./plugin",
       "description": "A local code graph for coding agents."
     }
-  ]
+  ],
+  "description": "Nervura indexes local code so you can trace callers and check the impact of a change."
 }

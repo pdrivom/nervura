@@ -92,8 +92,15 @@ download() {
   mkdir -p "$store/$VERSION"
   tmp="$(mktemp -d "$store/$VERSION/download.XXXXXX")"
   trap 'rm -rf "$tmp"' EXIT
-  echo "nervura: downloading $name $VERSION (first run only)" >&2
-  curl -fsSL "$base/$name.tar.gz" -o "$tmp/app.tar.gz"
+  if [ -f "$PLUGIN/runtime/$name.tar.gz" ]; then
+    cp "$PLUGIN/runtime/$name.tar.gz" "$tmp/app.tar.gz"
+  else
+    echo "nervura: downloading $name $VERSION (first run only)" >&2
+    curl -fsSL "$base/$name.tar.gz" -o "$tmp/app.tar.gz" || {
+      echo "nervura: could not download $name $VERSION. For a private install, use the matching offline plugin package." >&2
+      exit 1
+    }
+  fi
   if command -v sha256sum >/dev/null 2>&1; then
     got="$(sha256sum < "$tmp/app.tar.gz" | cut -d' ' -f1)"
   else

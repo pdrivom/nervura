@@ -22,6 +22,16 @@ describe('plugin manifests', () => {
     expect(json('.agents/plugins/marketplace.json').plugins[0].source.path).toBe('./plugin');
   });
 
+  it('ships the same leaf in both clients and a working setup entry point', () => {
+    const codex = json('plugin/.codex-plugin/plugin.json');
+    const claude = json('plugin/.claude-plugin/plugin.json');
+    expect(codex.interface.logo).toBe(claude.icon);
+    expect(codex.interface.composerIcon).toBe(claude.icon);
+    expect(fs.readFileSync(path.join(ROOT, 'plugin', claude.icon))).toEqual(fs.readFileSync(path.join(ROOT, 'assets/brand/icon.png')));
+    expect(fs.existsSync(path.join(ROOT, 'plugin', codex.onboardingSkill))).toBe(true);
+    expect(json('plugin/mcp.json').mcpServers.nervura.command).toBe('./bin/nervura');
+  });
+
   it('run the same hook in Claude Code and Codex, only after a tool call and when a session starts', () => {
     const claude = json('plugin/hooks/hooks.json').hooks;
     // Codex would read hooks/hooks.json as well, but its manifest names a file of its own: it has no `if` and no `args`.
@@ -87,6 +97,15 @@ describe.runIf(process.platform !== 'win32')('plugin launcher', () => {
     expect(first.stdout).toBe('ran serve a b\n');
     const again = spawnSync(launcher(), ['status'], { env: { ...env, NERVURA_DOWNLOAD_BASE: 'file:///nowhere' }, encoding: 'utf8' });
     expect(again.stdout).toBe('ran status\n');
+  });
+
+  it('verifies a bundled archive before running it offline', () => {
+    const sha = realSha();
+    fs.renameSync(path.join(temp, 'release'), path.join(temp, 'plugin', 'runtime'));
+    pin('0'.repeat(64));
+    expect(spawnSync(launcher(), ['status'], { env, encoding: 'utf8' }).stderr).toContain('does not match');
+    pin(sha);
+    expect(execFileSync(launcher(), ['status'], { env, encoding: 'utf8' })).toBe('ran status\n');
   });
 
   it('never downloads for the hook, and says nothing', () => {
