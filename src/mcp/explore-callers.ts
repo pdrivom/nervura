@@ -180,6 +180,8 @@ const readerOf = (ctx: OutlineContext) => (filePath: string): readonly string[] 
   return file.state === 'current' ? file.lines : null;
 };
 
+const TS_LANGUAGES = new Set(['typescript', 'tsx', 'javascript', 'jsx']);
+
 /** Every place that calls one of `definitions`, each credited to one of them or to none. */
 export function findCallers(ctx: OutlineContext, definitions: readonly Node[]): FoundCallers {
   const { cg, isTest } = ctx;
@@ -205,9 +207,8 @@ export function findCallers(ctx: OutlineContext, definitions: readonly Node[]): 
   const mentions: ReferenceReadOptions['mentions'] = new Map();
 
   // Bounded on-demand TS/JS field-chain resolution (`app.cursor.reset()`, `this.app.cursor.reset()`).
-  const tsLanguages = new Set(['typescript', 'tsx', 'javascript', 'jsx']);
   const fieldChainBudget = createFieldChainBudget();
-  const hasTsMethod = definitions.some((d) => d.kind === 'method' && tsLanguages.has(d.language));
+  const hasTsMethod = definitions.some((d) => d.kind === 'method' && TS_LANGUAGES.has(d.language));
   const fieldChainHits = new Map<string, Site[]>();
   if (hasTsMethod && unplaced.size > 0) {
     for (const [site, written] of [...unplaced]) {
@@ -231,10 +232,9 @@ export function findCallers(ctx: OutlineContext, definitions: readonly Node[]): 
       let guess = site.edge ? isGuess(site.edge) : true;
       // Upgrade a heuristic TS field-chain edge to confident only when on-demand resolution proves this exact target.
       if (guess && hasTsMethod && site.edge && fieldChainBudget.refsRemaining > 0) {
-        const sourceLine = readLines(site.filePath)?.[line - 1];
-        const col = sourceLine ? sourceLine.indexOf(def.name) : -1;
-        if (sourceLine && col > 0 && sourceLine.slice(0, col).includes('.')) {
-          const refName = typeof site.edge.metadata?.refName === 'string' ? site.edge.metadata.refName : '';
+        const refName = typeof site.edge.metadata?.refName === 'string' ? site.edge.metadata.refName : '';
+        if (receiverOf(refName) !== null || site.edge.column !== undefined) {
+          const sourceLine = readLines(site.filePath)?.[line - 1];
           const written = writtenOnLine(
             { fromNodeId: site.edge.source, referenceName: refName, referenceKind: 'calls', line, column: site.edge.column ?? 0, filePath: site.filePath, language: def.language },
             def.name,
@@ -254,14 +254,18 @@ export function findCallers(ctx: OutlineContext, definitions: readonly Node[]): 
         named: site.relation !== 'calls' && site.relation !== 'instantiates',
       };
     });
-    const placed = new Set(sites.map((site) => `${site.filePath}:${site.line}`));
+    const byKey = new Map(sites.map((site) => [`${site.filePath}:${site.line}`, site]));
     for (const site of fieldChainHits.get(def.id) ?? []) {
       const key = `${site.filePath}:${site.line}`;
-      if (!placed.has(key)) {
+      const existing = byKey.get(key);
+      if (existing) {
+        existing.guess = false;
+      } else {
         sites.push(site);
-        placed.add(key);
+        byKey.set(key, site);
       }
     }
+    const placed = new Set(byKey.keys());
     // A call the resolver gave up on, on a receiver it tied to this definition elsewhere and to no other one.
     const receivers = new Set([...(receiversById.get(def.id) ?? [])].filter((word) => definitionsByReceiver.get(word) === 1));
     for (const [site, written] of unplaced) {

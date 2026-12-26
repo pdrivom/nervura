@@ -63,12 +63,21 @@ describe('ReferenceResolver.clearEdgeCaches', () => {
     expect(priv.importMappingCache.size).toBe(0);
     expect(priv.methodMatchCache.size).toBe(0);
 
+    // Behavioral check: newly inserted `extends` edges become visible after clearEdgeCaches().
+    const subNode = cg!.getNodesByName('Sub')[0]!;
+    const callerNode = cg!.getNodesByName('caller')[0]!;
+    expect(resolver.getResolutionContext().getSupertypes('Sub', 'typescript')).toContain('Base');
+    queries.insertEdge({ source: subNode.id, target: callerNode.id, kind: 'implements', line: 2, column: 0 });
+    expect(resolver.getResolutionContext().getSupertypes('Sub', 'typescript')).not.toContain('caller');
+    resolver.clearEdgeCaches();
+    expect(resolver.getResolutionContext().getSupertypes('Sub', 'typescript')).toEqual(expect.arrayContaining(['Base', 'caller']));
+
     // Full clearCaches() still drops everything including immutable caches.
     resolver.clearCaches();
     expect(priv.cachesWarmed).toBe(false);
     expect(priv.knownNames).toBeNull();
     expect(priv.knownFiles).toBeNull();
     expect(priv.fileLinesCache.size).toBe(0);
-    expect(priv.supertypeGen).toBe(beforeGen + 2);
+    expect(priv.supertypeGen).toBe(beforeGen + 3);
   });
 });

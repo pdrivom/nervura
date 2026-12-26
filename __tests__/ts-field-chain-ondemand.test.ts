@@ -249,4 +249,56 @@ export function dense(x: L0x0) { x.missing.reset(); }
     expect(cursorSection(answer)).not.toContain('reassignedInline:');
     expect(cursorSection(answer)).not.toContain('cycle:');
   });
+
+  it('rejects explicit widened annotations, unanchored new, wrong destructuring, method-body leaks, control-flow shadowing, truncated chains, and mismatched InstanceType', async () => {
+    fs.mkdirSync(path.join(dir, 'sub'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'sub/rel.ts'), `import { App } from '../types';\nexport function relImport(app: App) { app.cursor.reset(); }\n`);
+    await index('strict.ts', `
+import { App, Cursor, Other } from './types';
+export class Widened {
+  cursor: unknown = new Cursor();
+  unionCursor: Cursor | Other = new Cursor();
+}
+export class MethodLeak {
+  make(): { cursor: Cursor } { return { cursor: new Cursor() }; }
+  cursor: Other;
+}
+export interface WrongApi { reset: InstanceType<typeof Cursor>["clear"]; }
+export function widened(w: Widened) { w.cursor.reset(); }
+export function unionAnn(w: Widened) { w.unionCursor.reset(); }
+export function methodLeak(m: MethodLeak) { m.cursor.reset(); }
+export function newChain() { const app = new App(null!).sub; app.cursor.reset(); }
+export function destrRename(i: { other: Other; app: App }) { const { other: app } = i; app.cursor.reset(); }
+export function destrKeyOnly(i: { app: App }) { const { app: renamed } = i; app.cursor.reset(); }
+export function destrFromCall(app: App) { const { app } = load(); app.cursor.reset(); }
+export function destrParamRename({ other: app }: { other: Other; app: App }) { app.cursor.reset(); }
+export function ifShadow(app: App, c: boolean) { if (c) { const app = load(); app.cursor.reset(); } }
+export function ifAssign(app: App, c: boolean) { if (c) app = load(); app.cursor.reset(); }
+export function forLoop(app: App, list: any[]) { for (const app of list) { app.cursor.reset(); } }
+export function catchBind(app: App) { try { work(); } catch (app) { app.cursor.reset(); } }
+export function truncated(app: App, other: any) { other.app.cursor.reset(); }
+export function wrongInst(h: { api: WrongApi }) { h.api.reset(); }
+export function nestedGeneric<A extends Map<string, number>, App extends { cursor: Other }>(app: App) { app.cursor.reset(); }
+`);
+    const defs = cg!.getNodesByName('reset').filter((n) => n.kind === 'method');
+    const sLines = fs.readFileSync(path.join(dir, 'strict.ts'), 'utf8').split('\n');
+    expect(resolveTsFieldChainTarget(cg!, 'strict.ts', 24, 'app.cursor.reset', defs, () => sLines, createFieldChainBudget())).toBeNull();
+    expect(resolveTsFieldChainTarget(cg!, 'strict.ts', 25, 'h.api.reset', defs, () => sLines, createFieldChainBudget())).toBeNull();
+    expect(resolveTsFieldChainTarget(cg!, 'strict.ts', 26, 'app.cursor.reset', defs, () => sLines, createFieldChainBudget())).toBeNull();
+
+    // Budget is NOT consumed by non-TS files or 2-segment calls.
+    const budget = createFieldChainBudget();
+    for (let i = 0; i < 120; i++) {
+      resolveTsFieldChainTarget(cg!, 'other.py', 1, 'app.cursor.reset', defs, () => ['app.cursor.reset()'], budget);
+      resolveTsFieldChainTarget(cg!, 'strict.ts', 12, 'w.reset', defs, () => ['w.reset()'], budget);
+    }
+    expect(budget.refsRemaining).toBe(MAX_REFS_PER_QUERY);
+
+    const answer = await whoCalls('who calls Cursor.reset');
+    const sec = cursorSection(answer);
+    expect(sec).toContain('relImport');
+    for (const bad of ['widened', 'unionAnn', 'methodLeak', 'newChain', 'destrRename', 'destrKeyOnly', 'destrFromCall', 'destrParamRename', 'ifShadow', 'ifAssign', 'forLoop', 'catchBind', 'truncated', 'wrongInst', 'nestedGeneric']) {
+      expect(sec, `unexpectedly credited ${bad} in:\n${answer}`).not.toContain(`${bad}:`);
+    }
+  });
 });
