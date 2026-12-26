@@ -10,7 +10,7 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { isAgentMessage, isCrossSessionMessage, isPrivateFolder, isTaskNotification, nervuraHome, stripSystemReminders } from './directory';
-import { readRegularFileSync } from './file-limits';
+import { readFileTail, readRegularFileSync } from './file-limits';
 import { matchByWords, oneLine, repositoryOf } from './notes';
 import { FileLock } from './utils';
 
@@ -21,6 +21,7 @@ const MIN_SUMMARY_CHARS = 25;
 const MAX_START_CHARS = 2600;
 const MAX_PROMPT_MATCH_CHARS = 2600;
 const TAIL_BYTES = 2_000_000;
+const HEAD_BYTES = 64 * 1024;
 
 export interface SessionRecord {
   id: string;
@@ -38,13 +39,14 @@ const storeOf = (repository: string): string => {
 export function redactSecrets(text: string): string {
   return text
     .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[redacted]')
-    .replace(/\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{16})\b/g, '[redacted]')
-    .replace(/\b(Bearer)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '$1 [redacted]')
-    .replace(/\b((?:password|passwd|secret|token|api[_-]?key|private[_-]?key)["']?\s*[:=]\s*["']?)[^\s"',;}{]{3,}/gi, '$1[redacted]');
+    .replace(/\b(?:sk-[A-Za-z0-9_-]{16,}|(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{12,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|(?:AKIA|ASIA)[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,})\b/g, '[redacted]')
+    .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '$1 [redacted]')
+    .replace(/(:\/\/[^:\s/@]+:)[^@\s/]+(@)/g, '$1[redacted]$2')
+    .replace(/(^|[^A-Za-z0-9_-])([A-Za-z0-9_-]*(?:password|passwd|secret|token|api[_-]?key|private[_-]?key)["']?\s*[:=]\s*["']?)[^\s"',;}{]{3,}/gi, '$1$2[redacted]');
 }
 
-/** Drop fenced code blocks so summaries keep prose conclusions, not code dumps. */
-const stripCodeFences = (text: string): string => text.replace(/```[\s\S]*?(?:```|$)/g, ' ');
+/** Drop closed fenced code blocks so summaries keep prose conclusions without eating unmatched tails. */
+const stripCodeFences = (text: string): string => text.replace(/```[\s\S]*?```/g, ' ');
 
 const cleanBase = (raw: string): string =>
   oneLine(redactSecrets(stripCodeFences(stripSystemReminders(raw))));
@@ -73,15 +75,16 @@ function textFromMessage(message: unknown): string {
     .join('\n');
 }
 
-function readTranscriptTail(file: unknown): string {
-  if (typeof file !== 'string') return '';
+function readFileHead(file: string, maxBytes: number): string {
+  if (!path.isAbsolute(file) || maxBytes <= 0) return '';
   let fd: number | undefined;
   try {
     fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0));
     const stat = fs.fstatSync(fd);
     if (!stat.isFile()) return '';
-    const buf = Buffer.alloc(Math.min(stat.size, TAIL_BYTES));
-    fs.readSync(fd, buf, 0, buf.length, stat.size - buf.length);
+    const size = Math.min(stat.size, maxBytes);
+    const buf = Buffer.alloc(size);
+    fs.readSync(fd, buf, 0, size, 0);
     return buf.toString('utf8');
   } catch {
     return '';
@@ -90,43 +93,70 @@ function readTranscriptTail(file: unknown): string {
   }
 }
 
+function firstUserPrompt(chunk: string): string {
+  for (const line of chunk.split('\n')) {
+    if (!line.trim()) continue;
+    let entry: Record<string, unknown>;
+    try { entry = JSON.parse(line) as Record<string, unknown>; } catch { continue; }
+    if (entry.isMeta === true) continue;
+    const role = entry.type === 'user' || entry.type === 'assistant' ? entry.type
+      : (entry.message as { role?: unknown } | undefined)?.role;
+    if (role !== 'user') continue;
+    const text = textFromMessage(entry.message ?? entry);
+    if (text && isUserPromptText(text)) return text;
+  }
+  return '';
+}
+
+const shortHash = (value: string): string => crypto.createHash('sha256').update(value).digest('hex').slice(0, 12);
+
 function isUserPromptText(text: string): boolean {
   const trimmed = stripSystemReminders(text).trim();
   return !!trimmed && !isTaskNotification(trimmed) && !isAgentMessage(trimmed) && !isCrossSessionMessage(trimmed);
 }
 
 /** Extract the session's first user question and final assistant conclusion. */
-export function extractSessionConclusion(input: Record<string, unknown>): { id: string; prompt: string; summary: string } | null {
-  const rawId = typeof input.session_id === 'string' && input.session_id.trim()
-    ? input.session_id.trim().replace(/[^\w-]/g, '').slice(0, 12)
-    : '';
-  const id = rawId || crypto.randomBytes(4).toString('hex');
-
+function extractSessionConclusion(input: Record<string, unknown>): { id: string; prompt: string; summary: string } | null {
   const hasDirectReply = typeof input.last_assistant_message === 'string' && input.last_assistant_message.trim().length > 0;
   let prompt = '';
   let lastAssistant = hasDirectReply ? (input.last_assistant_message as string) : '';
 
-  const tail = readTranscriptTail(input.transcript_path);
-  if (tail) {
-    for (const line of tail.split('\n')) {
-      if (!line.trim()) continue;
-      let entry: Record<string, unknown>;
-      try { entry = JSON.parse(line) as Record<string, unknown>; } catch { continue; }
-      const role = entry.type === 'user' || entry.type === 'assistant' ? entry.type
-        : (entry.message as { role?: unknown } | undefined)?.role;
-      const text = textFromMessage(entry.message ?? entry);
-      if (!text) continue;
-      if (!prompt && role === 'user' && isUserPromptText(text)) {
-        prompt = text;
-      } else if (!hasDirectReply && role === 'assistant') {
-        lastAssistant = text;
+  const transcriptPath = typeof input.transcript_path === 'string' && path.isAbsolute(input.transcript_path)
+    ? input.transcript_path
+    : '';
+  if (transcriptPath) {
+    const { text: rawTail, truncated } = readFileTail(transcriptPath, TAIL_BYTES);
+    if (truncated) prompt = firstUserPrompt(readFileHead(transcriptPath, HEAD_BYTES));
+    const tail = truncated ? rawTail.slice(rawTail.indexOf('\n') + 1) : rawTail;
+    if (tail) {
+      for (const line of tail.split('\n')) {
+        if (!line.trim()) continue;
+        let entry: Record<string, unknown>;
+        try { entry = JSON.parse(line) as Record<string, unknown>; } catch { continue; }
+        if (entry.isMeta === true) continue;
+        const role = entry.type === 'user' || entry.type === 'assistant' ? entry.type
+          : (entry.message as { role?: unknown } | undefined)?.role;
+        const text = textFromMessage(entry.message ?? entry);
+        if (!text) continue;
+        if (!prompt && role === 'user' && isUserPromptText(text)) {
+          prompt = text;
+        } else if (!hasDirectReply && role === 'assistant') {
+          lastAssistant = text;
+        }
       }
     }
   }
 
   const summary = excerptText(lastAssistant, MAX_SUMMARY_CHARS);
   if (summary.length < MIN_SUMMARY_CHARS) return null;
-  return { id, prompt: cleanText(prompt, MAX_PROMPT_CHARS), summary };
+  const cleanedPrompt = cleanText(prompt, MAX_PROMPT_CHARS);
+  const rawId = typeof input.session_id === 'string' ? input.session_id.trim() : '';
+  const id = rawId ? shortHash(rawId)
+    : transcriptPath ? shortHash(`path:${transcriptPath}`)
+      : cleanedPrompt ? shortHash(`prompt:${cleanedPrompt}`)
+        : '';
+  if (!id) return null;
+  return { id, prompt: cleanedPrompt, summary };
 }
 
 function readStore(file: string): SessionRecord[] {
@@ -142,7 +172,8 @@ function readStore(file: string): SessionRecord[] {
     if (!line.trim()) continue;
     try {
       const parsed = JSON.parse(line) as SessionRecord;
-      if (parsed && typeof parsed.id === 'string' && typeof parsed.summary === 'string') out.push(parsed);
+      if (parsed && typeof parsed.id === 'string' && typeof parsed.summary === 'string'
+        && typeof parsed.prompt === 'string' && typeof parsed.date === 'string') out.push(parsed);
     } catch { /* skip a damaged line without blocking the agent */ }
   }
   return out;
@@ -152,6 +183,10 @@ function readStore(file: string): SessionRecord[] {
 export function recordSession(cwd: string, input: Record<string, unknown>): SessionRecord | null {
   const extracted = extractSessionConclusion(input);
   if (!extracted) return null;
+  if (process.platform !== 'win32') {
+    const homeStat = fs.statSync(nervuraHome(), { throwIfNoEntry: false });
+    if (homeStat && (!homeStat.isDirectory() || homeStat.uid !== process.getuid?.() || (homeStat.mode & 0o022) !== 0)) return null;
+  }
   const folder = path.join(nervuraHome(), 'sessions');
   fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
   if (!isPrivateFolder('sessions')) return null;
@@ -185,7 +220,7 @@ export function storedSessions(projectRoot: string): SessionRecord[] {
   return isPrivateFolder('sessions') ? readStore(storeOf(repositoryOf(projectRoot).repository)).reverse() : [];
 }
 
-export const describeSession = (rec: SessionRecord): string =>
+const describeSession = (rec: SessionRecord): string =>
   `(${rec.date}, session ${rec.id}) ${rec.prompt ? `Q: ${JSON.stringify(rec.prompt)} → ` : ''}${JSON.stringify(rec.summary)}`;
 
 /** Render as many session lines as fit within `limit`, never dropping the first entry or citing `nervura note list`. */
@@ -213,7 +248,7 @@ export function sessionsForStart(cwd: string): string | null {
 export function sessionsForPrompt(cwd: string, prompt: string, tail: string): string | null {
   const sessions = storedSessions(cwd);
   if (sessions.length === 0) return null;
-  const unshown = sessions.filter((rec) => !tail.includes(`session ${rec.id}`));
+  const unshown = sessions.filter((rec) => !tail.includes(`session ${rec.id})`));
   if (unshown.length === 0) return null;
   const matched = matchByWords(unshown, (rec) => `${rec.prompt} ${rec.summary}`, prompt, 2, sessions);
   if (matched.length === 0) return null;

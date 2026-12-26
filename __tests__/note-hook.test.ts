@@ -84,6 +84,14 @@ describe('a note on a function', () => {
     expect(say(grepTool)).toContain('Ids arrive padded.');
     expect(say(shell('grep -rn "Token" src'), 'grep')).toContain('Ids arrive padded.');
     expect(say(shell('grep -rn "raw.trim" src'), 'grep')).toBe('');
+
+    // Negative: partial-pattern Grep hitting only a comment mentioning the symbol stays silent.
+    const commentGrep = {
+      tool_name: 'Grep',
+      tool_input: { pattern: 'deprecated', output_mode: 'content' },
+      tool_response: { content: 'src/login.ts:1:// parseToken is deprecated' },
+    };
+    expect(say(commentGrep)).toBe('');
   });
 
   it('comes with a search that lists it as a caller', () => {
@@ -234,6 +242,16 @@ describe('a user prompt', () => {
 
     // Unrelated prompt -> silent.
     expect(promptSay('Rename the local variable in the header widget.')).toBe('');
+  });
+
+  it('deduplicates non-ASCII project notes on UserPromptSubmit', () => {
+    addProjectNote(project, 'Café — VAT rule applies to every invoice export.');
+    for (let i = 0; i < 48; i++) addProjectNote(project, `General convention ${i}: keep module ${i} documented clearly.`);
+    const promptSay = (prompt: string) => say({ hook_event_name: 'UserPromptSubmit', prompt }, 'prompt');
+    const first = promptSay('Check Café VAT rule for invoice export');
+    expect(first).toContain('Café — VAT rule');
+    fs.appendFileSync(transcript, `${JSON.stringify({ type: 'attachment', content: [first] })}\n`);
+    expect(promptSay('Check Café VAT rule for invoice export')).toBe('');
   });
 
   it('stays silent when all project notes already fit at session start', () => {

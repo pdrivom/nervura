@@ -361,15 +361,23 @@ export function matchByWords<T>(
   const q = wordsOf(query);
   if (q.stems.size === 0 || items.length === 0) return [];
   const docCount = Math.max(1, corpus.length);
+  const wordsCache = new Map<T, { stems: Set<string>; exact: Set<string> }>();
+  const wordsFor = (item: T) => {
+    const cached = wordsCache.get(item);
+    if (cached) return cached;
+    const parsed = wordsOf(textOf(item));
+    wordsCache.set(item, parsed);
+    return parsed;
+  };
   const df = new Map<string, number>();
   for (const item of corpus) {
-    for (const stem of wordsOf(textOf(item)).stems) df.set(stem, (df.get(stem) ?? 0) + 1);
+    for (const stem of wordsFor(item).stems) df.set(stem, (df.get(stem) ?? 0) + 1);
   }
-  const rareLimit = Math.max(3, Math.ceil(docCount * 0.15));
+  const rareLimit = docCount <= 3 ? 1 : Math.max(2, Math.ceil(docCount * 0.15));
   const scored: Array<{ item: T; score: number; index: number }> = [];
   for (let i = 0; i < items.length; i++) {
     const item = items[i]!;
-    const doc = wordsOf(textOf(item));
+    const doc = wordsFor(item);
     let matched = 0;
     let hasRare = false;
     let score = 0;

@@ -7,12 +7,13 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type CodeGraph from '../index';
 import { findNearestCodeGraphRoot, isAgentMessage, isCrossSessionMessage, isTaskNotification, stripSystemReminders } from '../directory';
+import { readFileTail } from '../file-limits';
 import { wholeNamePattern } from '../graph/symbol-references';
 import { fitNotes, callsInto, isCalledFrom, linesOnDisk, listNotes, markOf, matchProjectNotes, MAX_LIST_CHARS, quoteNote, readNotes, storedNotes, type ReadNote } from '../notes';
 import { sessionsForPrompt, sessionsForStart } from '../sessions';
-import type { Node } from '../types';
+import type { Language, Node } from '../types';
 import { commandsOf, foldersOf, isRecord, MAX_OUTPUT_CHARS, outputOf, readOutput, type Search } from './grep-hook';
-import { readSourceFile } from './explore-outline';
+import { readSourceFile, type SourceFile } from './explore-outline';
 import { isConfigNode } from './explore-targets';
 
 /** The longest text at the start of a session. */
@@ -69,20 +70,9 @@ function sessionTail(input: Record<string, unknown>): string {
     if (!/^[\w-]+$/.test(String(input.agent_id))) return '';
     file = path.join(file.replace(/\.jsonl$/, ''), 'subagents', `agent-${input.agent_id}.jsonl`);
   }
-  let fd: number | undefined;
-  try {
-    fd = fs.openSync(file as string, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0));
-    const stat = fs.fstatSync(fd);
-    if (!stat.isFile()) return '';
-    const tail = Buffer.alloc(Math.min(stat.size, TAIL_BYTES));
-    fs.readSync(fd, tail, 0, tail.length, stat.size - tail.length);
-    const text = tail.toString('latin1');
-    return text.slice(Math.max(0, text.lastIndexOf('"subtype":"compact_boundary"'), text.lastIndexOf('"type":"compacted"')));
-  } catch {
-    return ''; // then a note may be repeated
-  } finally {
-    if (fd !== undefined) fs.closeSync(fd);
-  }
+  const { text } = readFileTail(file as string, TAIL_BYTES);
+  if (!text) return '';
+  return text.slice(Math.max(0, text.lastIndexOf('"subtype":"compact_boundary"'), text.lastIndexOf('"type":"compacted"')));
 }
 
 /** The notes on what a tool call showed, without those the session was already shown. `listed` holds the id and name of each symbol the search's own note lists. */
@@ -96,21 +86,52 @@ export function notesOnCall(cg: CodeGraph, root: string, input: Record<string, u
     || wholeNamePattern(note.name).test(printed) || wholeNamePattern(note.name).test(searchText));
   if (candidates.length === 0) return null;
 
-  const files = new Set(read?.files.map(realPath));
+  const realCache = new Map<string, string | null>();
+  const cachedRealPath = (file: string): string | null => {
+    if (realCache.has(file)) return realCache.get(file)!;
+    const resolved = realPath(file);
+    realCache.set(file, resolved);
+    return resolved;
+  };
+  const sourceCache = new Map<string, SourceFile>();
+  const readFile = (filePath: string): SourceFile =>
+    sourceCache.get(filePath) ?? sourceCache.set(filePath, readSourceFile(cg, root, filePath)).get(filePath)!;
+  const outputCache = new Map<string, ReturnType<typeof readOutput>>();
+  const readForName = (name: string): ReturnType<typeof readOutput> => {
+    if (outputCache.has(name)) return outputCache.get(name)!;
+    const named = wholeNamePattern(name);
+    const call = new RegExp(`${named.source}\\s*(?:!|\\?\\.)?\\s*(?:<[^<>()]*>)?\\s*\\(`, 'u');
+    const found = readOutput(search!, root, cg, readFile, call, isConfigNode);
+    outputCache.set(name, found);
+    return found;
+  };
+  const isNonConfigFile = (filePath: string): boolean => {
+    const file = cg.getFile(filePath);
+    return file !== null && !isConfigNode(file as { language: Language } as Node);
+  };
+
+  const files = new Set(read?.files.map(cachedRealPath));
   const rows = new Set(printed.split('\n').flatMap((row) => [row.trim(), row.replace(/^\s*\d+[\s:|→-]/, '').trim()]));
   const searchedFor = (node: Node): boolean => {
     if (!search) return false;
     const named = names.has(node.name);
     if (!named && !wholeNamePattern(node.name).test(searchText)) return false;
-    const found = readOutput(search, root, cg, (file) => readSourceFile(cg, root, file), wholeNamePattern(node.name), isConfigNode);
+    const found = readForName(node.name);
     if (found === null) return false;
-    if (found.lines.has(`${node.filePath}:${node.startLine}`)) return true;
+    if (isNonConfigFile(node.filePath) && found.lines.has(`${node.filePath}:${node.startLine}`)) return true;
     const unique = cg.getNodesByName(node.name).filter((other) => !isConfigNode(other)).length === 1;
-    return named ? unique : unique && [...found.lines.values()].some((site) => site.isCall);
+    if (!unique) return false;
+    const nonConfigSites = [...found.lines.values()].filter((site) => isNonConfigFile(site.filePath));
+    return named ? nonConfigSites.length > 0 : nonConfigSites.some((site) => site.isCall);
   };
-  const isRead = (file: string): boolean => files.has(realPath(path.join(root, file)));
-  const shownTarget = (node: Node): boolean => listed.has(node.id) || searchedFor(node)
-    || (isRead(node.filePath) && shows(rows, root, node));
+  const isRead = (file: string): boolean => files.has(cachedRealPath(path.join(root, file)));
+  const shownCache = new Map<string, boolean>();
+  const shownTarget = (node: Node): boolean => {
+    if (shownCache.has(node.id)) return shownCache.get(node.id)!;
+    const shown = listed.has(node.id) || searchedFor(node) || (isRead(node.filePath) && shows(rows, root, node));
+    shownCache.set(node.id, shown);
+    return shown;
+  };
   const isShown = ({ node }: ReadNote): boolean => node !== undefined && shownTarget(node);
   // Who changes a function that calls or is called by it needs the note as much, and may never open the noted code.
   const isCalled = ({ name, node }: ReadNote): boolean => node !== undefined && wholeNamePattern(name).test(printed) && isCalledFrom(cg, node, isRead);
@@ -146,7 +167,8 @@ export function notesForSession(cwd: string, command = 'nervura'): string | null
 
 /** Unshown project notes and past session conclusions matching the current user prompt. */
 export function notesForPrompt(cwd: string, input: Record<string, unknown>): string | null {
-  const prompt = stripSystemReminders(String(input.prompt || ''));
+  if (typeof input.prompt !== 'string') return null;
+  const prompt = stripSystemReminders(input.prompt);
   if (!prompt || isTaskNotification(prompt) || isAgentMessage(prompt) || isCrossSessionMessage(prompt)) return null;
   const root = findNearestCodeGraphRoot(cwd);
   const target = root ?? cwd;

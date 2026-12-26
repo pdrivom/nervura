@@ -3558,10 +3558,15 @@ export class ToolHandler {
         && (shown.includes(node.filePath) || isCalledFrom(cg, node, (file) => shown.includes(file)));
       const callerInShown = (node: Node) => shown.includes(node.filePath)
         && callsInto(cg, node, (callee) => shown.includes(callee.filePath) && wholeNamePattern(callee.name).test(shown));
-      const notes = readNotes(cg, (note) => wholeNamePattern(note.name).test(shown) || shown.includes(note.file))
-        .filter(({ node }) => node && (directOrCallee(node) || callerInShown(node)))
-        .sort((a, b) => Number(isNamed(b.name)) - Number(isNamed(a.name))
-          || Number(directOrCallee(b.node!)) - Number(directOrCallee(a.node!)));
+      const notes = readNotes(cg, (note) => wholeNamePattern(note.name).test(shown) || shown.includes(note.file.slice(note.file.lastIndexOf('/') + 1)))
+        .flatMap((note) => {
+          if (!note.node) return [];
+          const direct = directOrCallee(note.node);
+          return direct || callerInShown(note.node) ? [{ note, direct }] : [];
+        })
+        .sort((a, b) => Number(isNamed(b.note.name)) - Number(isNamed(a.note.name))
+          || Number(b.direct) - Number(a.direct))
+        .map(({ note }) => note);
       if (notes.length > 0) block.text = `${listNotes(notes)}\n\n${shown}`;
     } catch { /* notes that cannot be read leave the answer as it is */ }
     return result;

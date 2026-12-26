@@ -59,9 +59,11 @@ describe('session conclusions on Stop', () => {
     expect(git(project, 'status', '--porcelain', '--ignored').trim()).toBe('');
 
     const started = hook({ hook_event_name: 'SessionStart', source: 'startup' }, 'session');
+    const savedId = storedSessions(project)[0]!.id;
     expect(started).toContain('Recent Nervura sessions in this repository');
     expect(started).toContain('idempotency keys');
-    expect(started).toContain('session sess-sms-1');
+    expect(started).toContain(`session ${savedId})`);
+    expect(started).not.toContain('sess-sms-1');
   });
 
   it('uses last_assistant_message directly, updates by session_id, strips code fences, and redacts secrets', () => {
@@ -89,6 +91,50 @@ describe('session conclusions on Stop', () => {
     expect(storedSessions(project)).toHaveLength(1);
     expect(storedSessions(project)[0]!.summary).toContain('serializes concurrent calls');
     expect(redactSecrets('plain text conclusion')).toBe('plain text conclusion');
+
+    // Prefixed env vars, Basic auth, URL userinfo creds, and additional token formats.
+    const ghPat = ['github', 'pat', '11ABCDEFG_0123456789abcd'].join('_');
+    const stripeLive = ['rk', 'live', '1234567890abcdef'].join('_');
+    const stsLike = ['ASIA', '1234567890ABCDEF'].join('');
+    const slackLike = ['xoxb', '123456-789012-abcd'].join('-');
+    const redacted = redactSecrets(
+      `DB_PASSWORD=supersecretval AUTH_TOKEN=my_real_token_123 STRIPE_SECRET=${stripeLive} OPENAI_API_KEY=proj_not_sk_123456 `
+      + `Authorization: Basic dXNlcjpwYXNzMTIz postgres://admin:s3cr3t@db.local:5432/prod `
+      + `${ghPat} ${stsLike} ${slackLike}`,
+    );
+    for (const leaked of ['supersecretval', 'my_real_token_123', stripeLive, 'proj_not_sk_123456', 'dXNlcjpwYXNzMTIz', 's3cr3t', ghPat, stsLike, slackLike]) {
+      expect(redacted).not.toContain(leaked);
+    }
+    expect(redacted).toContain('postgres://admin:[redacted]@db.local:5432/prod');
+    expect(redacted).toContain('Basic [redacted]');
+  });
+
+  it('keeps distinct hashed IDs for shared prefixes, derives deterministic fallback, skips corrupt lines, and keeps unmatched fences', () => {
+    const a = recordSession(project, { session_id: 'shared-prefix-aaa', last_assistant_message: 'First session conclusion about payment retries.' })!;
+    const b = recordSession(project, { session_id: 'shared-prefix-bbb', last_assistant_message: 'Second session conclusion about invoice rounding.' })!;
+    expect(a.id).not.toBe(b.id);
+    expect(storedSessions(project)).toHaveLength(2);
+
+    // Missing session_id falls back deterministically to transcript_path; missing both returns null.
+    fs.writeFileSync(transcript, `${JSON.stringify({ type: 'user', message: { role: 'user', content: 'Check cache' } })}\n`);
+    const f1 = recordSession(project, { transcript_path: transcript, last_assistant_message: 'Cache TTL is sixty seconds across workers.' })!;
+    const f2 = recordSession(project, { transcript_path: transcript, last_assistant_message: 'Cache TTL updated to ninety seconds across workers.' })!;
+    expect(f1.id).toBe(f2.id);
+    expect(storedSessions(project)).toHaveLength(3);
+    expect(recordSession(project, { last_assistant_message: 'No id, no path, no prompt at all here.' })).toBeNull();
+
+    // Unmatched triple backtick does not swallow closing takeaway.
+    const fenced = recordSession(project, {
+      session_id: 'sess-unmatched-fence',
+      last_assistant_message: 'Opening summary. ```stray marker\nClosing takeaway must survive.',
+    })!;
+    expect(fenced.summary).toContain('Closing takeaway must survive.');
+
+    // Corrupt JSONL line missing prompt/date is skipped on read.
+    const storeDir = path.join(nervuraHome(), 'sessions');
+    const storeFile = path.join(storeDir, fs.readdirSync(storeDir).find((f) => f.endsWith('.jsonl'))!);
+    fs.appendFileSync(storeFile, `${JSON.stringify({ id: 'bad1', summary: 'Missing prompt and date fields.' })}\n`);
+    expect(storedSessions(project).some((rec) => rec.id === 'bad1')).toBe(false);
   });
 
   it('keeps at most MAX_SESSIONS records and matches older unshown sessions on UserPromptSubmit', () => {
@@ -105,12 +151,18 @@ describe('session conclusions on Stop', () => {
     expect(storedSessions(project)).toHaveLength(MAX_SESSIONS);
     expect(sessionsForStart(project)).not.toContain('EX91');
 
+    const oldTaxId = storedSessions(project).find((rec) => rec.summary.includes('EX91'))!.id;
     const matched = sessionsForPrompt(project, 'How does invoice export code EX91 handle VAT rounding?', '');
-    expect(matched).toContain('sess-old-tax');
+    expect(matched).toContain(`session ${oldTaxId})`);
     expect(matched).toContain('banker rounding');
 
+    // End-to-end CLI UserPromptSubmit hook surfaces the matching past session.
+    const cliMatched = hook({ hook_event_name: 'UserPromptSubmit', prompt: 'How does invoice export code EX91 handle VAT rounding?' }, 'prompt');
+    expect(cliMatched).toContain(`session ${oldTaxId})`);
+    expect(cliMatched).toContain('banker rounding');
+
     // Deduplicated when session id is already in transcript tail.
-    expect(sessionsForPrompt(project, 'How does invoice export code EX91 handle VAT rounding?', 'already shown session sess-old-tax')).toBeNull();
+    expect(sessionsForPrompt(project, 'How does invoice export code EX91 handle VAT rounding?', `already shown session ${oldTaxId})`)).toBeNull();
   });
 
   it('fits long prompt and conclusion on SessionStart and UserPromptSubmit and preserves closing takeaway', () => {

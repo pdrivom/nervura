@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as fsp from 'fs/promises';
+import * as path from 'path';
 
 /**
  * Largest source file CodeGraph will parse or read during resolution. Generated
@@ -237,4 +238,26 @@ export function readBoundedSourceSync(file: string): BoundedSource {
 export function writeOwnTempFileSync(file: string, text: string, mode?: number): void {
   fs.rmSync(file, { force: true });
   fs.writeFileSync(file, text, { flag: 'wx', mode });
+}
+
+/**
+ * Read up to the last `maxBytes` of an absolute regular file as UTF-8, without
+ * blocking on FIFOs or non-regular paths. Never throws.
+ */
+export function readFileTail(file: string, maxBytes: number): { text: string; truncated: boolean } {
+  if (!path.isAbsolute(file) || maxBytes <= 0) return { text: '', truncated: false };
+  let fd: number | undefined;
+  try {
+    fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0));
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile()) return { text: '', truncated: false };
+    const size = Math.min(stat.size, maxBytes);
+    const buf = Buffer.alloc(size);
+    fs.readSync(fd, buf, 0, size, stat.size - size);
+    return { text: buf.toString('utf8'), truncated: stat.size > maxBytes };
+  } catch {
+    return { text: '', truncated: false };
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
 }
