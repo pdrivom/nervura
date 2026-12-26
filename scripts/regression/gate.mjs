@@ -72,8 +72,9 @@ const SMALL_MB = '0.02';
  * every `classes` project, most `methods` ones and some of each of the others.
  */
 const KERNEL_SHAPES = 'mixed,members,classes,methods,enum,types';
-/** The release whose source is the real codebase. Its tag must be in the clone. */
+// The CodeGraph tag lives upstream. A full Nervura clone contains the same commit.
 const ENGINE_TAG = 'v1.6.5';
+const ENGINE_COMMIT = 'aedff9ab7515656b0dc7e21e500f0a28a6c68fe5';
 /**
  * Real files that reports named. Each is the fault of one issue, kept so it cannot come back:
  * a generated file has the shapes someone thought of, and these have the ones nobody did.
@@ -143,7 +144,7 @@ function engineProject() {
   const dir = join(work, 'real', `engine-${ENGINE_TAG}`);
   mkdirSync(dir, { recursive: true });
   const archive = join(work, 'engine.tar');
-  const made = run('git', ['-C', repo, 'archive', '--format=tar', '-o', archive, ENGINE_TAG]);
+  const made = run('git', ['-C', repo, 'archive', '--format=tar', '-o', archive, ENGINE_COMMIT]);
   if (made.status !== 0) return null;
   if (run('tar', ['-xf', archive, '-C', dir]).status !== 0) return null;
   return { id: `real/engine-${ENGINE_TAG}`, dir, real: true };
@@ -375,7 +376,7 @@ async function growth() {
 const started = Date.now();
 const result = { projects: {}, growth: {} };
 try {
-  const projects = [...generatedProjects(), engineProject() ?? { id: `real/engine-${ENGINE_TAG}`, missing: `the tag ${ENGINE_TAG} is not in this clone (git fetch --tags)` }, ...(await realFileProjects())]
+  const projects = [...generatedProjects(), engineProject() ?? { id: `real/engine-${ENGINE_TAG}`, missing: `the commit ${ENGINE_COMMIT} is unavailable (use a full clone)` }, ...(await realFileProjects())]
     .filter((project) => project.id.includes(only));
   console.log(`${projects.length} projects${only ? ` holding "${only}"` : ''}; results kept in ${expectedPath.slice(repo.length + 1)}${update ? ' will be replaced' : ''}\n`);
 

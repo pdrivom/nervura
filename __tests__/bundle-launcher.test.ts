@@ -29,7 +29,17 @@ function shell(script: string, args: string[] = [], extraEnv: NodeJS.ProcessEnv 
   });
 }
 
-function stage(osfam = windows ? 'win32' : process.platform) {
+it('lists every vendored and fallback grammar in the distributed notices', () => {
+  const notices = fs.readFileSync('THIRD_PARTY_NOTICES.txt', 'utf8').split('\n');
+  const files = fs.readdirSync('src/extraction/wasm').filter(file => file.endsWith('.wasm'));
+  for (const file of [...files, 'tree-sitter-objc.wasm', 'tree-sitter-solidity.wasm']) {
+    const name = file.slice('tree-sitter-'.length, -'.wasm'.length);
+    expect(notices.some(line => line.startsWith(name + '  ')), file).toBe(true);
+  }
+  expect(notices).toContain('Copyright (c) 2019 fwcd');
+});
+
+function stage(osfam = windows ? 'win32' : process.platform, runtime = process.execPath) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura bundle space '));
   roots.push(root);
   const bundle = path.join(root, `nervura-${osfam}-x64`);
@@ -37,7 +47,7 @@ function stage(osfam = windows ? 'win32' : process.platform) {
   fs.mkdirSync(path.join(bundle, 'lib/dist/bin'), { recursive: true });
   const convert = windows ? '$(cygpath -u "$1")' : '$1';
   const node = windows ? '$(cygpath -u "$2")' : '$2';
-  const result = shell(`set -eu\nSTAGE="${convert}"\nNODE_BIN="${node}"\nOSFAM="$3"\n${launcherRecipe}`, [bundle, process.execPath, osfam]);
+  const result = shell(`set -eu\nSTAGE="${convert}"\nNODE_BIN="${node}"\nOSFAM="$3"\n${launcherRecipe}`, [bundle, runtime, osfam]);
   expect(result.status, result.stderr || String(result.error)).toBe(0);
   return { root, bundle };
 }
@@ -132,7 +142,8 @@ describe('bundled launchers (#1278)', () => {
   });
 
   it.runIf(!windows).each(['x64', 'arm64'])('ships both launchers in the Windows %s archive', (arch) => {
-    const { root, bundle } = stage('win32');
+    // This test checks archive entries without compressing the host's entire Node binary.
+    const { root, bundle } = stage('win32', path.resolve('runtime/Dockerfile'));
     const target = `win32-${arch}`;
     if (arch !== 'x64') fs.renameSync(bundle, path.join(root, `nervura-${target}`));
     const result = shell(`set -eu\nWORK="$1"\nOUT="$1/release"\nOSFAM=win32\nTARGET="$2"\n${archiveRecipe}`, [root, target]);

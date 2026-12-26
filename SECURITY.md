@@ -2,7 +2,7 @@
 
 ## Report a problem
 
-While the repository is private, contact the maintainer directly through the channel that provided your build. When GitHub private reporting is available, use [a private report](https://github.com/pdrivom/nervura/security/advisories/new), not a public issue. Say what an attacker controls and what they gain. A small example repository helps most.
+Use [GitHub private reporting](https://github.com/pdrivom/nervura/security/advisories/new) when enabled. Otherwise, [message the maintainer](https://www.linkedin.com/in/pedroivomarques) to arrange a private channel. If you cannot send a message, open an issue titled “Private security contact requested” without technical details. Never post code, credentials or reproduction steps publicly. Say what an attacker controls and what they gain. A small example repository helps most.
 
 ## What Nervura protects against
 
@@ -29,6 +29,6 @@ An answer contains source code from the repository. Text in that code can try to
 
 ## Dependencies
 
-Every change, and `main` every day, is scanned for known vulnerabilities in the npm packages, the Rust crates and the bundled Node.js. A security fix is proposed when its advisory appears and merged automatically once the full test suite passes. Other updates wait for a person, and all but Node.js also wait a week, because a hijacked release is mostly found within days. A fix to a GitHub Action also waits for a person.
+Review the dependency scan and test results for the exact revision being released. A queued, skipped or unavailable check provides no evidence of a pass. Review dependency updates before merging and record any checks you could not run.
 
-The tree-sitter grammars built into this repository are not covered by a scanner and are updated by hand.
+Review grammar updates by hand. Check the upstream revision, licence and bundled notices when changing a grammar, runtime or library.

@@ -99,7 +99,7 @@ An ordinary run compares with what was kept. Before a release, also compare with
 release itself, on one machine:
 
 ```bash
-git worktree add --detach ../baseline v1.6.5
+git worktree add --detach ../baseline aedff9ab7515656b0dc7e21e500f0a28a6c68fe5  # upstream v1.6.5
 (cd ../baseline && npm ci && npm run build:kernel && npm run build)
 npm run gate -- --against ../baseline/dist      # speed, to a third
 # and the explore-answer sweep: scripts/benchmarks/explore-answers/README.md

@@ -13,7 +13,7 @@ The graph stays in `~/.nervura`. Tool results and hook context can reach the age
 
 For removal, ask the setup skill to show what uninstalling would delete before confirming.
 
-For the private package, run `claude plugin marketplace add "$PWD"` and `claude plugin install nervura@nervura` from the directory containing `plugin/`. After a public runtime release, the Claude Code command will be:
+For the private package, run `claude plugin marketplace add "$PWD"` and `claude plugin install nervura@nervura` from the directory containing `plugin/`. For a private GitHub release, sign in with `gh auth login` first. To install directly in Claude Code, run
 
 ```text
 /plugin install nervura --marketplace pdrivom/nervura

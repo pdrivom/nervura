@@ -11,6 +11,13 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.1.2
+
+- Install directly from GitHub in Codex and Claude Code. Private releases can use the GitHub CLI. Offline packages still work without credentials.
+- Runtime archives include Node.js and third-party notices. The launcher verifies the pinned archive before extraction.
+- The plugin and MCP server share the Nervura leaf icon, with setup instructions for both clients.
+
+
 ### New Features
 
 - Nervura is a plugin for Claude Code, Codex and Antigravity. The first run downloads a release and checks it against the fingerprint shipped in the plugin.

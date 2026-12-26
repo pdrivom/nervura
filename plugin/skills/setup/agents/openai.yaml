@@ -1,0 +1,9 @@
+interface:
+  display_name: "Nervura Setup"
+  short_description: "Index a project or remove its Nervura graph"
+  icon_small: "./assets/icon.png"
+  icon_large: "./assets/icon.png"
+  brand_color: "#138A57"
+  default_prompt: "Use $nervura:setup to index this project and report the file count."
+policy:
+  allow_implicit_invocation: false

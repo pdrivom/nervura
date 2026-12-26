@@ -2,6 +2,8 @@
 
 Thanks for helping out. Small, focused changes are the easiest to review and land.
 
+**Security issue?** Follow [the private reporting instructions](SECURITY.md).
+
 **Reporting a bug?** Open an [issue](https://github.com/pdrivom/nervura/issues) with your Nervura version (`nervura --version`), Node.js version, operating system, the steps to reproduce it, what you expected, and what happened instead. A small public repository or snippet that shows the problem helps most.
 
 **Asking for a feature?** Describe the use case and why what's there today doesn't cover it.
@@ -42,7 +44,7 @@ npm run test:watch                                            # rerun as you edi
 npm test                                                      # everything
 ```
 
-Run the focused tests while you work, then `npm test` and `npm run gate` before opening a pull request. Nothing runs either for you: there is no check on a pull request, so the description says what you ran. The gate is the [regression gate](scripts/regression/README.md): it indexes a fixed set of projects with your build and fails if one got slower, its graph changed, or `nervura_explore` lost something it showed. Tests that run the compiled CLI use `dist/`, and the test setup rebuilds it first when it's stale.
+Run the focused tests while you work, then `npm test` and `npm run gate` before opening a pull request. Use a full clone for the regression corpus. Report local results separately from GitHub checks, including any checks that could not start. The gate is the [regression gate](scripts/regression/README.md): it indexes a fixed set of projects with your build and fails if one got slower, its graph changed, or `nervura_explore` lost something it showed. Tests that run the compiled CLI use `dist/`, and the test setup rebuilds it first when it's stale.
 
 - **Tests live in `__tests__/`** and use real files and real SQLite databases, with no database mocking. Create temporary folders with `fs.mkdtempSync` and remove them in `afterEach`.
 - **A bug fix needs a test that fails without the fix.**

@@ -1,6 +1,6 @@
 # Distribution: self-contained bundles
 
-Nervura ships only as a plugin for Claude Code, Codex and Antigravity. The plugin uses the bundle built here. Nothing is released yet.
+Nervura ships only as a plugin for Claude Code, Codex and Antigravity. The plugin uses the bundle built here. The runtime archives are distributed through GitHub Releases.
 
 Nervura ships a **vendored Node runtime** alongside the app. Because Node 22.5+
 has a built-in real SQLite (`node:sqlite`, with WAL + FTS5), bundling Node means:
@@ -18,6 +18,7 @@ platform, identical recipe (only the Node download differs):
 
 ```
 nervura-<target>/
+  LICENSE, NOTICE.md, NODE-LICENSE, THIRD_PARTY_NOTICES.txt
   node | node.exe          # official Node runtime for <target>
   lib/
     dist/                  # compiled app (+ tree-sitter .wasm grammars, schema.sql)
@@ -61,6 +62,12 @@ dest="$(mktemp -d)"
 ```
 
 Move the folder to a permanent location before following [Quick start](README.md#quick-start). Its runtime is verified before extraction. No GitHub token or release is needed. The installer reuses a runtime of the same version, so test fresh installs with a clean home directory.
+
+## Release checks
+
+Review [third-party notices](THIRD_PARTY_NOTICES.txt) against the lockfiles and the grammar inventory whenever dependencies change. The build copies the licence from the verified Node archive. Check the four notice files inside every archive, and verify that the two npm fallback grammars are present.
+
+Keep repository visibility unchanged during a release. When the repository plan allows it, require a pull request on `main`, block force pushes and deletion, and enable private vulnerability reporting. Verify the reporting link from a non-maintainer account before announcing a public launch.
 
 ## Release the plugin
 
