@@ -90,3 +90,6 @@ target-linux/
 
 # Bundles built by scripts/build-bundle.sh
 release/
+
+__pycache__/
+/plugin/runtime/

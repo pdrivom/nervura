@@ -45,9 +45,26 @@ pure file-packaging — **any** target builds on **any** OS. Cross-compilation i
 bundle needs the target platform (or emulation, e.g. `docker run --platform
 linux/amd64`).
 
+## Private installation
+
+Use the original archives that match `plugin/runtime.sha256`. To test a local build, work in a separate checkout, build with a new version, and regenerate the pins using the release steps below. Keep the offline copy outside the checkout so it cannot change the contents of later builds.
+
+```sh
+# Run from the repository root. Choose the target machine's platform.
+target=darwin-arm64
+dest="$(mktemp -d)"
+(cd release && grep "  nervura-$target.tar.gz$" ../plugin/runtime.sha256 | shasum -a 256 -c -) &&
+  cp -R .agents .claude-plugin plugin "$dest/" &&
+  mkdir -p "$dest/plugin/runtime" &&
+  cp "release/nervura-$target.tar.gz" "$dest/plugin/runtime/" &&
+  echo "Offline marketplace ready in $dest"
+```
+
+Move the folder to a permanent location before following [Quick start](README.md#quick-start). Its runtime is verified before extraction. No GitHub token or release is needed. The installer reuses a runtime of the same version, so test fresh installs with a clean home directory.
+
 ## Release the plugin
 
-The plugin in [`plugin/`](plugin) holds no program. Its launcher downloads the archive for the
+When no offline archive is present, the launcher in [`plugin/`](plugin) downloads the archive for the
 user's platform from the GitHub release `v<version>` and runs it only if its SHA-256 matches
 `plugin/runtime.sha256`. While that file is empty, the launcher refuses to run.
 

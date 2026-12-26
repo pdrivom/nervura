@@ -143,10 +143,9 @@ describe('MCP server title and icon', () => {
   it('keeps the machine name hosts key on, and nothing but shapes in the icon', () => {
     expect(SERVER_INFO.name).toBe('nervura');
     const svg = Buffer.from(SERVER_INFO.icons[0]!.src.split(',')[1]!, 'base64').toString('utf8');
-    expect(svg.match(/<\w+/g)?.sort()).toEqual(
-      ['<circle', '<circle', '<circle', '<line', '<line', '<line', '<rect', '<svg'],
-    );
-    expect(svg).not.toMatch(/href|url\(|on\w+=|style/i);
+    expect(svg).toBe(fs.readFileSync(path.join(__dirname, '../src/mcp/icon.svg'), 'utf8'));
+    expect(svg).toContain('aria-label="Nervura"');
+    expect(svg).not.toMatch(/href|url\((?!#[bud]\))|on\w+=|style|<script|<foreignObject/i);
   });
 });
 

@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/brand/icon.svg" width="120" alt="Nervura: a leaf whose veins are a graph"></p>
+<p align="center"><img src="src/mcp/icon.svg" width="120" alt="Nervura: a leaf whose veins are a graph"></p>
 
 <h1 align="center">Nervura</h1>
 
@@ -15,7 +15,47 @@
 
 Nervura indexes a repository into a small SQLite graph of symbols, calls and files. Agents ask it who calls a function, what a change affects or how a flow works, instead of searching and reading file after file. It runs on your machine.
 
-> **Status: early.** Nervura starts from the code of [CodeGraph](https://github.com/colbymchenry/codegraph) 1.6.7 by Colby Mchenry (MIT). <!-- rebrand-keep --> There is no release yet, so the plugin cannot be installed until the first one.
+> **Status: early.** Nervura starts from the code of [CodeGraph](https://github.com/colbymchenry/codegraph) 1.6.7 by Colby Mchenry (MIT). <!-- rebrand-keep --> Private builds use an offline package. There is no public release yet.
+
+## Quick start
+
+Nervura runs locally in **Codex and Claude Code** on macOS and Linux (Apple silicon, ARM64 and x64). The plugin includes its MCP configuration. ChatGPT web and Claude.ai cannot run this local executable directly.
+
+### Private installation
+
+Unpack the offline marketplace for your platform and open a terminal in the folder containing `plugin/`. Keep that folder in place. If you have only the source checkout, [build locally](#build-from-source) or [prepare a private package](BUNDLING.md#private-installation). A private GitHub release URL requires authentication.
+
+**Codex**
+
+```sh
+codex plugin marketplace add "$PWD"
+codex plugin add nervura@nervura
+```
+
+Open your project in a new session. Select Nervura's **Set up** action or mention the Nervura setup skill with `$` and ask it to index this project. Review the optional hooks with `/hooks`.
+
+**Claude Code**
+
+```sh
+claude plugin marketplace add "$PWD"
+claude plugin install nervura@nervura
+```
+
+Open your project in a new session and run `/nervura:setup`. The plugin directory and MCP server use the same leaf artwork. Which icons appear depends on the client.
+
+**Antigravity** users can run `agy plugin install ./plugin` from the same folder.
+
+### Check the installation
+
+Setup reports the indexed file count and any warnings. Ask “Use Nervura to show which functions call `parseToken`” with a function from your project. The agent should use `nervura_explore` and return file locations.
+
+- **Missing plugin**. Check `codex plugin list` or `claude plugin list` for `nervura@nervura`, then open a new session.
+- **No index**. Run setup in the repository root. In a multi-project session, give the agent the absolute project path.
+- **Download or checksum error**. Run `./plugin/bin/nervura --version` from the marketplace folder. Use the complete package for your OS and processor. Never bypass a checksum failure.
+
+### After a public release
+
+Use `/plugin install nervura --marketplace pdrivom/nervura` in Claude Code. In Codex, run `codex plugin marketplace add pdrivom/nervura` followed by `codex plugin add nervura@nervura`. The first run downloads about 60 MB and verifies the archive.
 
 ## What it changes
 
@@ -24,7 +64,7 @@ Nervura indexes a repository into a small SQLite graph of symbols, calls and fil
 - **No stale answers after an edit.** A question asked right after an edit waits for that file to be indexed.
 - **Cheap worktrees.** A new git worktree starts from a copy of another worktree's index. It then reads only the files that differ, instead of building everything again.
 - **Help inside a search.** When an agent greps for a name or a few, a hook adds a short note saying which function each call stands in, so the agent does not open the files to find out. It stays silent when it has nothing to add. It never blocks or changes a tool call; the agent waits about half a second for it, longer on a busy computer, and 5 seconds at the very most. `CODEGRAPH_NO_GREP_HOOK=1` turns it off. In Codex you approve it once with `/hooks`. Antigravity has no way for a hook to add a note, so it has none there.
-- **Notes for the next agent.** `nervura note add parseToken "ids arrive padded"` keeps a short note on a function, `nervura note add --project "use pnpm, not npm"` one on the project, and `nervura note add --replace <id>` atomically replaces an existing note with a fresh id (adding another note on the same symbol prints a hint with existing ids). The next agent gets the first when it searches for, reads or asks about that function (including partial-pattern greps and callers), marked "check again" once the code has changed, and the second at session start or when a prompt matches an unshown project note. On `Stop`, Nervura also keeps short local redacted session conclusions in `~/.nervura/sessions` (no model call, no project files). Everything stays in your home folder, shared by the repository's worktrees (a submodule has its own) and by Claude Code and Codex. In Antigravity only the notes on functions arrive, with the answers of `nervura_explore`.
+- **Notes for the next agent.** `nervura note add parseToken "ids arrive padded"` keeps a short note on a function, `nervura note add --project "use pnpm, not npm"` one on the project, and `nervura note add --replace <id>` atomically replaces an existing note with a fresh id (adding another note on the same symbol prints a hint with existing ids). The next agent gets the first when it searches for, reads or asks about that function (including partial-pattern greps and callers), marked "check again" once the code has changed, and the second at session start or when a prompt matches an unshown project note. On `Stop` in Claude Code, Nervura also keeps short local redacted session conclusions in `~/.nervura/sessions` (no model call, no project files). These files live in your home folder, shared by the repository's worktrees (a submodule has its own) and by Claude Code and Codex. In Antigravity only the notes on functions arrive, with the answers of `nervura_explore`.
 - **Nothing in the way.** No blocked tools, no telemetry, no background model calls.
 
 ## Measured
@@ -136,36 +176,11 @@ The updated Nervura build (re-run after adding caller notes and plain-function d
 
 Not tested: Serena, GitNexus, Understand-Anything (builds its graph with a multi-agent LLM pipeline) and Claude Context for code; mem0, Hindsight, cognee, supermemory and OpenViking for memory.
 
-## Install
-
-After the first release, in Claude Code:
-
-```text
-/plugin install nervura --marketplace pdrivom/nervura
-```
-
-In Codex:
-
-```bash
-codex plugin marketplace add pdrivom/nervura
-codex plugin add nervura@nervura
-```
-
-In Antigravity, from a clone of this repository:
-
-```bash
-agy plugin install ./plugin
-```
-
-Installing the plugin also sets up its MCP server, so there is nothing to add to a config file. The first start downloads the program, about 60 MB.
-
-Then build the graph for a project with the plugin's `setup` skill (`/nervura:setup` in Claude Code). After that it keeps itself current. The plugin runs on macOS and Linux.
-
 ## Uninstall
 
 Run the plugin's `setup` skill (`/nervura:setup` in Claude Code) and ask it to uninstall Nervura from this computer. It runs `nervura uninstall`, which lists what it will delete, stops the background servers, and removes every index, every note, every saved session summary, the git hooks, the temporary sockets and the downloaded program. Nothing else in your projects changes.
 
-Then remove the plugin itself, or the next session downloads Nervura again:
+Then remove the plugin itself, or the next session installs the runtime again:
 
 ```bash
 claude plugin uninstall nervura && claude plugin marketplace remove nervura
@@ -203,7 +218,11 @@ Next is closing the gap with Graphify in long sessions, and improving unasked se
 
 ## Privacy
 
-Nervura has no telemetry code at all, and nothing about your code leaves your machine. The plugin makes one download, its own release, and checks it against a pinned SHA-256.
+Nervura indexes locally and sends no telemetry. Tool results can include source code, paths and notes. Hooks also add context to the conversation. Your agent may send that content to its model provider under your account settings.
+
+Claude Code’s Stop hook saves a redacted excerpt of the first prompt and final reply under `~/.nervura/sessions` (up to 20 per repository). Redaction can miss sensitive text. Set `CODEGRAPH_NO_GREP_HOOK=1` before starting the client to disable all Nervura hooks. See [security and storage](SECURITY.md) and [uninstall](#uninstall).
+
+Offline packages include the runtime. Otherwise the launcher requests its platform archive from GitHub. Both paths verify the pinned SHA-256 before extraction.
 
 ## Licence
 
