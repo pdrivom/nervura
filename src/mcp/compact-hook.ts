@@ -7,7 +7,7 @@
 import * as path from 'path';
 import type CodeGraph from '../index';
 import type { Node } from '../types';
-import { plainName, plainPath } from '../utils';
+import { escapesRoot, plainName, plainPath } from '../utils';
 import { CALLABLE_KINDS } from './explore-one-symbol';
 import { readSourceFile, shortName } from './explore-outline';
 import { isConfigNode } from './explore-targets';
@@ -28,14 +28,15 @@ interface Opened {
 /** The lines a tool call opened, as far as the call itself says. */
 function openedBy(name: unknown, input: Record<string, unknown>, cwd: string): Opened[] {
   if (name === 'Read' && typeof input.file_path === 'string') {
-    const from = input.offset === undefined ? 1 : Number(input.offset);
-    if (!Number.isFinite(from) || from < 1) return [];
-    const limit = input.limit === undefined ? Infinity : Number(input.limit);
-    if (limit !== Infinity && (!Number.isFinite(limit) || limit <= 0)) return [];
+    const from = input.offset === undefined ? 1 : input.offset;
+    if (typeof from !== 'number' || !Number.isFinite(from) || from < 1) return [];
+    const limit = input.limit === undefined ? Infinity : input.limit;
+    if (limit !== Infinity && (typeof limit !== 'number' || !Number.isFinite(limit) || limit <= 0)) return [];
     return [{ file: path.resolve(cwd, input.file_path), from, to: limit === Infinity ? Infinity : from + limit - 1 }];
   }
   if (name !== 'Bash' || typeof input.command !== 'string') return [];
-  const folders = foldersOf(input.command, cwd) ?? [];
+  const folders = foldersOf(input.command, cwd);
+  if (!folders || folders.length === 0) return [];
   return commandsOf(input.command).filter(([program]) => program === 'sed').flatMap((words) => {
     if (words.length < 2) return [];
     const file = words[words.length - 1]!;
@@ -55,7 +56,7 @@ function openedIn(record: string, root: string): Opened[] {
     let entry: unknown;
     try { entry = JSON.parse(line); } catch { return []; }
     if (!isRecord(entry) || !isRecord(entry.message) || !Array.isArray(entry.message.content)) return [];
-    const cwd = typeof entry.cwd === 'string' ? entry.cwd : root;
+    const cwd = typeof entry.cwd === 'string' && path.isAbsolute(entry.cwd) ? entry.cwd : root;
     return entry.message.content.filter(isRecord).flatMap((part) => {
       if (part.type === 'tool_use' && isRecord(part.input)) return openedBy(part.name, part.input, cwd);
       if (part.type !== 'tool_result' || part.content == null) return [];
@@ -92,7 +93,7 @@ export function openedBefore(cg: CodeGraph, root: string, record: string): strin
   };
   for (const { file, from, to } of openedIn(record, root).reverse()) {
     const rel = path.relative(root, file);
-    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) continue;
+    if (!rel || escapesRoot(rel)) continue;
     const functions = functionsOf(rel.split(path.sep).join('/'));
     const begun = functions.filter((node) => node.startLine >= from && node.startLine <= to);
     // A read from inside a function to its end, or a part of one.

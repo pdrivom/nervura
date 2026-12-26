@@ -64,13 +64,13 @@ function shows(output: ReadonlySet<string>, root: string, node: Node): boolean {
  * `agent_id` fails validation). A subagent has a record of its own.
  */
 export function transcriptTail(input: Record<string, unknown>): string {
+  if (typeof input.transcript_path !== 'string') return '';
   let file = input.transcript_path;
-  if (typeof file !== 'string') return '';
   if (input.agent_id !== undefined) {
     if (!/^[\w-]+$/.test(String(input.agent_id))) return '';
     file = path.join(file.replace(/\.jsonl$/, ''), 'subagents', `agent-${input.agent_id}.jsonl`);
   }
-  return readFileTail(file as string, TAIL_BYTES).text;
+  return readFileTail(file, TAIL_BYTES).text;
 }
 
 /**
