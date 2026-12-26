@@ -1,0 +1,217 @@
+name: Release
+
+# Manually triggered ("Run workflow") to build all four platform kernels and
+# self-contained bundles, pin plugin/runtime.sha256, and create the GitHub
+# Release v<version>. Never publishes to npm.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build all 4 kernels and bundles without committing runtime.sha256, tagging, or creating a GitHub Release
+        type: boolean
+        required: false
+        default: false
+      draft:
+        description: Create the GitHub Release as a draft for review before publishing
+        type: boolean
+        required: false
+        default: true
+
+permissions: {}
+
+jobs:
+  kernel:
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            targets: aarch64-apple-darwin x86_64-apple-darwin
+          - runner: ubuntu-22.04
+            targets: x86_64-unknown-linux-gnu
+          - runner: ubuntu-22.04-arm
+            targets: aarch64-unknown-linux-gnu
+    runs-on: ${{ matrix.runner }}
+    env:
+      TARGETS: ${{ matrix.targets }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build kernel prebuilds
+        shell: bash
+        run: |
+          set -euo pipefail
+          for target in $TARGETS; do
+            bash scripts/build-kernel.sh --target "$target"
+          done
+          ls -lhR codegraph-kernel/prebuilds
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kernel-${{ matrix.runner }}
+          path: codegraph-kernel/prebuilds/
+          if-no-files-found: error
+
+  release:
+    needs: kernel
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      DRY_RUN: ${{ inputs.dry_run }}
+      DRAFT: ${{ inputs.draft }}
+      GIT_REF: ${{ github.ref }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Require main branch for real releases
+        run: |
+          set -euo pipefail
+          if [ "$DRY_RUN" != "true" ] && [ "$GIT_REF" != "refs/heads/main" ]; then
+            echo "::error::Real releases must be dispatched from refs/heads/main (got $GIT_REF). Use dry_run=true on other branches."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: true
+
+      - name: Verify version manifests match
+        id: version
+        run: |
+          set -euo pipefail
+          VERSION="$(node -e '
+            const fs = require("fs");
+            const read = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
+            const pkg = read("package.json");
+            const lock = read("package-lock.json");
+            const versions = {
+              "package.json": pkg.version,
+              "package-lock.json": lock.version,
+              "package-lock.json#packages.\"\".version": lock.packages?.[""]?.version,
+              "ui/package.json": read("ui/package.json").version,
+              "plugin/plugin.json": read("plugin/plugin.json").version,
+              "plugin/.claude-plugin/plugin.json": read("plugin/.claude-plugin/plugin.json").version,
+              "plugin/.codex-plugin/plugin.json": read("plugin/.codex-plugin/plugin.json").version,
+            };
+            const v = versions["package.json"];
+            if (typeof v !== "string" || !/^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/.test(v)) {
+              console.error("Invalid version in package.json:", v);
+              process.exit(1);
+            }
+            const bad = Object.entries(versions).filter(([, val]) => val !== v);
+            if (bad.length > 0) {
+              console.error("Version mismatch:", Object.fromEntries(bad), "expected:", v);
+              process.exit(1);
+            }
+            process.stdout.write(v);
+          ')"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Read bundled Node version
+        id: node
+        run: |
+          set -euo pipefail
+          echo "version=$(sed -n 's/^FROM node://p' runtime/Dockerfile)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          cache: npm
+
+      - run: npm ci
+      - run: node scripts/check-bundled-node.mjs
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: kernel-*
+          merge-multiple: true
+          path: release/kernel
+
+      - name: Verify all 4 kernel prebuilds are present
+        run: |
+          set -euo pipefail
+          for target in darwin-arm64 darwin-x64 linux-arm64 linux-x64; do
+            node_file="release/kernel/${target}/codegraph-kernel.node"
+            test -s "$node_file" || { echo "::error::Missing or empty $node_file"; exit 1; }
+            ls -lh "$node_file"
+          done
+
+      - name: Build bundles and pin plugin/runtime.sha256
+        run: |
+          set -euo pipefail
+          for target in darwin-arm64 darwin-x64 linux-arm64 linux-x64; do
+            bash scripts/build-bundle.sh "$target"
+            tar -tzf "release/nervura-${target}.tar.gz" | grep -qx "nervura-${target}/lib/kernel/codegraph-kernel.node"
+          done
+          (cd release && LC_ALL=C sha256sum nervura-darwin-arm64.tar.gz nervura-darwin-x64.tar.gz nervura-linux-arm64.tar.gz nervura-linux-x64.tar.gz) > plugin/runtime.sha256
+          cp plugin/runtime.sha256 release/SHA256SUMS.txt
+          cat plugin/runtime.sha256
+
+      - name: Upload dry-run bundles
+        if: inputs.dry_run
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nervura-bundles-dry-run
+          path: |
+            release/nervura-*.tar.gz
+            release/SHA256SUMS.txt
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Refuse to overwrite existing tag
+        if: ${{ !inputs.dry_run }}
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -n "$(git ls-remote --tags origin "refs/tags/v${VERSION}")" ]; then
+            echo "::error::Tag v${VERSION} already exists on origin."
+            exit 1
+          fi
+
+      - name: Attest bundle artifacts
+        if: ${{ !inputs.dry_run }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            release/nervura-*.tar.gz
+            release/SHA256SUMS.txt
+
+      - name: Commit runtime.sha256, tag, and create release
+        if: ${{ !inputs.dry_run }}
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add plugin/runtime.sha256
+          if ! git diff --cached --quiet -- plugin/runtime.sha256; then
+            git commit -m "chore(release): pin runtime.sha256 for v${VERSION}" -m "[skip ci] Auto-generated by Release workflow."
+          fi
+          COMMIT_SHA="$(git rev-parse HEAD)"
+          git tag -a "v${VERSION}" -m "Nervura v${VERSION}" "$COMMIT_SHA"
+          git push origin HEAD:main
+          git push origin "refs/tags/v${VERSION}"
+          DRAFT_ARGS=()
+          if [ "$DRAFT" = "true" ]; then
+            DRAFT_ARGS=(--draft)
+          fi
+          gh release create "v${VERSION}" \
+            "${DRAFT_ARGS[@]}" \
+            --target "$COMMIT_SHA" \
+            --title "Nervura v${VERSION}" \
+            --generate-notes \
+            release/nervura-darwin-arm64.tar.gz \
+            release/nervura-darwin-x64.tar.gz \
+            release/nervura-linux-arm64.tar.gz \
+            release/nervura-linux-x64.tar.gz \
+            release/SHA256SUMS.txt

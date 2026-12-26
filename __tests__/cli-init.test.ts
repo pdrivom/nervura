@@ -8,7 +8,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { getCodeGraphDir } from '../src/directory';
+import { getCodeGraphDir, makeIndexFolder } from '../src/directory';
 
 const BIN = path.resolve(__dirname, '../dist/bin/codegraph.js');
 
@@ -64,6 +64,31 @@ describe('nervura init --yes (#1578)', () => {
     expect(r.status, r.stdout + r.stderr).toBe(0);
     expect(r.stdout).toContain('Initialized in');
     expect(fs.existsSync(path.join(getCodeGraphDir(tempDir), 'codegraph.db'))).toBe(true);
+    expect(fs.existsSync(path.join(getCodeGraphDir(tempDir), 'rebuild.pid'))).toBe(false);
+    expect(fs.existsSync(path.join(getCodeGraphDir(tempDir), 'writer.pid'))).toBe(false);
+  });
+
+  it('refuses init when rebuild.pid is held by a live process without overwriting it', () => {
+    const dir = makeIndexFolder(tempDir);
+    const lockPath = path.join(dir, 'rebuild.pid');
+    const lock = JSON.stringify({ pid: process.pid, mode: 'rebuild', startedAt: Date.now(), ready: false }) + '\n';
+    fs.writeFileSync(lockPath, lock);
+    const r = runCodegraph(['init', '--yes'], tempDir);
+    expect(r.status).toBe(1);
+    expect(r.stdout + r.stderr).toContain('Another index build is already in progress');
+    expect(fs.readFileSync(lockPath, 'utf8')).toBe(lock);
+    expect(fs.existsSync(path.join(dir, 'codegraph.db'))).toBe(false);
+  });
+
+  it('clears a stale rebuild.pid, completes init, and releases both locks', () => {
+    const dir = makeIndexFolder(tempDir);
+    const lockPath = path.join(dir, 'rebuild.pid');
+    fs.writeFileSync(lockPath, JSON.stringify({ pid: 2_147_483_000, mode: 'rebuild', startedAt: 0, ready: false }) + '\n');
+    const r = runCodegraph(['init', '--yes'], tempDir);
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(fs.existsSync(path.join(dir, 'codegraph.db'))).toBe(true);
+    expect(fs.existsSync(lockPath)).toBe(false);
+    expect(fs.existsSync(path.join(dir, 'writer.pid'))).toBe(false);
   });
 
   it('prints help, and installs nothing, when run with no arguments', () => {

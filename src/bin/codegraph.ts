@@ -50,7 +50,7 @@ import { Command } from 'commander';
 import * as path from 'path';
 import { seedWorktreeIndex } from '../sync/worktree-seed';
 import * as fs from 'fs';
-import { getCodeGraphDir, isInitialized, hasSchemalessDb, hasForeignDbFile, unsafeIndexRootReason, findNearestCodeGraphRoot, planFrontload, isTaskNotification, isAgentMessage, isCrossSessionMessage, stripSystemReminders, hasStructuralKeyword, extractCodeTokens, capPromptHookInjection, nervuraHome } from '../directory';
+import { getCodeGraphDir, isInitialized, hasSchemalessDb, hasForeignDbFile, makeIndexFolder, unsafeIndexRootReason, findNearestCodeGraphRoot, planFrontload, isTaskNotification, isAgentMessage, isCrossSessionMessage, stripSystemReminders, hasStructuralKeyword, extractCodeTokens, capPromptHookInjection, nervuraHome } from '../directory';
 import { LockUnavailableError } from '../errors';
 import { extractProseCandidates } from '../search/identifier-segments';
 import { detectWorktreeIndexMismatch, worktreeMismatchWarning } from '../sync/worktree';
@@ -785,17 +785,6 @@ async function runInit(
       return;
     }
 
-    const seededFrom = seedWorktreeIndex(projectPath);
-    if (seededFrom && isInitialized(projectPath)) {
-      const { default: CodeGraph } = await loadCodeGraph();
-      const cg = await CodeGraph.open(projectPath);
-      const synced = await cg.sync();
-      cg.destroy();
-      clack.log.success(`Copied the index of ${seededFrom} and brought it up to date (${synced.filesChecked} files checked).`);
-      clack.outro('Done');
-      return;
-    }
-
     if (hasForeignDbFile(projectPath)) {
       const dbFile = path.join(getCodeGraphDir(projectPath), 'codegraph.db');
       clack.log.error(`${dbFile} is not a SQLite database, so it cannot be rebuilt in place.`);
@@ -804,46 +793,84 @@ async function runInit(
       process.exitCode = 1;
       return;
     }
-    if (hasSchemalessDb(projectPath)) {
-      clack.log.warn(`Found a codegraph.db without the nervura schema in ${getCodeGraphDir(projectPath)} (left by an interrupted init?) — rebuilding it.`);
-    }
-    const { default: CodeGraph, getDatabasePath } = await loadCodeGraph();
-    const cg = await CodeGraph.init(projectPath, { index: false });
-    clack.log.success(`Initialized in ${projectPath}`);
-    // Indexing runs by default now. The legacy -i/--index flag is still
-    // accepted (so existing muscle memory and scripts don't break) but is a
-    // no-op — initializing always builds the initial index.
-    // Supervise the index: self-terminate if orphaned or wedged (#999).
-    // The DB + WAL paths let the liveness watchdog tell a slow store on
-    // degraded storage from a true wedge (#1231).
-    // A closure so we can re-run the exact same supervised, progress-rendered
-    // index if the user opts gitignored child repos in below (#1156).
-    const dbPath = getDatabasePath(projectPath);
-    const runIndex = async (): Promise<IndexResult> => {
-      const supervision = installCommandSupervision('init', { progressPaths: [dbPath, `${dbPath}-wal`] });
-      try {
-        if (options.verbose) {
-          return await cg.indexAll({ onProgress: createVerboseProgress(), verbose: true });
-        }
-        process.stdout.write(`${colors.dim}${getGlyphs().rail}${colors.reset}\n`);
-        const progress = createShimmerProgress();
-        const r = await cg.indexAll({ onProgress: progress.onProgress });
-        await progress.stop();
-        return r;
-      } finally {
-        supervision.stop();
-      }
-    };
-    const result = await runIndex();
-    printIndexResult(clack, result, projectPath);
 
-    // An empty graph at a git super-repo usually means `.gitignore` excludes
-    // the child repos that hold the code — surface them and offer to opt in
-    // rather than leaving the user with a silent 0-node "Done". (#1156)
-    // Under --yes the offer prints its one-line opt-in snippet instead of
-    // prompting (same as a non-TTY run).
-    if (result.nodesCreated === 0) {
-      await offerIndexIgnoredRepos(clack, projectPath, runIndex, { interactive: !options.yes });
+    makeIndexFolder(projectPath);
+    const { tryAcquireWriterLock, releaseWriterLock, writerLockHeldMessage } = await import('../mcp/writer-lock');
+    const rebuild = tryAcquireWriterLock(projectPath, 'init', 'rebuild.pid');
+    if (rebuild.kind === 'taken') throw new Error('Another index build is already in progress.');
+    let seededSummary: { from: string; filesChecked: number } | null = null;
+    try {
+      const writer = tryAcquireWriterLock(projectPath, 'init');
+      if (writer.kind === 'taken') throw new Error(writerLockHeldMessage(writer.existing, writer.pidPath));
+      try {
+        const seededFrom = seedWorktreeIndex(projectPath);
+        if (seededFrom && isInitialized(projectPath)) {
+          const { default: CodeGraph } = await loadCodeGraph();
+          const cg = await CodeGraph.open(projectPath);
+          try {
+            const synced = await cg.sync();
+            seededSummary = { from: seededFrom, filesChecked: synced.filesChecked };
+          } finally {
+            cg.destroy();
+          }
+        } else {
+          if (hasSchemalessDb(projectPath)) {
+            clack.log.warn(`Found a codegraph.db without the nervura schema in ${getCodeGraphDir(projectPath)} (left by an interrupted init?) — rebuilding it.`);
+          }
+          const { default: CodeGraph, getDatabasePath } = await loadCodeGraph();
+          const cg = await CodeGraph.init(projectPath, { index: false });
+          try {
+            clack.log.success(`Initialized in ${projectPath}`);
+            // Indexing runs by default now. The legacy -i/--index flag is still
+            // accepted (so existing muscle memory and scripts don't break) but is a
+            // no-op — initializing always builds the initial index.
+            // Supervise the index: self-terminate if orphaned or wedged (#999).
+            // The DB + WAL paths let the liveness watchdog tell a slow store on
+            // degraded storage from a true wedge (#1231).
+            // A closure so we can re-run the exact same supervised, progress-rendered
+            // index if the user opts gitignored child repos in below (#1156).
+            const dbPath = getDatabasePath(projectPath);
+            const runIndex = async (): Promise<IndexResult> => {
+              const supervision = installCommandSupervision('init', { progressPaths: [dbPath, `${dbPath}-wal`] });
+              try {
+                if (options.verbose) {
+                  return await cg.indexAll({ onProgress: createVerboseProgress(), verbose: true });
+                }
+                process.stdout.write(`${colors.dim}${getGlyphs().rail}${colors.reset}\n`);
+                const progress = createShimmerProgress();
+                const r = await cg.indexAll({ onProgress: progress.onProgress });
+                await progress.stop();
+                return r;
+              } finally {
+                supervision.stop();
+              }
+            };
+            const result = await runIndex();
+            printIndexResult(clack, result, projectPath);
+
+            // An empty graph at a git super-repo usually means `.gitignore` excludes
+            // the child repos that hold the code — surface them and offer to opt in
+            // rather than leaving the user with a silent 0-node "Done". (#1156)
+            // Under --yes the offer prints its one-line opt-in snippet instead of
+            // prompting (same as a non-TTY run).
+            if (result.nodesCreated === 0) {
+              await offerIndexIgnoredRepos(clack, projectPath, runIndex, { interactive: !options.yes });
+            }
+          } finally {
+            cg.destroy();
+          }
+        }
+      } finally {
+        releaseWriterLock(projectPath);
+      }
+    } finally {
+      releaseWriterLock(projectPath, 'rebuild.pid');
+    }
+
+    if (seededSummary) {
+      clack.log.success(`Copied the index of ${seededSummary.from} and brought it up to date (${seededSummary.filesChecked} files checked).`);
+      clack.outro('Done');
+      return;
     }
 
     try {
@@ -852,7 +879,6 @@ async function runInit(
     } catch { /* non-fatal */ }
 
     clack.outro('Done');
-    cg.destroy();
   } catch (err) {
     clack.log.error(`Failed: ${err instanceof Error ? err.message : String(err)}`);
     process.exit(1);
