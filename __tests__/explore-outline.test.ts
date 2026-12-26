@@ -238,6 +238,60 @@ export class App {
     expect(text).toMatch(/^… cut: /m);
     expect(text).toContain('→ ~repaint src/app.ts:5');
   });
+
+  it('lists unasked direct callees with file:line under a whole body', async () => {
+    await index({
+      'src/a.ts': `import { helper } from './b';
+export function entry() { return helper(); }
+export function other() { return 1; }
+`,
+      'src/b.ts': 'export function helper() { return 2; }\n',
+    });
+    const text = await explore('entry other');
+    expect(text).toContain('→ helper src/b.ts:1');
+  });
+
+  it('prioritizes low-fan-in domain calls over high-fan-in utilities in a cut body', async () => {
+    const callers = Array.from({ length: 18 }, (_, i) => `export function caller${i}() { return util(); }`).join('\n');
+    const utilCalls = Array.from({ length: 12 }, () => '  util();').join('\n');
+    await index({
+      'src/util.ts': `export function util() { return 1; }\n${callers}\n`,
+      'src/domain.ts': 'export function domainStep() { return 2; }\nexport function secondDomain() { return 3; }\n',
+      'src/flow.ts': `import { util } from './util';
+import { domainStep, secondDomain } from './domain';
+export function runFlow() {
+${steps(80)}
+${utilCalls}
+  domainStep();
+  secondDomain();
+}
+export function peer() { return 4; }
+`,
+    });
+    const text = await explore('runFlow peer');
+    expect(text).toMatch(/^… cut: /m);
+    expect(text).toContain('domainStep src/domain.ts:1');
+    expect(text).toContain('secondDomain src/domain.ts:2');
+    expect(text).not.toContain('Called above:');
+  });
+
+  it('skips high-fan-in helpers in Called above', async () => {
+    const callers = Array.from({ length: 7 }, (_, i) => `export function c${i}() { return sharedLeaf(); }`).join('\n');
+    await index({
+      'src/leaf.ts': `export function sharedLeaf() { return 1; }\n${callers}\n`,
+      'src/rare.ts': 'export function rareHelper() { return 2; }\n',
+      'src/entry.ts': `import { sharedLeaf } from './leaf';
+import { rareHelper } from './rare';
+export function first() { return sharedLeaf() + rareHelper(); }
+export function second() { return 3; }
+`,
+    });
+    const text = await explore('first second');
+    expect(text).toContain('Called above:');
+    const [, added] = text.split('\n\nCalled above:\n\n');
+    expect(added).toContain('rareHelper — src/rare.ts:1-1');
+    expect(added).not.toContain('sharedLeaf — ');
+  });
 });
 
 describe('a question in words', () => {

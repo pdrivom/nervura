@@ -21,15 +21,15 @@ import { isConfigNode, type ExploreTargets } from './explore-targets';
 /**
  * What an answer is built to, below the 8,000-character cap it may never pass.
  * The room between the two is for a query with many names: each keeps its
- * heading and first lines, where a fixed 5,000 would have to drop some.
+ * heading and first lines, where a fixed 3,000 would have to drop some.
  */
-const TARGET_CHARS = 5000;
+const TARGET_CHARS = 3000;
 /** A definition's least share of the source, while the cap allows it. */
-const MIN_SHARE_CHARS = 700;
+const MIN_SHARE_CHARS = 450;
 /** Kept free for the line naming the definitions that did not fit, and for the one naming files that changed. */
 const OVERFLOW_RESERVE_CHARS = 400;
 export const MOVED_RESERVE_CHARS = 300;
-const MAX_SITES = 14;
+const MAX_SITES = 8;
 /** What one line of a cut body takes, with where its call leads. */
 const SITE_CHARS = 105;
 const MAX_METHODS = 25;
@@ -40,8 +40,15 @@ const PLACES_PER_NAME = 4;
 const LIST_CHARS = 1200;
 const MAX_BRIDGES = 3;
 /** A function nobody asked for is added to spare room only whole, and only when it is this short. */
-const HELPER_CHARS = 600;
-const MAX_HELPERS = 6;
+const HELPER_CHARS = 400;
+const MAX_HELPERS = 3;
+/** Past this many callers, a callee is treated as a shared utility rather than a domain step. */
+const UTILITY_FAN_IN = 15;
+/** High-fan-in helpers are never inlined unsolicited under `Called above:`. */
+const HELPER_MAX_FAN_IN = 5;
+/** Maximum direct callees listed in one compact `→ ...` summary line. */
+const MAX_CALLEES = 8;
+const CALLEES_LINE_CHARS = 260;
 
 export const CALL_KINDS: EdgeKind[] = ['calls', 'instantiates', 'navigates'];
 const CONTAINER_KINDS: ReadonlySet<NodeKind> = new Set<NodeKind>([
@@ -95,6 +102,7 @@ interface Surroundings {
   calls: Map<string, Edge[]>;
   callers: Map<string, Edge[]>;
   nodes: Map<string, Node>;
+  fanIn: Map<string, number>;
 }
 
 export const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
@@ -120,12 +128,15 @@ function readSurroundings(cg: CodeGraph, shown: readonly Node[]): Surroundings {
   for (const [id, edges] of callers) {
     callers.set(id, [...new Map(edges.filter((e) => e.source !== id).map((e) => [e.source, e])).values()]);
   }
+  const calleeIds = [...new Set([...calls.values()].flat().map((edge) => edge.target))];
   const nodes = cg.getNodesByIds([
-    ...[...calls.values()].flat().map((edge) => edge.target),
+    ...calleeIds,
     ...[...callers.values()].flatMap((edges) => edges.slice(0, CALLERS_READ)).map((edge) => edge.source),
   ]);
   for (const [id, node] of nodes) if (isConfigNode(node)) nodes.delete(id);
-  return { asked: new Set(ids), calls, callers, nodes };
+  const fanInIds = calleeIds.filter((id) => nodes.has(id));
+  const fanIn = fanInIds.length > 0 ? cg.getFanIn(fanInIds) : new Map<string, number>();
+  return { asked: new Set(ids), calls, callers, nodes, fanIn };
 }
 
 /** `(called from A :12; B b.ts:40; 7 callers)`, or nothing when the index has no caller. */
@@ -163,7 +174,7 @@ interface Site {
 }
 
 /** A plain line fills what room is left; a call already shown above adds nothing. */
-const RANK = { asked: 0, callOrRaise: 1, branch: 2, plain: 3, repeated: 4 } as const;
+const RANK = { asked: 0, domainCall: 1, utilityCall: 2, branch: 3, plain: 4, repeated: 5 } as const;
 
 function sitesOf(def: Node, lines: readonly string[], isCode: readonly boolean[], around: Surroundings): Site[] {
   const inBody = (edge: Edge) => edge.line !== undefined && edge.line > def.startLine && edge.line <= def.endLine;
@@ -175,11 +186,13 @@ function sitesOf(def: Node, lines: readonly string[], isCode: readonly boolean[]
     const text = lines[line - 1]!;
     if (edges.length > 0) {
       const rank = edges.every((edge) => called.has(edge.target)) ? RANK.repeated
-        : edges.some((edge) => around.asked.has(edge.target)) ? RANK.asked : RANK.callOrRaise;
+        : edges.some((edge) => around.asked.has(edge.target)) ? RANK.asked
+        : edges.some((edge) => around.nodes.has(edge.target) && (around.fanIn.get(edge.target) ?? 0) <= UTILITY_FAN_IN) ? RANK.domainCall
+        : RANK.utilityCall;
       for (const edge of edges) called.add(edge.target);
       sites.push({ line, edges, rank });
     } else if (isCode[line - 1] && /[\p{L}\p{N}]/u.test(text)) {
-      sites.push({ line, edges, rank: RAISES.test(text) ? RANK.callOrRaise : BRANCHES.test(text) ? RANK.branch : RANK.plain });
+      sites.push({ line, edges, rank: RAISES.test(text) ? RANK.domainCall : BRANCHES.test(text) ? RANK.branch : RANK.plain });
     }
   }
   return sites;
@@ -197,35 +210,89 @@ async function conditionsOf(def: Node, absolutePath: string, sites: readonly Sit
 }
 
 /** A body too long for its share: its calls, raises, branches and returns first, and what was left out. */
-async function cutBody(def: Node, file: SourceFile & { state: 'current' }, isCode: readonly boolean[], share: number, around: Surroundings): Promise<string[]> {
+async function cutBody(
+  def: Node,
+  file: SourceFile & { state: 'current' },
+  isCode: readonly boolean[],
+  share: number,
+  around: Surroundings,
+  isTest: (node: Node) => boolean,
+): Promise<string[]> {
   const all = sitesOf(def, file.lines, isCode, around);
   const room = Math.min(MAX_SITES, Math.max(1, Math.floor(share / SITE_CHARS)));
   const kept = all.filter((site) => site.rank !== RANK.repeated)
     .sort((a, b) => a.rank - b.rank || a.line - b.line).slice(0, room).sort((a, b) => a.line - b.line);
   const conditions = await conditionsOf(def, file.absolutePath, kept);
   const out = [clip(`${def.startLine}\t${file.lines[def.startLine - 1]!.trim()}`, 160)];
+  const annotatedTargets = new Set<string>();
   kept.forEach((site, i) => {
     const text = file.lines[site.line - 1]!.trim();
-    const leadsTo = [...new Set(site.edges.map((edge) => destination(edge, def, around)).filter((d) => d !== null))];
+    const shownDests = new Set<string>();
+    const leadsTo: string[] = [];
+    for (const edge of site.edges) {
+      const dest = destination(edge, def, around);
+      if (dest === null) continue;
+      if (!shownDests.has(dest)) {
+        if (shownDests.size >= 3) continue;
+        shownDests.add(dest);
+        leadsTo.push(dest);
+      }
+      annotatedTargets.add(edge.target);
+    }
     const condition = conditions[i]!;
     const when = !condition || site.rank === RANK.branch || site.rank === RANK.plain || text.includes(condition) ? ''
-      : condition === conditions[i - 1] ? '  [same]' : `  [if ${clip(condition, 80)}]`;
-    out.push(`${site.line}\t${clip(text, 100)}${leadsTo.length > 0 ? `  → ${leadsTo.slice(0, 3).join(', ')}` : ''}${when}`);
+      : condition === conditions[i - 1] ? '  [same]' : `  [if ${clip(condition, 45)}]`;
+    out.push(`${site.line}\t${clip(text, 100)}${leadsTo.length > 0 ? `  → ${leadsTo.join(', ')}` : ''}${when}`);
   });
-  out.push(...guessedCalls(def, around, new Set(kept.map((site) => site.line))));
+  out.push(...calleeSummary(def, around, annotatedTargets, isTest));
   const calls = (sites: readonly Site[]) => sites.filter((site) => site.edges.length > 0).length;
   const callsLeft = calls(all) - calls(kept);
   out.push(`… cut: ${kept.length + 1} of ${def.endLine - def.startLine + 1} lines shown${callsLeft > 0 ? `, ${callsLeft} more with calls` : ''}`);
   return out;
 }
 
-/** The dynamic-dispatch calls of a body that its text does not name: all but those on `annotated` lines, which say it there. */
-function guessedCalls(def: Node, around: Surroundings, annotated: ReadonlySet<number> = new Set()): string[] {
-  const guessed = (around.calls.get(def.id) ?? [])
-    .filter((edge) => edge.provenance === 'heuristic' && !(edge.line !== undefined && annotated.has(edge.line)));
-  const places = [...new Set(guessed.map((edge) => destination(edge, def, around)).filter((d) => d !== null))];
+/**
+ * Compact `→ name file:line, ...` line for direct callees not already annotated
+ * in the body above. Heuristic/guessed calls and low-fan-in domain calls come
+ * before high-fan-in utilities, each in source line order.
+ */
+function calleeSummary(
+  def: Node,
+  around: Surroundings,
+  annotatedTargets: ReadonlySet<string>,
+  isTest: (node: Node) => boolean,
+): string[] {
+  const byTarget = new Map<string, Edge>();
+  const ordered = [...(around.calls.get(def.id) ?? [])].sort((a, b) => (a.line ?? 0) - (b.line ?? 0));
+  for (const edge of ordered) {
+    if (edge.target === def.id || around.asked.has(edge.target) || annotatedTargets.has(edge.target)) continue;
+    const target = around.nodes.get(edge.target);
+    if (!target || isTest(target)) continue;
+    const prev = byTarget.get(edge.target);
+    if (!prev || (prev.provenance === 'heuristic' && edge.provenance !== 'heuristic')) byTarget.set(edge.target, edge);
+  }
+  const ranked = [...byTarget.values()].sort((a, b) => {
+    const tier = (edge: Edge) =>
+      edge.provenance === 'heuristic' || (around.fanIn.get(edge.target) ?? 0) <= UTILITY_FAN_IN ? 0 : 1;
+    return tier(a) - tier(b) || (a.line ?? 0) - (b.line ?? 0);
+  });
+  const places: string[] = [];
+  const seen = new Set<string>();
+  for (const edge of ranked) {
+    const dest = destination(edge, def, around);
+    if (dest === null || seen.has(dest)) continue;
+    seen.add(dest);
+    places.push(dest);
+  }
   if (places.length === 0) return [];
-  return [`→ ${places.slice(0, 3).join(', ')}${places.length > 3 ? ` +${places.length - 3}` : ''}`];
+  const budget = CALLEES_LINE_CHARS - 2 - 12;
+  let line = clip(places[0]!, budget);
+  let count = 1;
+  while (count < Math.min(places.length, MAX_CALLEES) && line.length + places[count]!.length + 2 <= budget) {
+    line += `, ${places[count++]}`;
+  }
+  const more = places.length - count;
+  return [`→ ${line}${more > 0 ? ` +${more}` : ''}`];
 }
 
 function methodsOf(cg: CodeGraph, def: Node): string | null {
@@ -265,14 +332,19 @@ function runsOf(lines: readonly number[]): ExploreLineRange[] {
 }
 
 /** A section's text under its heading, and whether it is the whole body. */
-async function renderBody(section: Section, share: number, around: Surroundings): Promise<{ text: string; whole: boolean }> {
+async function renderBody(
+  section: Section,
+  share: number,
+  around: Surroundings,
+  isTest: (node: Node) => boolean,
+): Promise<{ text: string; whole: boolean }> {
   const { def, file, code, isCode, fullText, methods } = section;
   if (file.state !== 'current') return { text: NOT_SHOWN[file.state], whole: false };
   const isContainer = CONTAINER_KINDS.has(def.kind);
   if (fullText.length <= (isContainer ? Math.min(share, MIN_SHARE_CHARS) : share)) {
-    return { text: [fullText, ...guessedCalls(def, around)].join('\n'), whole: true };
+    return { text: [fullText, ...calleeSummary(def, around, new Set(), isTest)].join('\n'), whole: true };
   }
-  if (!isContainer) return { text: (await cutBody(def, file, isCode, share, around)).join('\n'), whole: false };
+  if (!isContainer) return { text: (await cutBody(def, file, isCode, share, around, isTest)).join('\n'), whole: false };
   const first = clip(`${def.startLine}\t${file.lines[def.startLine - 1]!.trim()}`, 160);
   if (methods) return { text: `${first}\n${methods}`, whole: false };
   const opening = [first];
@@ -397,7 +469,7 @@ function helpersOf(ctx: OutlineContext, kept: readonly Node[], around: Surroundi
       const def = near.nodes.get(target);
       if (!def || seen.has(target) || helpers.length >= MAX_HELPERS) continue;
       seen.add(target);
-      if ((def.kind !== 'function' && def.kind !== 'method') || !isShort(ctx, def, codeIn) || ctx.isTest(def)) continue;
+      if ((def.kind !== 'function' && def.kind !== 'method') || (near.fanIn.get(target) ?? 0) > HELPER_MAX_FAN_IN || !isShort(ctx, def, codeIn) || ctx.isTest(def)) continue;
       const section = readSection(ctx, def, { ...near, callers: new Map() }, codeIn(def.language));
       const cost = section.heading.length + section.fullText.length + 3;
       if (section.file.state !== 'current' || section.fullText.length > HELPER_CHARS || cost > left) continue;
@@ -434,9 +506,10 @@ export async function renderOutline(ctx: OutlineContext, targets: ExploreTargets
   const out: string[] = [];
   const shown: OutlineAnswer['shown'] = [];
   const notShown = [...left];
+  let anyCut = false;
   let used = end.join('\n\n').length;
   for (const section of sections) {
-    const body = await renderBody(section, shares.get(section)!, around);
+    const body = await renderBody(section, shares.get(section)!, around, ctx.isTest);
     const text = `${section.heading}\n${body.text}`;
     const opening = section.code.length > 0 && section.file.state === 'current'
       ? `${section.heading}\n${clip(numbered(section.file.lines, section.def.startLine), 160)}\n… cut: 1 of ${section.def.endLine - section.def.startLine + 1} lines shown`
@@ -450,9 +523,11 @@ export async function renderOutline(ctx: OutlineContext, targets: ExploreTargets
     out.push(fitting);
     if (fitting === text && body.whole) {
       shown.push({ filePath: section.def.filePath, ranges: runsOf(section.code), chars: section.fullText.length });
+    } else if (section.file.state === 'current') {
+      anyCut = true;
     }
   }
-  if (notShown.length === 0 && ctx.maxFiles === undefined && kept.length > 0) {
+  if (!anyCut && notShown.length === 0 && ctx.maxFiles === undefined && kept.length > 0) {
     const label = 'Called above:';
     const helpers = helpersOf(ctx, kept, around, Math.min(TARGET_CHARS, ceiling) - used - label.length - 2, codeIn);
     if (helpers.length > 0) {

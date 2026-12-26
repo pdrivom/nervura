@@ -688,12 +688,12 @@ describe('what an answer to a list of names is spent on', () => {
         "import { store } from './store';",
         filler('helperBefore', 30),
         'export function firstStep(input: string): string {',
-        ...Array.from({ length: 60 }, (_, i) => `  const first${i} = input + ${i};`),
+        ...Array.from({ length: 30 }, (_, i) => `  const first${i} = input + ${i};`),
         '  return secondStep(input);',
         '}',
         filler('helperBetween', 30),
         'export function secondStep(input: string): string {',
-        ...Array.from({ length: 60 }, (_, i) => `  const second${i} = input + ${i};`),
+        ...Array.from({ length: 30 }, (_, i) => `  const second${i} = input + ${i};`),
         '  return store(input) + helperBefore(input) + helperBetween(input);',
         '}',
         filler('helperAfter', 200), // past the size a file is sent whole at
@@ -708,7 +708,7 @@ describe('what an answer to a list of names is spent on', () => {
     delete process.env.CODEGRAPH_EXPLORE_MAX_CHARS;
     try {
       const text = await explore(p, 'firstStep secondStep');
-      for (const line of ['const first0 ', 'const first59 ', 'const second0 ', 'const second59 ']) expect(text).toContain(line);
+      for (const line of ['const first0 ', 'const first29 ', 'const second0 ', 'const second29 ']) expect(text).toContain(line);
       expect(text).not.toContain("'helperBefore:");
       expect(text).not.toContain("'helperBetween:");
       expect(text).not.toContain("'helperAfter:");

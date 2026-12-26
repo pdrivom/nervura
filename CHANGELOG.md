@@ -15,6 +15,7 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Nervura is a plugin for Claude Code, Codex and Antigravity. The first run downloads a release and checks it against the fingerprint shipped in the plugin.
 - Answers are shorter by default. Each function you ask about comes with its callers, its source without comments, and where its calls lead. A long function comes as its calls, conditions and returns, and the answer says how much it left out. Set `CODEGRAPH_EXPLORE_MAX_CHARS` to a larger number for the full source instead.
+- Multi-symbol and question outlines are tighter (`TARGET_CHARS` 3,000, `MIN_SHARE_CHARS` 450, up to 8 key lines per cut body, 45-character guard clips), prioritize low-fan-in domain calls over shared utilities (`fanIn <= 15`), skip unsolicited `Called above:` helpers when any body is cut or the helper has more than 5 callers, and add a compact `→ name file:line` callee summary for unshown direct callees.
 - A question asked in plain words finds the right function far more often. The next best matches are listed at the end of the answer.
 - An answer names every symbol you asked for that it had no room to show.
 - When an answer has room left, it adds the short functions that the code you asked about calls.
