@@ -180,10 +180,15 @@ function lineOf(project: Project, node: Node, hash: string): number | null {
   const length = node.endLine - node.startLine + 1;
   const changed = fileDrift(project, node.filePath) !== 'current';
   const indent = (line: string) => line.length - line.trimStart().length;
-  // Where indentation ends a function, a line added at its end leaves the text above it as it was. A comment ends nothing.
-  const comment = node.language === 'python' ? /^\s*(?:#|$)/ : node.language === 'scala' ? /^\s*(?:\/\/|$)/ : null;
-  const goesOn = (start: number) => changed && comment !== null
-    && indent(lines.slice(start - 1 + length).find((line) => !comment.test(line)) ?? '') > indent(lines[start - 1]!);
+  // A line added at the end of a function leaves the text above it as it was, where indentation ends one and
+  // where a body without braces goes on with `.call()`. A comment ends nothing. A callback inside such a chain is
+  // marked too, until the index has seen the edit.
+  const comment = node.language === 'python' ? /^\s*(?:#|$)/ : /^\s*(?:\/\/|$)/;
+  const more = node.language === 'python' || node.language === 'scala' ? /\S/ : /^\s*(?:[?&]?\.(?!\.)|\?:)/;
+  const goesOn = (start: number) => {
+    const next = changed && lines.slice(start - 1 + length).find((line) => !comment.test(line));
+    return !!next && more.test(next) && indent(next) > indent(lines[start - 1]!);
+  };
   const isAt = (start: number) => start > 0 && hashOf(lines.slice(start - 1, start - 1 + length)) === hash && !goesOn(start);
   if (isAt(node.startLine)) return node.startLine;
   const file = project.getNodesByName(path.posix.basename(node.filePath)).find((one) => one.kind === 'file' && one.filePath === node.filePath);
@@ -210,9 +215,10 @@ export function addProjectNote(projectRoot: string, text: string): ProjectNote {
   return changeStore(projectRoot, (notes) => ({ notes: [...notes, note], result: note }));
 }
 
-export function addNote(project: Project, name: string, text: string, inFile?: string): SymbolNote {
+export function addNote(project: Project, name: string, text: string, inFile?: string, syncError?: string): SymbolNote {
   const root = project.getProjectRoot();
   const written = newNote(text);
+  const notUpdated = syncError ? ` It could not be updated: ${syncError}` : '';
   const asked = name.split(/\.|::|#/);
   const wanted = asked.at(-1)!;
   const found = project.getNodesByName(wanted).filter((node) =>
@@ -221,7 +227,7 @@ export function addNote(project: Project, name: string, text: string, inFile?: s
     (!inFile || node.filePath === inFile || node.filePath.endsWith(`/${inFile}`)));
   // The answer that would show the note must not lead to the value of a key.
   if (found.some(isConfigLeafNode)) throw new Error(`${name} is a configuration key, which takes no notes.`);
-  if (found.length === 0) throw new Error(`The index has no symbol named ${name}${inFile ? ` in ${inFile}` : ''}.`);
+  if (found.length === 0) throw new Error(`The index has no symbol named ${name}${inFile ? ` in ${inFile}` : ''}.${notUpdated}`);
   if (found.length > 1) {
     throw new Error(`${found.length} symbols are named ${name}. Name one with its class or --file: ${found.slice(0, 5).map((node) => `${node.qualifiedName} (${node.filePath}:${node.startLine})`).join(', ')}`);
   }
@@ -231,7 +237,7 @@ export function addNote(project: Project, name: string, text: string, inFile?: s
   // The index would say which lines are the symbol's as they stood before the edit. A server may update it meanwhile.
   const isCurrent = fileDrift(project, node.filePath) === 'current' && project.getNodesByName(wanted)
     .some((now) => now.id === node.id && now.startLine === node.startLine && now.endLine === node.endLine);
-  if (!isCurrent) throw new Error(`The index does not have the last change to ${node.filePath} yet, so the note was not saved. Try again in a few seconds.`);
+  if (!isCurrent) throw new Error(`The index does not have the last change to ${node.filePath} yet, so the note was not saved.${notUpdated || ' Try again in a few seconds.'}`);
   const note: SymbolNote = {
     ...written,
     name: node.name,

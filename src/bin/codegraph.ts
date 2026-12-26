@@ -3202,8 +3202,8 @@ async function withNotes(pathArg: string | undefined, run: (cg: import('../index
   }
 }
 
-/** A note is often written right after edits a server is still reading. Where the index cannot be updated in time, addNote says so. */
-async function syncQuietly(pathArg: string | undefined): Promise<void> {
+/** A note is often written right after edits a server is still reading. Returns why the index could not be updated. */
+async function syncForNote(pathArg: string | undefined): Promise<string | undefined> {
   const projectPath = resolveProjectPath(pathArg);
   if (!isInitialized(projectPath)) return;
   for (const end = Date.now() + 15_000; ; await new Promise((resolve) => setTimeout(resolve, 250))) {
@@ -3213,7 +3213,7 @@ async function syncQuietly(pathArg: string | undefined): Promise<void> {
       try { await cg.sync(); } finally { cg.destroy(); }
       return;
     } catch (err) {
-      if (!(err instanceof LockUnavailableError) || Date.now() > end) return;
+      if (!(err instanceof LockUnavailableError) || Date.now() > end) return err instanceof Error ? err.message : String(err);
     }
   }
 }
@@ -3225,7 +3225,7 @@ note
   .option('-p, --path <path>', 'Project path')
   .option('-f, --file <file>', 'The file that defines it, when several symbols share the name')
   .action(async (symbol: string, text: string | undefined, options: { path?: string; file?: string; project?: boolean }) => {
-    if (!options.project) await syncQuietly(options.path);
+    const syncError = options.project ? undefined : await syncForNote(options.path);
     await withNotes(options.path, (cg, projectPath, notes) => {
       if (options.project) {
         if (text !== undefined) throw new Error('With --project, give the text of the note alone, in quotes.');
@@ -3234,7 +3234,7 @@ note
       }
       if (text === undefined) throw new Error('Give a symbol and the text of the note, or --project and the text.');
       if (!cg) throw new Error(`Nervura not initialized in ${projectPath}`);
-      const added = notes.addNote(cg, symbol, text, options.file);
+      const added = notes.addNote(cg, symbol, text, options.file, syncError);
       success(`Saved note ${added.id} on ${added.qualifiedName} (${added.file})`);
     });
   });

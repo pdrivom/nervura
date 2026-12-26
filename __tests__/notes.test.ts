@@ -217,6 +217,36 @@ it('stays current where the next line is only indented, and braces end the funct
   expect(readNotes(cg)).toMatchObject([{ checkAgain: false }]);
 });
 
+it('says to check again when a function without braces got a call at its end, before the index sees it', async () => {
+  const file = path.join(project, 'm.kt');
+  const KT = 'fun find(x: String) = first(x)\n';
+  fs.writeFileSync(file, `${KT}\nfun after() = 1\n`);
+  const cg = await index(project);
+  addNote(cg, 'find', 'Never null.');
+  fs.writeFileSync(file, `${KT}    // later\n    ?.second()\n\nfun after() = 1\n`);
+  expect(readNotes(cg)).toMatchObject([{ checkAgain: true }]);
+  fs.writeFileSync(file, `${KT}    ?: "none"\n\nfun after() = 1\n`);
+  expect(readNotes(cg)).toMatchObject([{ checkAgain: true }]);
+  fs.writeFileSync(file, `${KT}\nfun after() = 1\n    .plus(2)\n`);
+  expect(readNotes(cg)).toMatchObject([{ checkAgain: false }]);
+});
+
+it('says why the index could not be updated for a note', async () => {
+  await index(project);
+  write(project, `// one\n${SOURCE}`);
+  const lock = new FileLock(path.join(path.dirname(getDatabasePath(project)), 'codegraph.lock'));
+  lock.acquire();
+  try {
+    const failed = await promisify(execFile)(process.execPath, [BIN, 'note', 'add', 'parseToken', 'Trims.', '-p', project], { encoding: 'utf8' }).catch((err) => err);
+    expect(failed.stderr).toContain(`locked by another process (PID ${process.pid})`);
+    expect(failed.stderr).not.toContain('Try again in a few seconds');
+    const cg = open[0]!;
+    expect(() => addNote(cg, 'fresh', 'x', undefined, 'disk full')).toThrow('no symbol named fresh. It could not be updated: disk full');
+  } finally {
+    lock.release();
+  }
+}, 40_000);
+
 it('waits for a server that is still reading the last edits', async () => {
   const cg = await index(project);
   write(project, `// one\n${SOURCE}`);
