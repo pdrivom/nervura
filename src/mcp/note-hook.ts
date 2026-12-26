@@ -91,17 +91,22 @@ export function notesOnCall(cg: CodeGraph, root: string, input: Record<string, u
   const listedNames = new Set(listed.values());
   const fileNames = new Set(read?.files.map((file) => path.basename(file)));
   const printed = read?.output.slice(0, MAX_OUTPUT_CHARS) ?? '';
+  const searchText = search?.output.slice(0, MAX_OUTPUT_CHARS) ?? '';
   const candidates = readNotes(cg, (note) => names.has(note.name) || listedNames.has(note.name) || fileNames.has(path.posix.basename(note.file))
-    || wholeNamePattern(note.name).test(printed));
+    || wholeNamePattern(note.name).test(printed) || wholeNamePattern(note.name).test(searchText));
   if (candidates.length === 0) return null;
 
   const files = new Set(read?.files.map(realPath));
   const rows = new Set(printed.split('\n').flatMap((row) => [row.trim(), row.replace(/^\s*\d+[\s:|→-]/, '').trim()]));
   const searchedFor = (node: Node): boolean => {
-    if (!search || !names.has(node.name)) return false;
+    if (!search) return false;
+    const named = names.has(node.name);
+    if (!named && !wholeNamePattern(node.name).test(searchText)) return false;
     const found = readOutput(search, root, cg, (file) => readSourceFile(cg, root, file), wholeNamePattern(node.name), isConfigNode);
-    return found !== null && (found.lines.has(`${node.filePath}:${node.startLine}`)
-      || cg.getNodesByName(node.name).filter((other) => !isConfigNode(other)).length === 1);
+    if (found === null) return false;
+    if (found.lines.has(`${node.filePath}:${node.startLine}`)) return true;
+    const unique = cg.getNodesByName(node.name).filter((other) => !isConfigNode(other)).length === 1;
+    return named ? unique : unique && [...found.lines.values()].some((site) => site.isCall);
   };
   const isRead = (file: string): boolean => files.has(realPath(path.join(root, file)));
   const shownTarget = (node: Node): boolean => listed.has(node.id) || searchedFor(node)

@@ -141,6 +141,18 @@ describe('session conclusions on Stop', () => {
     expect(matched).toContain('ask who holds the lock before you free it.');
     expect(matched).not.toContain('more not shown');
     expect(matched).not.toContain('nervura note list');
+
+    // Over 1200 chars preserves at least the first ~750 chars as well as the closing rule.
+    const expectedHead = longReply.slice(0, 750);
+    expect(started).toContain(expectedHead);
+
+    // A ~1100-char reply is preserved verbatim without middle truncation.
+    const mediumReply = `Start rule: negative amounts mean the customer owes us. ${'Detail sentence kept intact. '.repeat(35)}End note.`;
+    expect(mediumReply.length).toBeGreaterThan(1000);
+    expect(mediumReply.length).toBeLessThan(1200);
+    const medium = recordSession(project, { session_id: 'sess-med-1', last_assistant_message: mediumReply })!;
+    expect(medium.summary).toBe(mediumReply.replace(/\s+/g, ' ').trim());
+    expect(medium.summary).not.toContain('…');
   });
 
   it.runIf(process.platform !== 'win32')('refuses an unprivate sessions folder without deleting it', () => {

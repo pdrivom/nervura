@@ -16,10 +16,10 @@ import { FileLock } from './utils';
 
 export const MAX_SESSIONS = 20;
 const MAX_PROMPT_CHARS = 160;
-const MAX_SUMMARY_CHARS = 600;
+const MAX_SUMMARY_CHARS = 1200;
 const MIN_SUMMARY_CHARS = 25;
-const MAX_START_CHARS = 1500;
-const MAX_PROMPT_MATCH_CHARS = 1500;
+const MAX_START_CHARS = 2600;
+const MAX_PROMPT_MATCH_CHARS = 2600;
 const TAIL_BYTES = 2_000_000;
 
 export interface SessionRecord {
@@ -55,7 +55,7 @@ const cleanText = (raw: string, limit: number): string => cleanBase(raw).slice(0
 const excerptText = (raw: string, limit: number): string => {
   const cleaned = cleanBase(raw);
   if (cleaned.length <= limit) return cleaned;
-  const headLen = Math.floor(limit * 0.55);
+  const headLen = Math.floor(limit * 0.65);
   const tailLen = limit - headLen - 3;
   return `${cleaned.slice(0, headLen).trimEnd()} … ${cleaned.slice(cleaned.length - tailLen).trimStart()}`;
 };

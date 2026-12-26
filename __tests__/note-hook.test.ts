@@ -74,6 +74,18 @@ describe('a note on a function', () => {
     expect(say(shell('grep -rn "raw.trim" src'), 'grep')).toBe('');
   });
 
+  it('comes with a partial-pattern Grep or grep whose output prints its definition or call', () => {
+    addNote(cg, 'parseToken', 'Ids arrive padded.');
+    const grepTool = {
+      tool_name: 'Grep',
+      tool_input: { pattern: 'Token', output_mode: 'content' },
+      tool_response: { content: 'src/token.ts:1:export function parseToken(raw: string) {' },
+    };
+    expect(say(grepTool)).toContain('Ids arrive padded.');
+    expect(say(shell('grep -rn "Token" src'), 'grep')).toContain('Ids arrive padded.');
+    expect(say(shell('grep -rn "raw.trim" src'), 'grep')).toBe('');
+  });
+
   it('comes with a search that lists it as a caller', () => {
     addNote(cg, 'login', 'Called before the session exists.');
     expect(say(shell('grep -rn "parseToken(" src'), 'grep')).toContain('`login` (src/login.ts');
