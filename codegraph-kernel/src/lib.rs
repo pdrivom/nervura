@@ -50,6 +50,7 @@ mod rustlang;
 mod scala;
 mod stack;
 mod swift;
+mod textscan;
 mod textutil;
 mod python;
 mod tsjs;
@@ -228,6 +229,14 @@ pub fn cfnptr_scan_files(files: Vec<CfnptrFileIn>) -> Vec<CfnptrFacts> {
 #[napi]
 pub fn cfnptr_strip_c(text: String) -> String {
     String::from_utf8_lossy(&cfnptr::strip_c(text.as_bytes())).into_owned()
+}
+
+/// The resolver's `stripCommentsForRegex(text, 'python')` (textscan.rs). The
+/// text must be well-formed UTF-16.
+#[napi]
+pub fn strip_python(text: String) -> String {
+    // What blanking leaves of a valid text is valid: it blanks whole characters.
+    String::from_utf8_lossy(&textscan::strip_python(text.as_bytes())).into_owned()
 }
 
 #[napi]

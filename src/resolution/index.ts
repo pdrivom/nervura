@@ -1093,6 +1093,8 @@ export class ReferenceResolver {
       getNodesByName: (name: string) => {
         const cached = this.nameCache.get(name);
         if (cached !== undefined) return cached;
+        // Over half the names asked for are no node's: the loaded set answers those.
+        if (this.knownNames !== null && !this.knownNames.has(name)) return [];
         const result = withoutObjectDataMembers(this.queries.getNodesByName(name));
         this.nameCache.set(name, result);
         return result;

@@ -33,6 +33,9 @@ import { nodesAroundLine, nodesAroundLineIn, nodesNamed, nodesNamedIn, nodesName
 import { childrenOf, namedChildrenOf } from '../src/extraction/tree-sitter-helpers';
 import { getParser, initGrammars, loadGrammarsForLanguages } from '../src/extraction/grammars';
 import { maxOf, minOf, pushAll } from '../src/utils';
+import { firstLineNaming, linesText, nameFollowedBy } from '../src/resolution/line-names';
+import { bindingNames, isControlHead, mayOpenParameterList } from '../src/resolution/js-binding-sites';
+import { localBindingPatterns } from '../src/resolution/name-matcher';
 import type { ImportMapping, ResolutionContext } from '../src/resolution/types';
 import type { Node } from '../src/types';
 
@@ -424,5 +427,120 @@ describe('a list too long to spread into a call', () => {
       expect(maxOf(values)).toBe(Math.max(...values));
       expect(minOf(values)).toBe(Math.min(...values));
     }
+  });
+});
+
+describe('the first line that names a word and passes a test', () => {
+  const written = (lines: string[], name: string, test: (line: string) => boolean, from: number, to: number): number => {
+    for (let i = from; i < Math.min(to, lines.length); i++) if (lines[i]!.includes(name) && test(lines[i]!)) return i;
+    return -1;
+  };
+
+  it('is the one testing each line in turn finds', () => {
+    const next = random(23);
+    const words = ['view', 'views', 'a', 'x', '', 'user = view', 'none of it'];
+    for (const count of [0, 1, 5, 200]) {
+      const lines = Array.from({ length: count }, () => words[Math.floor(next() * 6)]! + ' '.repeat(Math.floor(next() * 3)) + words[Math.floor(next() * 6)]! + (next() < 0.2 ? '\r' : ''));
+      for (const name of [...words, 'a\nb']) {
+        for (const test of [() => true, () => false, (line: string) => line.length % 2 === 0, (line: string) => /=/.test(line)]) {
+          for (const [from, to] of [[0, count], [2, count - 1], [count, count + 9], [3, 3], [1, count + 50]] as const) {
+            expect(firstLineNaming(lines, name, test, from, to), `${count} lines, '${name}', ${from} to ${to}`).toBe(written(lines, name, test, from, to));
+          }
+        }
+      }
+    }
+  });
+
+  it('tests a line once, however often it names the word, and no line that does not', () => {
+    const lines = ['view view view', 'other', 'view = 1'];
+    const tested: number[] = [];
+    expect(firstLineNaming(lines, 'view', (line, i) => { tested.push(i); return line.includes('='); })).toBe(2);
+    expect(tested).toEqual([0, 2]);
+  });
+
+  it('knows whether any mention of a name is followed by what is asked', () => {
+    const follows = /\s*[=:]/y;
+    for (const text of ['x', 'x = 1', 'xx=1', 'x() \n x\n: 2', 'ax.x x', '', 'x x x:']) {
+      for (const name of ['x', 'xx', 'a.b', 'ax']) {
+        const written = new RegExp(`${name.replace('.', '\\.')}\\s*[=:]`).test(text);
+        expect(nameFollowedBy(text, name, follows), `'${name}' in '${text}'`).toBe(written);
+      }
+    }
+  });
+
+  it('gives the text of a run of lines as joining them does', () => {
+    const lines = ['a', '', 'bc', 'd\r', ''];
+    for (let from = 0; from <= lines.length + 1; from++) {
+      for (let to = 0; to <= lines.length + 2; to++) expect(linesText(lines, from, to), `${from} to ${to}`).toBe(lines.slice(from, to).join('\n'));
+    }
+  });
+});
+
+describe('where a JS name can be bound', () => {
+  const CODE = [
+    'const a = 1; let $b = 2; var c$d = 3, e = 4;',
+    'const { f, g: h = 5, $i } = o; let [j, , k] = l; const { x$y, $z } = o;',
+    'for (const [m, n] of p) q(m);',
+    'function r(s, { t }, ...u) { return s }  class V {}',
+    'const w = x => x; const y = (z) => z; a.b => 1; async aa=>1',
+    'call(a, f, (s) => s); if (a) { f() } while (h) {}',
+    'method(ab: Map<K, V> = new Map(), ac?: (n: number) => void): { ad: T[] } { }',
+    'constructor(private readonly store: Store, public ae = [1, 2]) {}',
+    'odd(a, { ( }, f) { } odd(a <f) { }> , e) {}',
+    'const af',
+    'let',
+  ].join('\n');
+  const NAMES = [...new Set(CODE.match(/[\w$]+/g)!), 'b', 'd', 'i', 'y', 'z', 'absent', 'constructor', '__proto__'];
+  const at = (re: RegExp): number[] => Array.from(CODE.matchAll(re), (m) => m.index!);
+  const varDecls = at(/\b(?:const|let|var)\s/g);
+  const fnDecls = at(/\b(?:function|class)\s/g);
+  const arrows = at(/=>/g);
+
+  it('is every declaration, function and arrow whose own pattern reads the name', () => {
+    const names = bindingNames(CODE, { varDecls, fnDecls, arrows })!;
+    for (const name of NAMES) {
+      const { decl, fn } = localBindingPatterns(name, 'y');
+      const matches = (re: RegExp, offsets: readonly number[]): number[] => offsets.filter((offset) => { re.lastIndex = offset; return re.test(CODE); });
+      // Declarations may hold more (the pattern still decides), never fewer, and stay in order.
+      expect(matches(decl, names.varDecls.get(name) ?? []), name).toEqual(matches(decl, varDecls));
+      expect(names.fnDecls.get(name) ?? [], name).toEqual(matches(fn, fnDecls));
+      const written = arrows.filter((arrow) => new RegExp(`(?:^|[^\\w$.])${name.replace(/\$/g, '\\$')}\\s*$`).test(CODE.slice(0, arrow)));
+      expect(names.arrows.get(name) ?? [], name).toEqual(written);
+    }
+  });
+
+  it('is given up for a text whose declarations each run on through the rest of it', () => {
+    const code = 'for (const [a] of b) c()\n'.repeat(2000);
+    const decls = Array.from(code.matchAll(/\bconst\s/g), (m) => m.index!);
+    expect(bindingNames(code, { varDecls: decls, fnDecls: [], arrows: [] })).toBeNull();
+  });
+
+  it('is a parameter list only at a `(` some name matches the pattern from', () => {
+    const known = new Map<number, boolean>();
+    let refused = 0;
+    for (const open of at(/\(/g)) {
+      const may = mayOpenParameterList(CODE, open, known);
+      if (!may) refused++;
+      const matched = NAMES.filter((name) => {
+        const { param } = localBindingPatterns(name, 'y');
+        param.lastIndex = open;
+        return param.test(CODE);
+      });
+      if (matched.length > 0) expect(may, `${matched.join()} at ${open}`).toBe(true);
+      expect(mayOpenParameterList(CODE, open, known)).toBe(may);
+    }
+    // `q(m)`, `f()`, `new Map()` and `call(…)`.
+    expect(refused).toBeGreaterThanOrEqual(3);
+  });
+
+  it('is none after the keyword of a statement with a head', () => {
+    const code = 'if (a) {} while(b) {} xif (c) {} for \n (d) {} (e) => {} switch   (f) {} with (g) {} $if (h) {}';
+    const heads = Array.from(code.matchAll(/\(/g), (m) => code[m.index! + 1]!).filter((_, i) => isControlHead(code, [...code.matchAll(/\(/g)][i]!.index!));
+    expect(heads).toEqual(['a', 'b', 'd', 'f', 'g', 'h']);
+  });
+
+  it('is left to the pattern for a list too long to read ahead', () => {
+    const code = `f(${'a, '.repeat(5000)}b);`;
+    expect(mayOpenParameterList(code, 1, new Map())).toBe(true);
   });
 });
