@@ -11,8 +11,14 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-- History search ranks full-text matches, includes nearby dialogue and checks adjacent turns when a query spans a correction. Read a range with `history show ID --from N --to M`.
-- History refreshes reuse unchanged sources and reconcile edited or deleted records locally.
+## 0.1.4
+
+### New Features
+
+- History search ranks full-text matches and shows nearby messages so you can spot a correction to an earlier answer.
+- When no single message matches, Nervura checks adjacent turns in the same conversation.
+- Open a cited range with `nervura history show ID --from N --to M`.
+- Run `nervura history index` to refresh changed transcripts, reuse unchanged ones and remove deleted records from search.
 
 ## 0.1.3
 
