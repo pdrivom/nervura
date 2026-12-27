@@ -323,6 +323,10 @@ const LEAN_FRAME_BELOW_CHARS = 18000;
 
 /** How long a file event may take to reach us after the write it reports. */
 const EDIT_EVENT_GRACE_MS = 50;
+/** That time, and then a turn of the event loop, which brings in what arrived while it was held. */
+const editEventGrace = (): Promise<void> => new Promise((resolve) => {
+  setTimeout(() => setImmediate(resolve), EDIT_EVENT_GRACE_MS);
+});
 /** The longest an answer waits for just-edited files to be indexed. */
 const EDIT_SYNC_BUDGET_MS = 1500;
 
@@ -2551,7 +2555,7 @@ export class ToolHandler {
     if (!this.cg) return withRequiredProjectPath(visible);
 
     try {
-      const stats = this.cg.getStats();
+      const { fileCount } = this.cg.getIndexSize();
 
       // Tiny-repo tool gating: on projects under TINY_REPO_FILE_THRESHOLD
       // files, only expose the core trio (search, node, explore) — one
@@ -2585,7 +2589,7 @@ export class ToolHandler {
       // The gate trims only the default surface. An explicit
       // CODEGRAPH_MCP_TOOLS allowlist is the operator's choice and wins on
       // any repo size, so every tool it names stays listed (#3462).
-      if (!allow && stats.fileCount < TINY_REPO_FILE_THRESHOLD) {
+      if (!allow && fileCount < TINY_REPO_FILE_THRESHOLD) {
         visible = visible.filter(t => TINY_REPO_CORE_TOOLS.has(t.name));
       }
 
@@ -3327,12 +3331,13 @@ export class ToolHandler {
         );
       }
 
-      // An agent often asks right after its own edit. Let the file event arrive,
-      // then index it before answering.
-      if (project.syncPendingEdits && !opts.startNow) {
-        await new Promise((resolve) => setTimeout(resolve, EDIT_EVENT_GRACE_MS));
-        await project.syncPendingEdits(EDIT_SYNC_BUDGET_MS);
-      }
+      // An agent often asks right after its own edit: index what has been
+      // reported before answering.
+      const watched = !opts.startNow && !!project.isWatching?.();
+      const syncStarted = Date.now();
+      if (watched) await project.syncPendingEdits(EDIT_SYNC_BUDGET_MS);
+      const syncBudgetLeft = EDIT_SYNC_BUDGET_MS - (Date.now() - syncStarted);
+      const editsBefore = watched ? project.getEditsSeen() : 0;
 
       // Read tools: off-load the CPU-heavy dispatch to the worker pool when one
       // is attached, healthy, AND has finished its first cold start,
@@ -3361,15 +3366,23 @@ export class ToolHandler {
       const pooled = !!(this.queryPool && this.queryPool.healthy && this.queryPool.ready);
       const projectPath = pooled ? args.projectPath ?? this.cg?.getProjectRoot() : undefined;
       const wasDegraded = project.isWatcherDegraded?.();
-      let raw: ToolResult;
-      if (pooled && projectPath) {
+      const ask = (): Promise<ToolResult> | null => {
+        if (!pooled || !projectPath) return this.executeReadTool(toolName, dispatchArgs);
         const call = { ...dispatchArgs, projectPath };
         // `startNow`: an idle worker or none, never a place in the queue.
-        const started = opts.startNow ? this.queryPool!.tryRun(toolName, call) : this.queryPool!.run(toolName, call);
-        if (!started) return NOT_STARTED;
-        raw = await started;
-      } else {
-        raw = await this.executeReadTool(toolName, dispatchArgs);
+        return opts.startNow ? this.queryPool!.tryRun(toolName, call) : this.queryPool!.run(toolName, call);
+      };
+      // The event of an edit just made can still be on its way. It gets its time
+      // while the answer is built, and an answer it overtook is built again, once.
+      // The timer starts first: an answer built in this process holds the event loop.
+      const eventsArrived = watched ? editEventGrace() : null;
+      const started = ask();
+      if (!started) return NOT_STARTED;
+      let raw = await started;
+      await eventsArrived;
+      if (watched && project.getEditsSeen() !== editsBefore) {
+        await project.syncPendingEdits(syncBudgetLeft);
+        raw = await ask()!;
       }
       const answeredFrom = raw._cgAnswerFiles;
       delete raw._cgAnswerFiles;
@@ -4677,11 +4690,11 @@ export class ToolHandler {
     // pre-#185 behavior for callers that hit the rare stats failure.
     let budget: ExploreOutputBudget;
     let indexedFileCount = -1;
-    let indexedNodeCount = -1;
+    let indexIsEmpty = false;
     try {
-      const stats = cg.getStats();
-      indexedFileCount = stats.fileCount;
-      indexedNodeCount = stats.nodeCount;
+      const size = cg.getIndexSize();
+      indexedFileCount = size.fileCount;
+      indexIsEmpty = !size.hasNodes;
       budget = getExploreOutputBudget(indexedFileCount);
     } catch {
       budget = getExploreOutputBudget(Infinity);
@@ -4952,7 +4965,7 @@ export class ToolHandler {
         ? ` (no indexed file uniquely matches ${unresolvedPathSpans.map((s) => `\`${s}\``).join(', ')})`
         : '';
       let explanation = '\n\nExplore matches symbol/file names and indexed code words lexically, not by meaning.';
-      if (indexedNodeCount === 0) {
+      if (indexIsEmpty) {
         explanation += '\nThis project has nothing indexed.';
       } else {
         const miss = cg.getExploreMissDiagnostics(matchQuery);
@@ -8346,14 +8359,9 @@ export class ToolHandler {
     // grep + Read (which costs more tokens). The server never rejects or
     // rate-limits extra explore calls, and the note says so explicitly.
     let budgetBlock: string[] = [];
-    if (budget.includeBudgetNote) {
-      try {
-        const stats = cg.getStats();
-        const callBudget = getExploreBudget(stats.fileCount);
-        budgetBlock = ['', `> **Exploration guidance — advisory only, NOT a quota: this project (~${stats.fileCount.toLocaleString()} files indexed) is usually covered in ≈${callBudget} focused explore calls, and extra calls are never rejected or rate-limited.** If the response above does not fully cover your question, run another nervura_explore on the uncovered symbols — it is cheaper and more complete than Read. Only stop exploring when the response actually covers the flow you asked about.`];
-      } catch {
-        // Stats unavailable — skip budget note
-      }
+    if (budget.includeBudgetNote && indexedFileCount >= 0) {
+      const callBudget = getExploreBudget(indexedFileCount);
+      budgetBlock = ['', `> **Exploration guidance — advisory only, NOT a quota: this project (~${indexedFileCount.toLocaleString()} files indexed) is usually covered in ≈${callBudget} focused explore calls, and extra calls are never rejected or rate-limited.** If the response above does not fully cover your question, run another nervura_explore on the uncovered symbols — it is cheaper and more complete than Read. Only stop exploring when the response actually covers the flow you asked about.`];
     }
 
     // FIT THE EPILOGUE (CG-26). Before this, the epilogue was emitted whole and

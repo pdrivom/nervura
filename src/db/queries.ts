@@ -6332,7 +6332,7 @@ export class QueryBuilder {
    * `nodes` is only probed for the few it can't, such as a file whose one symbol
    * came from a framework pass. Probing every row costs as much as the whole of
    * getStats() on a 14,000-file index; this costs a tenth of that. Not part of
-   * getStats() either way, because every explore runs that.
+   * getStats() either way, because every status runs that.
    */
   getParsedFileCounts(): Array<{ language: Language; files: number; parsed: number }> {
     return this.db
@@ -6348,6 +6348,14 @@ export class QueryBuilder {
         ORDER BY f.language
       `)
       .all() as Array<{ language: Language; files: number; parsed: number }>;
+  }
+
+  /** What sizes an answer. Unlike {@link getStats}, it does not count the graph, so a tool call can ask for it. */
+  getIndexSize(): { fileCount: number; hasNodes: boolean } {
+    const row = this.db
+      .prepare('SELECT (SELECT COUNT(*) FROM files) AS files, EXISTS (SELECT 1 FROM nodes) AS nodes')
+      .get() as { files: number; nodes: number };
+    return { fileCount: row.files, hasNodes: row.nodes === 1 };
   }
 
   /**

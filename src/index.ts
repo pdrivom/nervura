@@ -2276,6 +2276,11 @@ export class CodeGraph {
     return this.watcher?.getPendingFiles() ?? [];
   }
 
+  /** Differs from an earlier call's answer when the watcher has reported an edit since. */
+  getEditsSeen(): number {
+    return this.watcher?.getEditsSeen() ?? 0;
+  }
+
   /** Bring edits the watcher has already seen into the index, for up to `budgetMs`. */
   async syncPendingEdits(budgetMs: number): Promise<void> {
     await this.watcher?.syncPending(budgetMs);
@@ -2484,8 +2489,14 @@ export class CodeGraph {
   // Graph Statistics
   // ===========================================================================
 
+  /** How many files are indexed and whether they gave any symbol, without counting the graph. */
+  getIndexSize(): { fileCount: number; hasNodes: boolean } {
+    return this.queries.getIndexSize();
+  }
+
   /**
-   * Get statistics about the knowledge graph
+   * Get statistics about the knowledge graph. Counts every node and edge: for a
+   * report, not for answering a question.
    */
   getStats(): GraphStats {
     const stats = this.queries.getStats();

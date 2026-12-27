@@ -210,7 +210,7 @@ describe('nervura_explore output respects the adaptive budget', () => {
     // WORDING is what this test pins. Regression guard: quota phrasing
     // ("remaining calls" / "Synthesize once") must never come back — agents
     // read it as a hard cap, stop exploring early, and fall back to grep+Read.
-    const spy = vi.spyOn(cg, 'getStats').mockReturnValue({ fileCount: 1000 } as ReturnType<CodeGraph['getStats']>);
+    const spy = vi.spyOn(cg, 'getIndexSize').mockReturnValue({ fileCount: 1000, hasNodes: true } as ReturnType<CodeGraph['getIndexSize']>);
     try {
       const result = await handler.execute('nervura_explore', { query: 'Session method helper' });
       const text = result.content?.[0]?.text ?? '';
