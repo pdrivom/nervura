@@ -9,6 +9,11 @@ import { readNotes, describeNote, matchByWords, repositoryOf } from './notes';
 import { cleanBase, sessionMessage, shortHash, storedSessions } from './sessions';
 import type CodeGraph from './index';
 import { FileLock, isConfigLeafNode } from './utils';
+import {
+  addPending, describeRefresh, hasRefreshFolder, isExpired, isTooLate, listPending, makeRefreshFolder, recordResult,
+  recordStop, removePending, removeRefreshFolder, updatePending,
+  type Pending, type RefreshResult, type StopAgent,
+} from './history-refresh';
 
 type Agent = 'claude' | 'codex' | 'grok' | 'export';
 interface Hit {
@@ -204,6 +209,9 @@ function prepareHistory(db: SqliteDatabase) {
     CREATE TABLE IF NOT EXISTS outside(source TEXT PRIMARY KEY, stamp TEXT, roots TEXT);
     CREATE INDEX IF NOT EXISTS by_source ON turns(source);
     CREATE INDEX IF NOT EXISTS by_session ON turns(agent,id,source,line);
+    DROP TABLE IF EXISTS temp.seen;
+    DROP TABLE IF EXISTS temp.seen_outside;
+    DROP TABLE IF EXISTS temp.incoming;
     CREATE TEMP TABLE seen(source TEXT PRIMARY KEY);
     CREATE TEMP TABLE seen_outside(source TEXT PRIMARY KEY);
     CREATE TEMP TABLE incoming AS SELECT * FROM turns WHERE 0;
@@ -227,17 +235,30 @@ function prepareHistory(db: SqliteDatabase) {
   `);
 }
 
-type StoppedTranscript = { agent: 'codex' | 'claude'; file: string };
+/** The one transcript to read, and when to give up on it. */
+type StoppedTranscript = { agent: StopAgent; file: string; deadline: number };
 
-async function rebuild(db: SqliteDatabase, project: string, stopped?: StoppedTranscript) {
+/** Where each agent keeps its transcripts. */
+function transcriptRoots(): [Agent, string][] {
   const home = os.homedir();
-  const roots: [Agent, string][] = [
+  return [
     ['claude', path.join(home, '.claude', 'projects')],
     ['codex', path.join(home, '.codex', 'sessions')],
     ['codex', path.join(home, '.codex', 'archived_sessions')],
     ['grok', path.join(home, '.grok', 'sessions')],
     ['export', path.join(home, '.local', 'share', 'nervura', 'transcripts')],
   ];
+}
+class OutOfTime extends Error {}
+const stampOf = (stat: fs.Stats): string => [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':');
+
+async function rebuild(db: SqliteDatabase, project: string, stopped?: StoppedTranscript) {
+  const home = os.homedir();
+  const roots = transcriptRoots();
+  // What became of the one transcript. A folder of another project says that nothing is missing here.
+  let result: RefreshResult = 'unsupported-location';
+  let elsewhereOnly = false;
+  let cutOff = false; // its last line is not whole yet
   const counts = { updatedFiles: 0, reusedFiles: 0, skippedFiles: 0, skippedLines: 0, clipped: 0 };
   const membership = new Map<string, boolean>();
   const belongs = (dir: string): boolean => {
@@ -269,6 +290,10 @@ async function rebuild(db: SqliteDatabase, project: string, stopped?: StoppedTra
         same +
         ')',
     );
+    const forget = db.prepare('DELETE FROM imported WHERE source=?');
+    const datedBefore = db.prepare(
+      'SELECT date FROM turns WHERE agent=? AND id=? AND source=? AND line=? AND role=? AND text=?',
+    );
     for (const [agent, root] of roots) {
       if (stopped && (agent !== stopped.agent || !stopped.file.startsWith(root + path.sep))) continue;
       for (const file of stopped ? [stopped.file] : sources(root, agent)) {
@@ -286,7 +311,8 @@ async function rebuild(db: SqliteDatabase, project: string, stopped?: StoppedTra
           if (!stat.isFile() || stat.uid !== process.getuid?.() || stat.mode & 0o022)
             throw new Error('Unsafe transcript');
           let date = stat.mtime.toISOString();
-          let stamp = [READER_VERSION, stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':');
+          let dated = false;
+          let stamp = READER_VERSION + ':' + stampOf(stat);
           if (agent === 'grok') {
             const { fd, stat } = openSource(path.join(path.dirname(file), 'summary.json'));
             try {
@@ -310,13 +336,17 @@ async function rebuild(db: SqliteDatabase, project: string, stopped?: StoppedTra
               seen.run(source);
               counts.reusedFiles++;
             }
+            result = cached ? 'unchanged' : 'no-matching-dialogue';
+            elsewhereOnly = !cached;
             db.exec('RELEASE source');
             continue;
           }
           for await (const raw of lines(file, counts)) {
+            if (stopped && Date.now() > stopped.deadline) throw new OutOfTime();
             line++;
             if (!raw.trim()) continue;
             const entry = parse(raw);
+            cutOff = Object.keys(entry).length === 0;
             if (!entry.type) {
               counts.skippedLines++;
               continue;
@@ -351,8 +381,10 @@ async function rebuild(db: SqliteDatabase, project: string, stopped?: StoppedTra
               continue;
             }
             directories.add(cwd);
-            if (typeof entry.timestamp === 'string' && Number.isFinite(Date.parse(entry.timestamp)))
+            if (typeof entry.timestamp === 'string' && Number.isFinite(Date.parse(entry.timestamp))) {
               date = new Date(entry.timestamp).toISOString();
+              dated = true;
+            }
             const id = shortHash(typeof rawId === 'string' ? rawId : file);
             for (const [role, rawText] of events(entry, agent)) {
               const text = cleanBase(rawText).replace(/[\x00-\x1f\x7f]/g, ' ');
@@ -361,7 +393,10 @@ async function rebuild(db: SqliteDatabase, project: string, stopped?: StoppedTra
                 lastUser = text;
               } else if (role === 'assistant') lastUser = '';
               if (text.length > 8192) counts.clipped++;
-              if (text) insert.run(name, id, date, line, role, text.slice(0, 8192), source);
+              const kept = text.slice(0, 8192);
+              // The file's own date moves with every line added to it. A turn already stored keeps its date.
+              const known = text && !dated ? datedBefore.get(name, id, source, line, role, kept) : undefined;
+              if (text) insert.run(name, id, known?.date ?? date, line, role, kept, source);
             }
           }
           if (directories.size) {
@@ -370,6 +405,15 @@ async function rebuild(db: SqliteDatabase, project: string, stopped?: StoppedTra
             seen.run(source);
             remember.run(source, stamp, JSON.stringify([...directories]));
             counts.updatedFiles++;
+            result = 'imported';
+          } else if (stopped) {
+            // Emptied, or now another project's. A host may be rewriting it, so only a file at rest counts.
+            if (stampOf(fs.lstatSync(file)) === stampOf(stat)) {
+              discard.run(source);
+              forget.run(source);
+              result = 'no-matching-dialogue';
+              elsewhereOnly = foreign.size > 0;
+            } else result = 'late-write';
           }
           if (foreign.size || !directories.size) {
             rememberOutside.run(source, stamp, JSON.stringify([...foreign]));
@@ -383,6 +427,7 @@ async function rebuild(db: SqliteDatabase, project: string, stopped?: StoppedTra
           }
           db.exec('ROLLBACK TO source');
           counts.skippedFiles++;
+          result = code === 'ENOENT' ? 'source-missing' : 'unsafe-input';
         }
         db.exec('RELEASE source');
       }
@@ -401,6 +446,7 @@ async function rebuild(db: SqliteDatabase, project: string, stopped?: StoppedTra
     db.exec('ROLLBACK');
     throw e;
   }
+  if (stopped) return { result, elsewhereOnly, cutOff };
   return {
     ...db.prepare('SELECT count(distinct agent || id) sessions, count(*) turns FROM turns').get(),
     ...counts,
@@ -480,35 +526,214 @@ function recordRefresh(db: SqliteDatabase, date: string) {
   ).run(date);
 }
 
-/** Stop may refresh one native transcript, never create an index or enable recall. */
-export async function refreshStoppedTranscript(cwd: string, agent: StoppedTranscript['agent'], transcript: unknown) {
-  if (!isPrivateFolder('history') || typeof transcript !== 'string' || !path.isAbsolute(transcript)) return;
-  if (!transcript.endsWith('.jsonl') || fs.realpathSync(transcript) !== transcript) return;
-  const project = repositoryOf(cwd).repository;
-  const file = path.join(nervuraHome(), 'history', shortHash(project) + '.sqlite');
-  if (!fs.existsSync(file)) return;
-  const lock = new FileLock(file + '.lock');
-  for (let tries = 0; ; tries++) {
+/** A database of ours, or null when there is none or another account could have written it. */
+function safeDatabase(file: string): boolean {
+  const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+  return !!stat?.isFile() && stat.nlink === 1 && stat.uid === process.getuid?.() && !(stat.mode & 0o077);
+}
+function open(file: string, waitMs: number, readOnly = false): SqliteDatabase {
+  const { db } = createDatabase(file, readOnly ? { readOnly } : undefined);
+  db.pragma(`busy_timeout = ${waitMs}`);
+  return db;
+}
+const isBusy = (err: unknown): boolean => ((err as { errcode?: number }).errcode ?? 0) % 256 === 5;
+
+/** Take the lock, waiting this long for whoever has it; the last refusal is thrown. */
+async function acquire(lock: FileLock, waitMs: number): Promise<void> {
+  for (const end = Date.now() + waitMs; ; ) {
     try {
-      lock.acquire();
-      break;
+      return lock.acquire();
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code || tries >= 20) return;
+      if ((err as NodeJS.ErrnoException).code || Date.now() >= end) throw err;
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
   }
+}
+
+const PROMPT_WAIT_MS = 100;
+const HOOK_WAIT_MS = 500;
+const COMMAND_WAIT_MS = 5000;
+/** A hook ends itself after three seconds. By now an import has to stop, to undo what it began. */
+const HOOK_IMPORT_MS = 2500;
+const hookDeadline = (): number => Date.now() + HOOK_IMPORT_MS - process.uptime() * 1000;
+
+/** Whether recall is on. A database that cannot be read now answers as it did last: the folder is there only while it is on. */
+function hasConsent(file: string): boolean {
+  let enabled: boolean;
   try {
-    const stat = fs.lstatSync(file, { throwIfNoEntry: false });
-    if (!stat?.isFile() || stat.nlink !== 1 || stat.uid !== process.getuid?.() || stat.mode & 0o077) return;
-    const { db } = createDatabase(file);
+    const db = open(file, PROMPT_WAIT_MS, true);
+    try { enabled = !!settings(db)?.enabled; } finally { db.close(); }
+  } catch {
+    return hasRefreshFolder(file);
+  }
+  if (!enabled) removeRefreshFolder(file);
+  return enabled;
+}
+
+/** Why a transcript cannot be read at all, by its place. */
+function misplaced(agent: StopAgent, file: string): RefreshResult | null {
+  if (!file.endsWith('.jsonl') || !transcriptRoots().some(([name, root]) => name === agent && file.startsWith(root + path.sep)))
+    return 'unsupported-location';
+  try {
+    return fs.realpathSync(file) === file ? null : 'unsafe-input';
+  } catch {
+    return 'source-missing';
+  }
+}
+
+/** Whether the index has the reply a host says it just gave. */
+function hasReply(db: SqliteDatabase, source: string, reply: string): boolean {
+  const said = cleanBase(reply).replace(/[\x00-\x1f\x7f]/g, ' ');
+  const last = db
+    .prepare("SELECT role,text FROM turns WHERE source=? AND role IN ('user','assistant') ORDER BY line DESC,rowid DESC LIMIT 1")
+    .get(source);
+  // A host may name the whole reply where the transcript has its parts.
+  return !said || (last?.role === 'assistant' && (said.endsWith(last.text) || said.slice(0, 8192) === last.text));
+}
+const LATE_WAIT_MS = 250;
+
+/** Import one transcript that waits. Returns why it still waits, or null once it is settled. */
+async function importPending(
+  file: string, project: string, entry: Pending, deadline: number, reply?: string, scanned = false,
+): Promise<Partial<Pending> | null> {
+  const transcript = path.resolve(os.homedir(), entry.source);
+  const settle = (result: RefreshResult) => { recordResult(file, entry.agent, result); return null; };
+  const wait = (reason: RefreshResult, stamp?: string) => {
+    recordResult(file, entry.agent, reason);
+    return { reason, stamp };
+  };
+  if (!scanned && isExpired(entry)) return settle('expired');
+  const wrong = misplaced(entry.agent, transcript);
+  if (wrong && wrong !== 'source-missing') return settle(wrong);
+  const now = wrong ? 'none' : stampOf(fs.lstatSync(transcript));
+  if (entry.stamp === now) return isTooLate(entry) ? settle('expired') : entry;
+  if (wrong) return wait(wrong, now);
+  for (let last = false; ; last = true) {
+    const before = stampOf(fs.lstatSync(transcript));
+    const db = open(file, HOOK_WAIT_MS);
+    let result: RefreshResult, missing: boolean;
     try {
-      if (settings(db)?.enabled) await rebuild(db, project, { agent, file: transcript });
+      // Asked again where it is read for certain: the folder can outlive the consent.
+      if (!settings(db)?.enabled) {
+        removeRefreshFolder(file);
+        return null;
+      }
+      const done = await rebuild(db, project, { agent: entry.agent, file: transcript, deadline }) as { result: RefreshResult; elsewhereOnly: boolean; cutOff: boolean };
+      result = done.result;
+      missing = result === 'late-write' || done.cutOff || (!!reply && !done.elsewhereOnly && ['imported', 'unchanged', 'no-matching-dialogue'].includes(result)
+        && !hasReply(db, entry.source, reply));
     } finally {
       db.close();
     }
+    if (!missing) return settle(result);
+    const end = Math.min(deadline, Date.now() + LATE_WAIT_MS);
+    while (!last && Date.now() < end && stampOf(fs.lstatSync(transcript)) === before)
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    if (last || stampOf(fs.lstatSync(transcript)) === before) return wait('late-write', before);
+  }
+}
+
+/** Import what waits for this repository, first the transcript whose stop this is. The caller has the lock. */
+async function drain(file: string, project: string, deadline: number, own?: { file: string; reply?: string }, scanned = false) {
+  const tried = new Set<string>();
+  while (safeDatabase(file)) {
+    const waiting = listPending(file).filter((one) => !tried.has(one.file));
+    const next = waiting.find((one) => one.file === own?.file) ?? waiting[0];
+    if (!next || (Date.now() >= deadline && next.file !== own?.file)) return;
+    if (!hasConsent(file)) return;
+    const { entry } = next;
+    // Every stop of it written down by now is covered by reading it now. A later one has a file of its own.
+    const same = waiting.filter((one) => one.entry.agent === entry.agent && one.entry.source === entry.source).map((one) => one.file);
+    for (const one of same) tried.add(one);
+    let left: Partial<Pending> | null;
+    try {
+      // Counted before it begins: an import that kills the process has to run out of tries.
+      updatePending(next.file, { ...entry, stamp: undefined, attempts: entry.attempts + 1, reason: 'interrupted' });
+      left = await importPending(file, project, entry, deadline, next.file === own?.file ? own.reply : undefined, scanned);
+      if (left) left = { ...left, attempts: entry.attempts };
+    } catch (err) {
+      const busy = isBusy(err);
+      const reason = err instanceof OutOfTime ? 'time-limit' : busy ? 'database-busy' : 'failed';
+      recordResult(file, entry.agent, reason);
+      left = { reason, attempts: entry.attempts + (busy ? 0 : 1) };
+    }
+    if (left) updatePending(next.file, { ...entry, stamp: undefined, ...left });
+    removePending(left ? same.filter((one) => one !== next.file) : same);
+  }
+}
+
+const historyFile = (project: string): string => path.join(nervuraHome(), 'history', shortHash(project) + '.sqlite');
+
+/**
+ * Stop refreshes one native transcript, and what earlier stops could not. It never makes an index or
+ * turns recall on. The transcript is written down before anything can go wrong with it.
+ */
+export async function refreshStoppedTranscript(cwd: string, agent: StopAgent, transcript: unknown, reply?: unknown) {
+  if (!isPrivateFolder('history')) return;
+  const project = repositoryOf(cwd).repository;
+  const file = historyFile(project);
+  if (!safeDatabase(file) || !hasConsent(file)) return;
+  makeRefreshFolder(file);
+  if (!hasConsent(file)) return; // turned off since: what `auto off` removed stays removed
+  recordStop(file, agent);
+  const wrong = typeof transcript === 'string' && path.isAbsolute(transcript) ? misplaced(agent, transcript) : 'source-missing';
+  // A transcript with a name and no file yet can still be written.
+  if (wrong && !(wrong === 'source-missing' && transcript)) return recordResult(file, agent, wrong);
+  const source = path.relative(os.homedir(), transcript as string);
+  let own = addPending(file, agent, source);
+  // Whoever had the lock may have settled it, without the reply that this stop knows of.
+  const again = () => {
+    if (fs.existsSync(own) || !hasConsent(file) || !hasRefreshFolder(file)) return;
+    own = addPending(file, agent, source);
+  };
+  const lock = new FileLock(file + '.lock');
+  try {
+    await acquire(lock, HOOK_WAIT_MS);
+  } catch {
+    again();
+    const entry = listPending(file).find((one) => one.file === own)?.entry;
+    if (!entry) return; // turned off, or a newer stop of it wrote its own
+    updatePending(own, { ...entry, reason: 'lock-contention' });
+    return recordResult(file, agent, 'lock-contention');
+  }
+  try {
+    again();
+    await drain(file, project, hookDeadline(), { file: own, reply: typeof reply === 'string' ? reply : undefined });
   } finally {
     lock.release();
   }
+}
+
+/** At a session's start, import what earlier stops could not. Without any, this reads one folder. */
+export async function refreshPending(cwd: string) {
+  if (process.env.NERVURA_NO_CAPTURE === '1' || !isPrivateFolder('history')) return;
+  const project = repositoryOf(cwd).repository;
+  const file = historyFile(project);
+  if (!listPending(file).length) return;
+  const lock = new FileLock(file + '.lock');
+  try { await acquire(lock, HOOK_WAIT_MS); } catch { return; }
+  try {
+    await drain(file, project, hookDeadline());
+  } finally {
+    lock.release();
+  }
+}
+
+/** Without the lock, so it answers while another process has it: that is when there is something to say. */
+function autoStatus(file: string) {
+  let config: ReturnType<typeof settings> | null = null;
+  try {
+    const db = open(file, 1000, true);
+    try { config = settings(db) ?? { indexedAt: '', enabled: 0 }; } finally { db.close(); }
+  } catch { /* a writer has it, or a killed one left it to be repaired */ }
+  return {
+    autoRecall: config ? !!config.enabled : null,
+    ...(config ? {} : { unavailable: 'database-busy' }),
+    lastFullScan: config?.indexedAt || null,
+    captureDisabledHere: process.env.NERVURA_NO_CAPTURE === '1',
+    hookApproval: 'unknown', // only the host knows; a stop that was seen is the evidence there is
+    ...describeRefresh(file),
+  };
 }
 
 // A prompt never imports a transcript, creates a database, or exposes tool records.
@@ -519,11 +744,9 @@ export function recalledDialogue(
   current?: string,
 ): string | null {
   if (!isPrivateFolder('history')) return null;
-  const file = path.join(nervuraHome(), 'history', shortHash(repositoryOf(root).repository) + '.sqlite');
-  const stat = fs.lstatSync(file, { throwIfNoEntry: false });
-  if (!stat?.isFile() || stat.nlink !== 1 || stat.uid !== process.getuid?.() || stat.mode & 0o077)
-    return null;
-  const { db } = createDatabase(file, { readOnly: true });
+  const file = historyFile(repositoryOf(root).repository);
+  if (!safeDatabase(file)) return null;
+  const db = open(file, PROMPT_WAIT_MS, true);
   try {
     const config = settings(db);
     if (!config?.enabled) return null;
@@ -781,10 +1004,15 @@ export async function history(action: string, terms: string[], opts: Options, cg
   const project = repositoryOf(process.cwd()).repository;
   if (action === 'index' && (project === os.homedir() || project === path.parse(project).root))
     throw new Error('Run history index inside one project');
-  const file = path.join(nervuraHome(), 'history', shortHash(project) + '.sqlite');
+  const file = historyFile(project);
   if (!ensurePrivateDir('history')) throw new Error('History directory is not private');
+  if (action === 'auto' && terms.length === 1 && terms[0] === 'status' && safeDatabase(file) && Object.keys(opts).every((k) => k === 'json')) {
+    console.log(JSON.stringify(autoStatus(file)));
+    return;
+  }
   const lock = new FileLock(file + '.lock');
-  lock.acquire();
+  // A hook has it for up to three seconds. `auto off` and `clear` must not fail for that.
+  await acquire(lock, 3500);
   try {
     const stat = fs.lstatSync(file, { throwIfNoEntry: false });
     if (stat && (!stat.isFile() || stat.nlink !== 1 || stat.uid !== process.getuid?.() || stat.mode & 0o077))
@@ -793,6 +1021,8 @@ export async function history(action: string, terms: string[], opts: Options, cg
       if (!opts.yes)
         throw new Error('Use history clear --yes to remove the imported index for this repository');
       fs.rmSync(file, { force: true });
+      fs.rmSync(file + '-journal', { force: true }); // a killed writer leaves old pages in it
+      removeRefreshFolder(file);
       console.log(
         opts.json
           ? '{"cleared":true}'
@@ -832,23 +1062,26 @@ export async function history(action: string, terms: string[], opts: Options, cg
     )
       throw new Error('Unknown history action. Run nervura history --help');
     if (indexing && !stat) fs.closeSync(fs.openSync(file, 'wx', 0o600));
-    const { db } = createDatabase(stat || indexing ? file : ':memory:');
+    const db = open(stat || indexing ? file : ':memory:', COMMAND_WAIT_MS);
     try {
       const schema = '(agent TEXT,id TEXT,date TEXT,line INTEGER,role TEXT,text TEXT,source TEXT)';
       db.exec('CREATE TABLE IF NOT EXISTS turns ' + schema);
       if (action === 'auto') {
         if (terms[0] === 'on' && !db.prepare("SELECT 1 FROM sqlite_master WHERE name='history_fts'").get())
           throw new Error('Refresh with history index on a runtime with FTS5.');
-        if (terms[0] !== 'status') {
-          if (!settings(db)) recordRefresh(db, stat!.mtime.toISOString());
-          db.prepare('UPDATE history_settings SET enabled=? WHERE id=1').run(terms[0] === 'on' ? 1 : 0);
-        }
+        if (terms[0] === 'status') return console.log(JSON.stringify(autoStatus(file)));
+        if (!settings(db)) recordRefresh(db, stat!.mtime.toISOString());
+        db.prepare('UPDATE history_settings SET enabled=? WHERE id=1').run(terms[0] === 'on' ? 1 : 0);
+        if (terms[0] === 'on') makeRefreshFolder(file);
+        else removeRefreshFolder(file);
         console.log(JSON.stringify({ autoRecall: !!settings(db)?.enabled }));
         return;
       }
       if (indexing) {
         const report = await rebuild(db, project);
         console.log(JSON.stringify(report));
+        // What waited is settled by one look at each, and what stopped during the scan is imported.
+        await drain(file, project, Date.now() + HOOK_IMPORT_MS, undefined, true);
         return;
       }
       db.exec('CREATE TEMP TABLE recent ' + schema);

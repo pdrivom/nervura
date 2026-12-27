@@ -11,6 +11,16 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### New Features
+
+- `nervura history auto status` now shows, for Claude Code and Codex, when a finished turn was last seen and imported, what is still waiting and why. It also answers while history is being indexed. (#19)
+
+### Fixes
+
+- With `nervura history auto on`, a finished turn is no longer lost when history is busy, the hook is stopped, or the agent writes its last message late. It is imported at the next finished turn or session start, from either agent. (#19)
+- `nervura history auto off` and `nervura history clear` wait a moment for a running refresh instead of failing.
+- Emptying a transcript removes its turns from history at the next finished turn of that session.
+
 ## 0.1.7
 
 ### New Features

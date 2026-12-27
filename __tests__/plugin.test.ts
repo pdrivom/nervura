@@ -169,6 +169,8 @@ cp "$HOME/../release/${name}.tar.gz" "$9"
     const history = path.join(env.HOME!, '.nervura', 'history');
     fs.mkdirSync(history);
     expect(hook({}, '{}', 'stop')).toEqual({ ...silent, stdout: 'ran grep-hook stop\n' });
+    // A session's start imports what an earlier stop could not.
+    expect(hook({}, '{}', 'session')).toEqual({ ...silent, stdout: 'ran grep-hook session\n' });
     fs.rmdirSync(history);
     const notes = path.join(env.HOME!, '.nervura', 'notes');
     fs.mkdirSync(notes);

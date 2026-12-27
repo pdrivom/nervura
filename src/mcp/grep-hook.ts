@@ -467,7 +467,14 @@ function noteOn(cg: CodeGraph, root: string, search: Search, name: string, readF
 
 if (!isMainThread && isRecord(workerData) && workerData.grepHook) {
   const { raw, program, command } = workerData.grepHook as { raw: string; program?: string; command?: string };
-  void answer(JSON.parse(raw), program, command).then((result) => parentPort!.postMessage(result));
+  const input = JSON.parse(raw) as unknown;
+  void answer(input, program, command).then(async (result) => {
+    parentPort!.postMessage(result);
+    // After the session has its notes: the turns an earlier stop could not import.
+    if (!isRecord(input) || input.hook_event_name !== 'SessionStart' || typeof input.cwd !== 'string' || !path.isAbsolute(input.cwd)) return;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    await (require('../agent-history') as typeof import('../agent-history')).refreshPending(input.cwd);
+  }).catch(() => { /* silent by contract */ }).finally(() => parentPort!.close());
 }
 
 /** What the hook says, as the hosts' output, or null. */
@@ -479,9 +486,9 @@ async function answer(input: unknown, program?: string, command?: string): Promi
       if (typeof input.cwd === 'string' && path.isAbsolute(input.cwd)) {
         const agent = command === 'codex' || input.turn_id ? 'codex' : 'claude';
         (require('../sessions') as typeof import('../sessions')).recordSession(input.cwd, input, agent);
-        if (input.transcript_path && isPrivateFolder('history')) {
+        if (isPrivateFolder('history')) {
           await (require('../agent-history') as typeof import('../agent-history')).refreshStoppedTranscript(
-            input.cwd, agent, input.transcript_path,
+            input.cwd, agent, input.transcript_path, input.last_assistant_message,
           );
         }
       }
@@ -565,20 +572,22 @@ export async function runGrepHook(program?: string, command?: string): Promise<v
   const limit = program === 'session' || program === 'prompt' || program === 'stop' || isPrivateFolder('notes') ? NOTES_TIME_LIMIT_MS : TIME_LIMIT_MS;
   setTimeout(() => process.kill(process.pid, 'SIGKILL'), Math.max(1, limit - process.uptime() * 1000));
   try {
-    const note = process.env.CODEGRAPH_NO_GREP_HOOK === '1' || process.stdin.isTTY ? null : await answerInTime(program, command);
-    if (note) await new Promise((resolve) => process.stdout.write(JSON.stringify(note), resolve));
+    const answered = process.env.CODEGRAPH_NO_GREP_HOOK === '1' || process.stdin.isTTY ? null : await answerInTime(program, command);
+    if (answered?.note) await new Promise((resolve) => process.stdout.write(JSON.stringify(answered.note), resolve));
+    if (program === 'session') await answered?.ended;
   } catch { /* silent by contract */ }
   process.exit(0);
 }
 
 /** On a thread of its own, so that the time limit holds whatever the search runs into. */
-async function answerInTime(program?: string, command?: string): Promise<object | null> {
+async function answerInTime(program?: string, command?: string): Promise<{ note: object | null; ended: Promise<unknown> } | null> {
   const raw = await readStdin();
   if (raw === null) return null;
-  return new Promise((resolve) => {
-    const worker = new Worker(__filename, { workerData: { grepHook: { raw, program, command } }, stderr: true });
-    worker.on('message', resolve);
-    worker.on('error', () => resolve(null));
-    worker.on('exit', () => resolve(null));
+  const worker = new Worker(__filename, { workerData: { grepHook: { raw, program, command } }, stderr: true });
+  const ended = new Promise<void>((resolve) => {
+    worker.on('error', () => resolve());
+    worker.on('exit', () => resolve());
   });
+  const note = await Promise.race([new Promise<object | null>((resolve) => worker.on('message', resolve)), ended.then(() => null)]);
+  return { note, ended };
 }
