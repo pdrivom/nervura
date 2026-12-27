@@ -47,6 +47,51 @@ afterEach(() => {
 });
 
 describe('session conclusions on Stop', () => {
+  it.each([
+    ['Google API key', ['AIza', 'SyA1234567890abcdefghijklmnopqrstuv'].join('')],
+    ['GitLab token', ['glpat', 'abcdefghij0123456789'].join('-')],
+    ['npm token', ['npm', 'abcdefghij0123456789ABCDEFGHIJ012345'].join('_')],
+    ['Hugging Face token', ['hf', 'abcdefghijklmnopqrstuvwxyzABCDEFGH'].join('_')],
+    ['Slack app token', ['xapp', '1-A012345-678901-abcdef0123456789'].join('-')],
+    ['SendGrid key', ['SG', 'abcdefghij0123456789AB', 'abcdefghij0123456789ABCDEFGHIJ0123456789abc'].join('.')],
+  ])('redacts a bare %s', (_name, token) => {
+    expect(redactSecrets(`we used ${token} there`)).toBe('we used [redacted] there');
+  });
+
+  it('redacts passwords passed as command arguments and keeps look-alikes', () => {
+    expect(redactSecrets('curl -s -u admin:hunter2pass https://x.test')).toBe('curl -s -u admin:[redacted] https://x.test');
+    expect(redactSecrets("curl --user 'admin:hunter2 pass' https://x.test")).toBe("curl --user 'admin:[redacted]' https://x.test");
+    expect(redactSecrets('mysql -uroot -phunter2pass shop')).toBe('mysql -uroot -p[redacted] shop');
+    expect(redactSecrets('sshpass -p hunter2pass ssh host')).toBe('sshpass -p [redacted] ssh host');
+    for (const kept of ['docker run -u 1000:1000 node', 'mkdir -parents a', 'mysql -p shop', 'npm_config_cache is set', 'curl https://x.test:8080/a'])
+      expect(redactSecrets(kept)).toBe(kept);
+    const start = Date.now();
+    redactSecrets('curl -a '.repeat(100_000) + 'mysql -a '.repeat(100_000));
+    expect(Date.now() - start).toBeLessThan(5000);
+  });
+
+  it.each([
+    "curl 'https://x.test/a?b=1&c=2' -u admin:hunter2pass",
+    "curl -H 'Accept: text/html; q=1' -u admin:hunter2pass https://x",
+    "curl -d '{\n  \"a\": 1\n}' -u admin:hunter2pass https://x",
+    'curl -X POST \\\n  -u admin:hunter2pass \\\n  https://x',
+    'mysql -h db \\\n  -uroot \\\n  -phunter2pass shop',
+    'curl -u admin:"hunter2pass" https://x',
+    "curl -u admin:'hunter2pass' https://x",
+  ])('redacts the password in %j', (command) => {
+    const redacted = redactSecrets(command);
+    expect(redacted).not.toContain('hunter2pass');
+    expect(redacted).toContain('[redacted]');
+  });
+
+  it('keeps names and commands that only look like they hold a password', () => {
+    for (const kept of ['install xapp-symbolic-icons now', 'curl x; sort -u a:b', 'curl x | docker run -u 1000:1000 node'])
+      expect(redactSecrets(kept)).toBe(kept);
+    const start = Date.now();
+    redactSecrets('curl "a\' -a '.repeat(20_000) + 'curl \\\n '.repeat(20_000) + 'mysql "a" '.repeat(20_000));
+    expect(Date.now() - start).toBeLessThan(5000);
+  });
+
   it('records from transcript_path via Stop hook, leaves no project files, and surfaces on SessionStart', () => {
     const lines = [
       { type: 'user', message: { role: 'user', content: 'Why did the March 3 SMS batch cost so much?' } },

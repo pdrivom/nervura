@@ -35,6 +35,8 @@ interface Options {
   json?: boolean;
   yes?: boolean;
 }
+// Raise it when a transcript would now be read or redacted differently, so unchanged ones are read again.
+const READER_VERSION = 'r2';
 type Row = Record<string, unknown>;
 function object(v: unknown): Row {
   return v && typeof v === 'object' && !Array.isArray(v) ? (v as Row) : {};
@@ -107,11 +109,30 @@ async function* lines(file: string, counts: { skippedLines: number }) {
 
 // Tool output can contain entire private files. Keep only a diagnostic or the commit ID.
 function* evidence(raw: unknown): Generator<[string, string]> {
+  // Hosts store a result as text or as a list of parts.
+  if (Array.isArray(raw)) raw = raw.map((part) => object(part).text).filter((t) => typeof t === 'string').join('\n');
   if (typeof raw !== 'string') return;
   const commit = raw.match(/^\[[^\]\n]+ ([0-9a-f]{7,40})\] /m);
   if (commit) yield ['commit', commit[1]!];
   const error = raw.match(/^(?:[\w.]*error\b|fatal:|fail(?:ed)?\b)[^\n]{0,300}/im);
   if (error) yield ['error', error[0]];
+}
+
+// `bash -lc script` counts as the script: the wrapper is the host's, not the agent's.
+function commandText(command: unknown): string | undefined {
+  if (typeof command === 'string') return command;
+  if (!Array.isArray(command) || !command.length || !command.every((word) => typeof word === 'string')) return;
+  const [shell, flag, script] = command as string[];
+  const wrapped = command.length === 3 && /(?:^|\/)(?:ba|z|da|k)?sh$/.test(shell!) && /^-\w*c$/.test(flag!);
+  if (wrapped) return script;
+  // Quote a value with spaces, after its flag: redaction has to see where a password ends.
+  return (command as string[])
+    .map((word) => {
+      const [, flag = '', value = ''] = /^(--?[\w-]+=|[A-Za-z_]\w*=|-[pu])?([\s\S]*)$/.exec(word)!;
+      const quote = value.includes("'") ? '"' : "'";
+      return /\s/.test(value) ? flag + quote + value + quote : word;
+    })
+    .join(' ');
 }
 
 function* events(entry: Row, agent: Agent): Generator<[string, string]> {
@@ -132,10 +153,19 @@ function* events(entry: Row, agent: Agent): Generator<[string, string]> {
       return;
     }
     if (entry.type !== 'response_item') return;
-    if (item.type === 'function_call_output') yield* evidence(item.output);
+    if (item.type === 'function_call_output' || item.type === 'custom_tool_call_output')
+      yield* evidence(item.output);
     if (item.type === 'function_call' && typeof item.arguments === 'string') {
       const args = parse(item.arguments);
-      if (item.name === 'exec_command' && typeof args.cmd === 'string') yield ['command', args.cmd];
+      const command =
+        item.name === 'exec_command' ? commandText(args.cmd)
+        : item.name === 'shell' || item.name === 'shell_command' ? commandText(args.command)
+        : undefined;
+      if (command) yield ['command', command];
+    }
+    if (item.type === 'local_shell_call') {
+      const command = commandText(object(item.action).command);
+      if (command) yield ['command', command];
     }
     if (item.type === 'custom_tool_call' && item.name === 'apply_patch' && typeof item.input === 'string') {
       for (const m of item.input.matchAll(/^\*\*\* (?:Add|Delete|Update) File: (.+)$/gm))
@@ -171,9 +201,11 @@ function* events(entry: Row, agent: Agent): Generator<[string, string]> {
 function prepareHistory(db: SqliteDatabase) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS imported(source TEXT PRIMARY KEY, stamp TEXT, roots TEXT);
+    CREATE TABLE IF NOT EXISTS outside(source TEXT PRIMARY KEY, stamp TEXT, roots TEXT);
     CREATE INDEX IF NOT EXISTS by_source ON turns(source);
     CREATE INDEX IF NOT EXISTS by_session ON turns(agent,id,source,line);
     CREATE TEMP TABLE seen(source TEXT PRIMARY KEY);
+    CREATE TEMP TABLE seen_outside(source TEXT PRIMARY KEY);
     CREATE TEMP TABLE incoming AS SELECT * FROM turns WHERE 0;
     CREATE INDEX temp.by_line ON incoming(line);
   `);
@@ -207,7 +239,11 @@ async function rebuild(db: SqliteDatabase, project: string, stopped?: StoppedTra
     ['export', path.join(home, '.local', 'share', 'nervura', 'transcripts')],
   ];
   const counts = { updatedFiles: 0, reusedFiles: 0, skippedFiles: 0, skippedLines: 0, clipped: 0 };
-  const belongs = new Map<string, boolean>();
+  const membership = new Map<string, boolean>();
+  const belongs = (dir: string): boolean => {
+    if (!membership.has(dir)) membership.set(dir, repositoryOf(dir).repository === project);
+    return membership.get(dir)!;
+  };
   db.exec('BEGIN IMMEDIATE');
   try {
     prepareHistory(db);
@@ -215,6 +251,13 @@ async function rebuild(db: SqliteDatabase, project: string, stopped?: StoppedTra
     const previous = db.prepare('SELECT roots FROM imported WHERE source=? AND stamp=?');
     const remember = db.prepare('INSERT OR REPLACE INTO imported VALUES (?,?,?)');
     const seen = db.prepare('INSERT INTO seen VALUES (?)');
+    // Folders of other projects a transcript names. While none of them joins this
+    // repository, an unchanged transcript has nothing new and is not opened again.
+    const previousOutside = db.prepare('SELECT roots FROM outside WHERE source=? AND stamp=?');
+    const rememberOutside = db.prepare('INSERT OR REPLACE INTO outside VALUES (?,?,?)');
+    // 0.1.6 rewrites the row of a transcript with turns here and leaves the other table alone.
+    const importedBefore = db.prepare('SELECT 1 FROM imported WHERE source=?');
+    const seenOutside = db.prepare('INSERT INTO seen_outside VALUES (?)');
     // Keep row IDs and FTS postings for unchanged turns, even in a growing file.
     const same =
       'a.line=b.line AND a.agent=b.agent AND a.id=b.id AND a.role=b.role AND a.text=b.text AND a.date=b.date';
@@ -235,6 +278,7 @@ async function rebuild(db: SqliteDatabase, project: string, stopped?: StoppedTra
         let lastUser = '';
         const source = path.relative(home, file);
         const directories = new Set<string>();
+        const foreign = new Set<string>();
         db.exec('DELETE FROM incoming');
         db.exec('SAVEPOINT source');
         try {
@@ -242,7 +286,7 @@ async function rebuild(db: SqliteDatabase, project: string, stopped?: StoppedTra
           if (!stat.isFile() || stat.uid !== process.getuid?.() || stat.mode & 0o022)
             throw new Error('Unsafe transcript');
           let date = stat.mtime.toISOString();
-          let stamp = [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':');
+          let stamp = [READER_VERSION, stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':');
           if (agent === 'grok') {
             const { fd, stat } = openSource(path.join(path.dirname(file), 'summary.json'));
             try {
@@ -255,16 +299,20 @@ async function rebuild(db: SqliteDatabase, project: string, stopped?: StoppedTra
             stamp += ':' + shortHash(String(cwd));
           }
           const cached = previous.get(source, stamp);
+          const elsewhere = previousOutside.get(source, stamp);
           if (
-            cached &&
-            (JSON.parse(cached.roots) as string[]).every((dir) => repositoryOf(dir).repository === project)
+            (cached || (elsewhere && !importedBefore.get(source))) &&
+            (!cached || (JSON.parse(cached.roots) as string[]).every(belongs)) &&
+            (!elsewhere || !(JSON.parse(elsewhere.roots) as string[]).some(belongs))
           ) {
-            seen.run(source);
-            counts.reusedFiles++;
+            if (elsewhere) seenOutside.run(source);
+            if (cached) {
+              seen.run(source);
+              counts.reusedFiles++;
+            }
             db.exec('RELEASE source');
             continue;
           }
-          let mixed = false;
           for await (const raw of lines(file, counts)) {
             line++;
             if (!raw.trim()) continue;
@@ -297,9 +345,8 @@ async function rebuild(db: SqliteDatabase, project: string, stopped?: StoppedTra
               rawId = entry.sessionId ?? rawId;
             }
             if (typeof cwd !== 'string' || !path.isAbsolute(cwd)) continue;
-            if (!belongs.has(cwd)) belongs.set(cwd, repositoryOf(cwd).repository === project);
-            if (!belongs.get(cwd)) {
-              mixed = true;
+            if (!belongs(cwd)) {
+              foreign.add(cwd);
               if (agent === 'codex' || agent === 'grok') break;
               continue;
             }
@@ -321,8 +368,12 @@ async function rebuild(db: SqliteDatabase, project: string, stopped?: StoppedTra
             discard.run(source);
             append.run();
             seen.run(source);
-            remember.run(source, mixed ? null : stamp, JSON.stringify([...directories]));
+            remember.run(source, stamp, JSON.stringify([...directories]));
             counts.updatedFiles++;
+          }
+          if (foreign.size || !directories.size) {
+            rememberOutside.run(source, stamp, JSON.stringify([...foreign]));
+            seenOutside.run(source);
           }
         } catch (err) {
           const code = (err as NodeJS.ErrnoException).code;
@@ -342,6 +393,7 @@ async function rebuild(db: SqliteDatabase, project: string, stopped?: StoppedTra
       db.exec(`
         DELETE FROM turns WHERE source NOT IN (SELECT source FROM seen);
         DELETE FROM imported WHERE source NOT IN (SELECT source FROM seen);
+        DELETE FROM outside WHERE source NOT IN (SELECT source FROM seen_outside);
       `);
     }
     db.exec('COMMIT');
