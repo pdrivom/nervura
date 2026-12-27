@@ -11,6 +11,9 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- History search ranks full-text matches, includes nearby dialogue and checks adjacent turns when a query spans a correction. Read a range with `history show ID --from N --to M`.
+- History refreshes reuse unchanged sources and reconcile edited or deleted records locally.
+
 ## 0.1.3
 
 - Codex now shares local Stop summaries with Claude Code. Set `NERVURA_NO_CAPTURE=1` to skip capture.

@@ -3202,10 +3202,12 @@ program
 const CLI_CYCLE_FILES_SHOWN = 12;
 
 program.command('history [action] [terms...]')
-  .description('Search redacted agent history for this repository. Actions: index, search (default), show <id>, last, how, files, trail, origin, fix, friction, tests, handoff, stats, clear --yes')
+  .description('Search redacted agent history for this repository. Actions: index, search (default), recall, show <id>, last, how, files, trail, origin, fix, friction, tests, handoff, stats, clear --yes')
   .option('--agent <name>', 'Filter by agent name, including codex, claude and grok')
   .option('--role <role>', 'Filter by user, assistant, command, file or summary')
   .option('--session <id>', 'Filter by session')
+  .option('--from <line>', 'Start show at this transcript line, inclusive')
+  .option('--to <line>', 'End show at this transcript line, inclusive')
   .option('--offset <n>', 'Skip this many results')
   .option('--source', 'Show transcript paths relative to your home directory')
   .option('--since <date>', 'Include records from this UTC date')
