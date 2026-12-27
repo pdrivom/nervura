@@ -1,6 +1,6 @@
 {
   "name": "nervura",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "A local code graph for coding agents. Answers how code connects, stays current after every edit, and works in git worktrees.",
   "homepage": "https://github.com/pdrivom/nervura",
   "repository": "https://github.com/pdrivom/nervura",
