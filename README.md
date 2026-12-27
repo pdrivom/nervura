@@ -89,7 +89,11 @@ nervura history origin abc1234
 nervura history handoff --limit 3
 ```
 
-`index` rebuilds a local snapshot from Claude Code projects, Codex sessions and archives (including Zstandard rollouts), and Grok sessions. Run it again to refresh or remove stale entries. It reports skipped files, skipped lines and clipped records. Search matches all words within one record. `last` lists the newest record per session, `files` lists file references from tools and `stats` counts records by agent. `tests` finds likely test and build commands. `friction` finds identical diagnostics across sessions. A command following an error may have failed. `origin` shows commit IDs from tool results and the closest earlier user turn. Check the actual diff before inferring intent.
+`index` refreshes a local snapshot from Claude Code projects, Codex sessions and archives (including Zstandard rollouts), and Grok sessions. Run it again to refresh or remove stale entries. The first refresh upgrades older snapshots. Later refreshes reuse unchanged sources and reread changed files, updating the records that changed. The report counts updated, reused and skipped files, skipped lines and clipped records.
+
+`search` and `recall` match all words as literal substrings. SQLite FTS5 ranks matching terms when available. Partial symbols and punctuation still work. If no single record matches, Nervura tries adjacent dialogue turns from the same source and session. A result can include the surrounding conversation, so check whether a later message corrected the answer. These excerpts are limited to 600 characters each. Use `--role` to restrict results to one role and omit surrounding dialogue.
+
+`last` lists the newest record per session, `files` lists file references from tools and `stats` counts records by agent. `tests` finds likely test and build commands. `friction` finds identical diagnostics across sessions. A command following an error may have failed. `origin` shows commit IDs from tool results and the closest earlier user turn. Check the actual diff before inferring intent.
 
 For other agents, place user-owned JSONL exports in `~/.local/share/nervura/transcripts/` and rerun `history index`. Each line needs a lowercase agent name distinct from the native readers, an absolute working directory, a session ID, a type and text content. Accepted types are `user`, `assistant`, `command`, `file`, `error` and `commit` (hex ID). Include a timestamp for chronological search.
 
@@ -97,7 +101,7 @@ For other agents, place user-owned JSONL exports in `~/.local/share/nervura/tran
 {"agent":"editor","cwd":"/path/to/project","sessionId":"a1","timestamp":"2026-01-01T10:00:00Z","type":"user","content":"Which parser failed?"}
 ```
 
-Use `nervura history show ID --agent codex` with an ID from search. Add `--source` to see home-relative paths. Numbers after # identify transcript lines, with zero for saved summaries. Filter with `--role`, `--session` or `--since YYYY-MM-DD`. Page with `--limit` and `--offset`. Use `--json` for scripts.
+Use `nervura history show ID --agent codex --from 12 --to 20` with an ID and inclusive transcript line range from search. Omit the range to read from the beginning. Add `--source` to see home-relative paths. Numbers after # identify transcript lines, with zero for saved summaries. Filter with `--role`, `--session` or `--since YYYY-MM-DD`. Page with `--limit` and `--offset`. Use `--json` for scripts.
 
 `nervura history clear --yes` removes the current repository’s snapshot. Original transcripts and recent summaries stay in place. Review [privacy and retention](SECURITY.md) before importing.
 

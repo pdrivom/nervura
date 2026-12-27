@@ -164,3 +164,91 @@ it('accepts portable agent exports, connects commits to requests and groups recu
   expect(JSON.parse(cli('friction')).hits).toHaveLength(2);
   expect(JSON.parse(cli('last')).hits).toHaveLength(2);
 });
+
+it('keeps the user correction with the proposal and lets an agent open the cited lines', () => {
+  const turns = [
+    ['user', 'How should we store upload retries?'],
+    ['assistant', 'Store upload retries in Redis.'],
+    ['command', 'npm test'],
+    ['user', 'No, keep them in Postgres so they commit with the invoice.'],
+    ['assistant', 'Agreed. Use the existing transaction.'],
+  ];
+  write(
+    '.local/share/nervura/transcripts/decision.jsonl',
+    ...turns.map(([type, content]) => ({ agent: 'editor', sessionId: 'decision', cwd, type, content })),
+  );
+  cli('index');
+  const top = JSON.parse(cli('search', 'upload retries', '--limit', '1')).hits[0];
+  expect(JSON.stringify(top)).toContain('No, keep them in Postgres');
+  const recall = JSON.parse(cli('recall', 'upload retries Postgres'));
+  expect(recall.hits.length).toBeGreaterThan(0);
+  expect(JSON.stringify(recall.hits[0])).toContain('Postgres');
+  expect(JSON.parse(cli('show', top.id, '--from', '2', '--to', '4')).hits.map((h: any) => h.line)).toEqual([
+    2, 3, 4,
+  ]);
+  expect(() => cli('show', top.id, '--from', '4', '--to', '2')).toThrow();
+});
+
+it('reuses unchanged sources and removes stale records on replacement or deletion', () => {
+  const record = (content: string) => ({ cwd, type: 'user', sessionId: 'a', message: { content } });
+  const file = write('.claude/projects/demo/a.jsonl', record('before'));
+  expect(JSON.parse(cli('index'))).toMatchObject({ updatedFiles: 1, reusedFiles: 0, turns: 1 });
+  expect(JSON.parse(cli('index'))).toMatchObject({ updatedFiles: 0, reusedFiles: 1 });
+  fs.appendFileSync(file, '\n' + JSON.stringify(record('after')));
+  expect(JSON.parse(cli('index'))).toMatchObject({ updatedFiles: 1, turns: 2 });
+  write('.claude/projects/demo/a.jsonl', record('replacement'));
+  cli('index');
+  expect(JSON.parse(cli('search', 'before')).hits).toHaveLength(0);
+  fs.unlinkSync(file);
+  expect(JSON.parse(cli('index')).turns).toBe(0);
+});
+
+it('ranks whole terms before newer substring matches, keeps literal punctuation and limits context', () => {
+  const turn = (type: string, content: string, day: number) => ({
+    agent: 'editor',
+    sessionId: 'a',
+    cwd,
+    type,
+    content,
+    timestamp: '2026-01-0' + day + 'T00:00:00Z',
+  });
+  write(
+    '.local/share/nervura/transcripts/rank.jsonl',
+    turn('user', 'Earlier discussion', 1),
+    turn('assistant', 'Parser accepted.', 2),
+    turn('user', 'Try ParserFactory instead.', 3),
+    turn('assistant', 'Look in src/a+b.ts.', 4),
+  );
+  cli('index');
+  const hits = JSON.parse(cli('search', 'parser')).hits;
+  expect(hits.map((h: any) => h.line)).toEqual([2, 3]);
+  expect(cli('search', 'parser', '--role', 'assistant')).not.toContain('ParserFactory');
+  expect(cli('search', 'parser', '--since', '2026-01-02')).not.toContain('Earlier discussion');
+  expect(JSON.parse(cli('search', 'src/a+b.ts')).hits[0].line).toBe(4);
+  expect(JSON.parse(cli('search', '" OR *')).hits).toEqual([]);
+  expect(JSON.parse(cli('search', 'parser', '--limit', '1', '--offset', '1')).hits[0].line).toBe(3);
+  expect(cli('handoff', '--limit', '1')).toContain('ParserFactory');
+});
+
+it('can read an old snapshot before migrating it and drops a source if it becomes unsafe', () => {
+  const file = write('.claude/projects/demo/old.jsonl', {
+    cwd,
+    type: 'user',
+    sessionId: 'a',
+    message: { content: 'previous' },
+  });
+  cli('index');
+  const dir = path.join(home, '.nervura/history');
+  const dbPath = path.join(dir, fs.readdirSync(dir).find((f) => f.endsWith('.sqlite'))!);
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(dbPath);
+  db.exec(
+    'DROP TRIGGER history_insert; DROP TRIGGER history_delete; DROP TABLE history_fts; DROP TABLE imported',
+  );
+  db.close();
+  expect(cli('search', 'previous')).toContain('previous');
+  expect(JSON.parse(cli('index')).turns).toBe(1);
+  fs.chmodSync(file, 0o666);
+  expect(JSON.parse(cli('index'))).toMatchObject({ skippedFiles: 1, turns: 0 });
+  expect(JSON.parse(cli('search', 'previous')).hits).toEqual([]);
+});

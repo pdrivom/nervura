@@ -11,6 +11,15 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.1.4
+
+### New Features
+
+- History search ranks full-text matches and shows nearby messages so you can spot a correction to an earlier answer.
+- When no single message matches, Nervura checks adjacent turns in the same conversation.
+- Open a cited range with `nervura history show ID --from N --to M`.
+- Run `nervura history index` to refresh changed transcripts, reuse unchanged ones and remove deleted records from search.
+
 ## 0.1.3
 
 - Codex now shares local Stop summaries with Claude Code. Set `NERVURA_NO_CAPTURE=1` to skip capture.

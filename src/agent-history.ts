@@ -18,6 +18,7 @@ interface Hit {
   role: string;
   text: string;
   source?: string;
+  context?: Hit[];
 }
 interface Options {
   agent?: string;
@@ -26,6 +27,8 @@ interface Options {
   since?: string;
   limit?: string;
   offset?: string;
+  from?: string;
+  to?: string;
   source?: boolean;
   json?: boolean;
   yes?: boolean;
@@ -161,6 +164,35 @@ function* events(entry: Row, agent: Agent): Generator<[string, string]> {
   }
 }
 
+// Maintain the text index in the same transaction as the redacted records.
+// Older snapshots remain searchable without migration until an explicit refresh.
+function prepareHistory(db: SqliteDatabase) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS imported(source TEXT PRIMARY KEY, stamp TEXT, roots TEXT);
+    CREATE INDEX IF NOT EXISTS by_source ON turns(source);
+    CREATE INDEX IF NOT EXISTS by_session ON turns(agent,id,source,line);
+    CREATE TEMP TABLE seen(source TEXT PRIMARY KEY);
+    CREATE TEMP TABLE incoming AS SELECT * FROM turns WHERE 0;
+    CREATE INDEX temp.by_line ON incoming(line);
+  `);
+  if (db.prepare("SELECT 1 FROM sqlite_master WHERE name='history_fts'").get()) return;
+  try {
+    db.exec('CREATE VIRTUAL TABLE history_fts USING fts5(text)');
+  } catch (err) {
+    if (err instanceof Error && /no such module: fts5/i.test(err.message)) return;
+    throw err;
+  }
+  db.exec(`
+    INSERT INTO history_fts(rowid,text) SELECT rowid,text FROM turns;
+    CREATE TRIGGER history_insert AFTER INSERT ON turns BEGIN
+      INSERT INTO history_fts(rowid,text) VALUES (new.rowid,new.text);
+    END;
+    CREATE TRIGGER history_delete AFTER DELETE ON turns BEGIN
+      DELETE FROM history_fts WHERE rowid=old.rowid;
+    END;
+  `);
+}
+
 async function rebuild(db: SqliteDatabase, project: string) {
   const home = os.homedir();
   const roots: [Agent, string][] = [
@@ -170,20 +202,42 @@ async function rebuild(db: SqliteDatabase, project: string) {
     ['grok', path.join(home, '.grok', 'sessions')],
     ['export', path.join(home, '.local', 'share', 'nervura', 'transcripts')],
   ];
-  const counts = { skippedFiles: 0, skippedLines: 0, clipped: 0 };
+  const counts = { updatedFiles: 0, reusedFiles: 0, skippedFiles: 0, skippedLines: 0, clipped: 0 };
   const belongs = new Map<string, boolean>();
-  const insert = db.prepare('INSERT INTO turns VALUES (?, ?, ?, ?, ?, ?, ?)');
-  db.exec('BEGIN IMMEDIATE; DELETE FROM turns');
+  db.exec('BEGIN IMMEDIATE');
   try {
+    prepareHistory(db);
+    const insert = db.prepare('INSERT INTO incoming VALUES (?, ?, ?, ?, ?, ?, ?)');
+    const previous = db.prepare('SELECT roots FROM imported WHERE source=? AND stamp=?');
+    const remember = db.prepare('INSERT OR REPLACE INTO imported VALUES (?,?,?)');
+    const seen = db.prepare('INSERT INTO seen VALUES (?)');
+    // Keep row IDs and FTS postings for unchanged turns, even in a growing file.
+    const same =
+      'a.line=b.line AND a.agent=b.agent AND a.id=b.id AND a.role=b.role AND a.text=b.text AND a.date=b.date';
+    const discard = db.prepare(
+      'DELETE FROM turns AS a WHERE source=? AND NOT EXISTS (SELECT 1 FROM incoming b WHERE ' + same + ')',
+    );
+    const append = db.prepare(
+      'INSERT INTO turns SELECT * FROM incoming a WHERE NOT EXISTS (SELECT 1 FROM turns b WHERE b.source=a.source AND ' +
+        same +
+        ')',
+    );
     for (const [agent, root] of roots) {
       for (const file of sources(root, agent)) {
         let cwd: unknown,
           rawId: unknown,
           line = 0;
         let lastUser = '';
-        let date = fs.statSync(file).mtime.toISOString();
+        const source = path.relative(home, file);
+        const directories = new Set<string>();
+        db.exec('DELETE FROM incoming');
         db.exec('SAVEPOINT source');
         try {
+          const stat = fs.lstatSync(file);
+          if (!stat.isFile() || stat.uid !== process.getuid?.() || stat.mode & 0o022)
+            throw new Error('Unsafe transcript');
+          let date = stat.mtime.toISOString();
+          let stamp = [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':');
           if (agent === 'grok') {
             const { fd, stat } = openSource(path.join(path.dirname(file), 'summary.json'));
             try {
@@ -193,7 +247,19 @@ async function rebuild(db: SqliteDatabase, project: string) {
               fs.closeSync(fd);
             }
             rawId = path.basename(path.dirname(file));
+            stamp += ':' + shortHash(String(cwd));
           }
+          const cached = previous.get(source, stamp);
+          if (
+            cached &&
+            (JSON.parse(cached.roots) as string[]).every((dir) => repositoryOf(dir).repository === project)
+          ) {
+            seen.run(source);
+            counts.reusedFiles++;
+            db.exec('RELEASE source');
+            continue;
+          }
+          let mixed = false;
           for await (const raw of lines(file, counts)) {
             line++;
             if (!raw.trim()) continue;
@@ -228,9 +294,11 @@ async function rebuild(db: SqliteDatabase, project: string) {
             if (typeof cwd !== 'string' || !path.isAbsolute(cwd)) continue;
             if (!belongs.has(cwd)) belongs.set(cwd, repositoryOf(cwd).repository === project);
             if (!belongs.get(cwd)) {
+              mixed = true;
               if (agent === 'codex' || agent === 'grok') break;
               continue;
             }
+            directories.add(cwd);
             if (typeof entry.timestamp === 'string' && Number.isFinite(Date.parse(entry.timestamp)))
               date = new Date(entry.timestamp).toISOString();
             const id = shortHash(typeof rawId === 'string' ? rawId : file);
@@ -241,9 +309,15 @@ async function rebuild(db: SqliteDatabase, project: string) {
                 lastUser = text;
               } else if (role === 'assistant') lastUser = '';
               if (text.length > 8192) counts.clipped++;
-              if (text)
-                insert.run(name, id, date, line, role, text.slice(0, 8192), path.relative(home, file));
+              if (text) insert.run(name, id, date, line, role, text.slice(0, 8192), source);
             }
+          }
+          if (directories.size) {
+            discard.run(source);
+            append.run();
+            seen.run(source);
+            remember.run(source, mixed ? null : stamp, JSON.stringify([...directories]));
+            counts.updatedFiles++;
           }
         } catch (err) {
           const code = (err as NodeJS.ErrnoException).code;
@@ -257,7 +331,11 @@ async function rebuild(db: SqliteDatabase, project: string) {
         db.exec('RELEASE source');
       }
     }
-    db.exec('COMMIT');
+    db.exec(`
+      DELETE FROM turns WHERE source NOT IN (SELECT source FROM seen);
+      DELETE FROM imported WHERE source NOT IN (SELECT source FROM seen);
+      COMMIT;
+    `);
   } catch (e) {
     db.exec('ROLLBACK');
     throw e;
@@ -273,7 +351,24 @@ function lookup(db: SqliteDatabase, action: string, query: string, opts: Options
   if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new Error('Use --limit 1 to 500');
   const offset = Number(opts.offset ?? 0);
   if (!Number.isSafeInteger(offset) || offset < 0) throw new Error('Use a nonnegative --offset');
-  const columns = 'agent,id,date,line,role,text' + (opts.source ? ',source' : '');
+  const contextual =
+    !opts.role && (action === 'handoff' || (['search', 'recall'].includes(action) && !!query.trim()));
+  const columns = 'agent,id,date,line,role,text' + (opts.source || contextual ? ',source' : '');
+  const words = query.trim().split(/\s+/).filter(Boolean);
+  if (words.length > 64 && action !== 'show') throw new Error('Use up to 64 search terms');
+  if (opts.from !== undefined || opts.to !== undefined) {
+    const from = Number(opts.from ?? 0),
+      to = Number(opts.to ?? Number.MAX_SAFE_INTEGER);
+    if (
+      [opts.from, opts.to].some((value) => value !== undefined && !/^\d+$/.test(value)) ||
+      action !== 'show' ||
+      !Number.isSafeInteger(from) ||
+      !Number.isSafeInteger(to) ||
+      from < 0 ||
+      from > to
+    )
+      throw new Error('Use show with nonnegative --from and --to lines in order');
+  }
   const conditions: string[] = [];
   const args: string[] = [];
   function filter(sql: string, value: string) {
@@ -290,6 +385,8 @@ function lookup(db: SqliteDatabase, action: string, query: string, opts: Options
   if (action === 'show') {
     if (!query) throw new Error('Specify the session ID');
     filter('id = ?', query);
+    if (opts.from !== undefined) filter('line >= CAST(? AS INTEGER)', opts.from);
+    if (opts.to !== undefined) filter('line <= CAST(? AS INTEGER)', opts.to);
   } else {
     if (action === 'tests') {
       filter('role = ?', 'command');
@@ -315,13 +412,30 @@ function lookup(db: SqliteDatabase, action: string, query: string, opts: Options
     if (action === 'fix') filter('role = ?', 'error');
     if (action === 'files') filter('role = ?', 'file');
     if (action === 'handoff') conditions.push("role IN ('summary','assistant')");
-    for (const word of query.trim().split(/\s+/).filter(Boolean))
-      filter('instr(lower(text), lower(?)) > 0', word);
+  }
+  const scope = conditions.length ? ' WHERE ' + conditions.join(' AND ') : '';
+  const scopeArgs = [...args];
+  const searching = action === 'search' || action === 'recall';
+  const tokens = searching ? words.filter((word) => /[\p{L}\p{N}]/u.test(word)) : [];
+  const ranked = tokens.length && db.prepare("SELECT 1 FROM sqlite_master WHERE name='history_fts'").get();
+  const base = 'SELECT * FROM turns UNION ALL SELECT * FROM recent';
+  let matches = base;
+  let order =
+    action === 'show' ? 'line ASC' : action === 'trail' ? 'date ASC, line ASC' : 'date DESC, line DESC';
+  // Keep literal substring matches (paths, partial symbols) even when the tokenizer splits them.
+  if (ranked) {
+    // Materialize the ranked hits once, not once per candidate in the literal scan.
+    matches = `WITH ranked AS MATERIALIZED (SELECT rowid AS rid, rank AS score FROM history_fts(?))
+      SELECT turns.*, ranked.score FROM turns LEFT JOIN ranked ON turns.rowid=ranked.rid
+      UNION ALL SELECT *,NULL FROM recent`;
+    args.unshift(tokens.map((word) => '"' + word.replace(/"/g, '""') + '"').join(' OR '));
+    order = 'score IS NULL,score,' + order;
+  }
+  if (action !== 'show' && query) {
+    for (const word of words) filter('instr(lower(text), lower(?)) > 0', word);
   }
   const where = conditions.length ? ' WHERE ' + conditions.join(' AND ') : '';
-  const order =
-    action === 'show' ? 'line ASC' : action === 'trail' ? 'date ASC, line ASC' : 'date DESC, line DESC';
-  const matches = 'SELECT * FROM (SELECT * FROM turns UNION ALL SELECT * FROM recent)' + where;
+  matches = 'SELECT * FROM (' + matches + ')' + where;
   const rows =
     action === 'last'
       ? 'SELECT * FROM (SELECT *, row_number() OVER (PARTITION BY agent,id ORDER BY date DESC,line DESC) rn FROM (' +
@@ -331,7 +445,55 @@ function lookup(db: SqliteDatabase, action: string, query: string, opts: Options
   const hits: Hit[] = db
     .prepare('SELECT ' + columns + ' FROM (' + rows + ')' + ' ORDER BY ' + order + ' LIMIT ? OFFSET ?')
     .all(...args, limit + 1, offset);
+  // A correction can name the replacement without repeating the original topic.
+  // Search adjacent dialogue turns only when no single record matches.
+  if (
+    contextual &&
+    searching &&
+    words.length > 1 &&
+    !hits.length &&
+    (!offset || !db.prepare('SELECT 1 FROM (' + matches + ') LIMIT 1').get(...args))
+  ) {
+    const pair = `SELECT *,lead(text) OVER (PARTITION BY agent,id,source ORDER BY line) AS reply
+      FROM (SELECT * FROM turns ${scope}) WHERE role IN ('user','assistant')`;
+    const both = words.map(() => "instr(lower(text || ' ' || reply),lower(?))>0").join(' AND ');
+    hits.push(
+      ...db
+        .prepare(
+          'SELECT ' +
+            columns +
+            ' FROM (' +
+            pair +
+            ') WHERE ' +
+            both +
+            ' ORDER BY date DESC,line DESC LIMIT ? OFFSET ?',
+        )
+        .all(...scopeArgs, ...words, limit + 1, offset),
+    );
+  }
   const selected = hits.slice(0, limit);
+  if (contextual) {
+    const since = opts.since ? new Date(opts.since).toISOString().slice(0, 10) : '';
+    const dialogue =
+      'SELECT ' +
+      columns +
+      " FROM turns WHERE agent=? AND id=? AND source=? AND role IN ('user','assistant')";
+    const before = db.prepare(dialogue + ' AND line<? ORDER BY line DESC LIMIT 2');
+    const after = db.prepare(dialogue + ' AND line>? ORDER BY line LIMIT 3');
+    for (const hit of selected) {
+      if (hit.source) {
+        const key = [hit.agent, hit.id, hit.source, hit.line];
+        const preceding: Hit[] = before.all(...key).reverse();
+        const following: Hit[] = after.all(...key);
+        hit.context = [...preceding, ...following].filter((row) => row.date >= since);
+        for (const row of hit.context) {
+          delete row.source;
+          if (row.text.length > 600) row.text = row.text.slice(0, 600) + '…';
+        }
+      }
+      if (!opts.source) delete hit.source;
+    }
+  }
   if (action === 'origin') {
     const prompt = db.prepare(
       'SELECT ' +
@@ -453,7 +615,8 @@ export async function history(action: string, terms: string[], opts: Options) {
             ? 'History snapshot: ' + indexedAt
             : 'Recent summaries only. Run nervura history index for older conversations.',
         );
-        for (const r of result.hits)
+        const shown = new Set<string>();
+        for (const r of result.hits) {
           console.log(
             r.date,
             r.agent,
@@ -461,6 +624,22 @@ export async function history(action: string, terms: string[], opts: Options) {
             r.role,
             r.source ? JSON.stringify(r.source) : '',
             JSON.stringify(r.text),
+          );
+          for (const turn of r.context ?? []) {
+            const key = JSON.stringify([turn.agent, turn.id, turn.line, turn.text]);
+            if (shown.has(key)) continue;
+            shown.add(key);
+            console.log(
+              '  ' + (turn.line < r.line ? 'before' : 'after'),
+              turn.id + '#' + turn.line,
+              turn.role,
+              JSON.stringify(turn.text),
+            );
+          }
+        }
+        if (result.hits.some((hit: Hit) => hit.context?.length))
+          console.log(
+            'Nearby dialogue may correct a match. Read the full indexed lines with history show ID --from N --to M.',
           );
         if (action === 'fix')
           console.log('Follow-up commands and replies are evidence only. They may not have fixed the error.');
