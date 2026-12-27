@@ -22,3 +22,19 @@ For the private package, run `claude plugin marketplace add "$PWD"` and `claude 
 Use Nervura History in Codex or `/nervura:history` in Claude Code to search recent project summaries. Run setup once and review Stop capture with `/hooks` in Codex. Set `NERVURA_NO_CAPTURE=1` to disable new summaries and automatic transcript refreshes. For older conversations, explicitly request a [local import](https://github.com/pdrivom/nervura#search-earlier-work). Redaction can miss private text.
 
 Ask the History skill for a session sketch or the decisions behind a function. Active decisions can appear on matching prompts. Automatic recall from imported conversations requires `history auto on` for the repository. This also lets Stop hooks refresh the current Claude Code or Codex transcript. See [recall controls](https://github.com/pdrivom/nervura#control-automatic-recall).
+
+## A conversation is missing
+
+Run `nervura history auto status` in the repository.
+
+| It shows | What to do |
+|---|---|
+| `autoRecall` is `false` | Run `nervura history index` once, then `nervura history auto on`. |
+| `hook` is `unknown` for an agent | No finished turn of that agent was seen. Approve the plugin's hooks in that agent, and check that `NERVURA_NO_CAPTURE` and `CODEGRAPH_NO_GREP_HOOK` are not set. Codex can ask again after an update. |
+| `pending` is above 0 | It is imported at the next finished turn or session start. `nervura history index` does it now. |
+| `source-missing` or `unsupported-location` | The agent saved no transcript, or saved it outside its usual folder. |
+| `unsafe-input` | Another account could write to the transcript, or its path goes through a link. |
+| `no-matching-dialogue` | The transcript has no conversation held in this repository. |
+| `expired` | It could not be imported in time. Run `nervura history index`, unless `lastFullScan` is later than `lastResultAt`. |
+
+Nervura cannot see whether a host approved its hooks, so `hookApproval` is always `unknown`.
