@@ -1,0 +1,9 @@
+interface:
+  display_name: "Nervura History"
+  short_description: "Search this repository’s agent sessions and commands"
+  icon_small: "./assets/icon.png"
+  icon_large: "./assets/icon.png"
+  brand_color: "#138A57"
+  default_prompt: "Use $nervura:history to find earlier decisions in this repository."
+policy:
+  allow_implicit_invocation: false

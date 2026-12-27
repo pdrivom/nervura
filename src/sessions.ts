@@ -24,6 +24,7 @@ const TAIL_BYTES = 2_000_000;
 const HEAD_BYTES = 64 * 1024;
 
 export interface SessionRecord {
+  agent?: 'codex' | 'claude';
   id: string;
   date: string;
   prompt: string;
@@ -38,6 +39,8 @@ const storeOf = (repository: string): string => {
 /** Remove common credential assignments and high-confidence token formats. */
 export function redactSecrets(text: string): string {
   return text
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, '[redacted]')
+    .replace(/(--(?:password|token|secret|api-key)\s+)(?:"[^"]*"|'[^']*'|\S+)/gi, '$1[redacted]')
     .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[redacted]')
     .replace(/\b(?:sk-[A-Za-z0-9_-]{16,}|(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{12,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|(?:AKIA|ASIA)[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,})\b/g, '[redacted]')
     .replace(/\b(Bearer)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '$1 [redacted]')
@@ -63,7 +66,7 @@ export function redactSecrets(text: string): string {
 /** Drop closed fenced code blocks so summaries keep prose conclusions without eating unmatched tails. */
 const stripCodeFences = (text: string): string => text.replace(/```[\s\S]*?```/g, ' ');
 
-const cleanBase = (raw: string): string =>
+export const cleanBase = (raw: string): string =>
   oneLine(redactSecrets(stripCodeFences(stripSystemReminders(raw))));
 
 const cleanText = (raw: string, limit: number): string => cleanBase(raw).slice(0, limit);
@@ -83,7 +86,7 @@ function textFromMessage(message: unknown): string {
   if (typeof content === 'string') return content;
   if (!Array.isArray(content)) return '';
   return content
-    .map((part) => (part && typeof part === 'object' && (part as { type?: unknown }).type === 'text' && typeof (part as { text?: unknown }).text === 'string'
+    .map((part) => (part && typeof part === 'object' && ['text', 'input_text', 'output_text'].includes(String((part as { type?: unknown }).type)) && typeof (part as { text?: unknown }).text === 'string'
       ? (part as { text: string }).text
       : ''))
     .filter(Boolean)
@@ -108,26 +111,40 @@ function readFileHead(file: string, maxBytes: number): string {
   }
 }
 
+export function sessionMessage(entry: Record<string, unknown>): { role: string; text: string } | null {
+  if (!entry || entry.isMeta === true) return null;
+  if (entry.type === 'event_msg') {
+    const event = entry.payload as Record<string, unknown> | undefined;
+    if (event?.type === 'user_message' && typeof event.message === 'string' && isUserPromptText(event.message))
+      return { role: 'user', text: event.message };
+    return null;
+  }
+  const item = (entry.type === 'response_item' ? entry.payload : entry.message ?? entry) as Record<string, unknown>;
+  if (!item || (entry.type === 'response_item' && item.type !== 'message')) return null;
+  const role = item.role ?? entry.type;
+  if (role !== 'user' && role !== 'assistant') return null;
+  if (role === 'assistant' && item.phase === 'commentary') return null;
+  const text = textFromMessage(item);
+  if (!text || (role === 'user' && !isUserPromptText(text))) return null;
+  return { role, text };
+}
+
 function firstUserPrompt(chunk: string): string {
   for (const line of chunk.split('\n')) {
     if (!line.trim()) continue;
     let entry: Record<string, unknown>;
     try { entry = JSON.parse(line) as Record<string, unknown>; } catch { continue; }
-    if (entry.isMeta === true) continue;
-    const role = entry.type === 'user' || entry.type === 'assistant' ? entry.type
-      : (entry.message as { role?: unknown } | undefined)?.role;
-    if (role !== 'user') continue;
-    const text = textFromMessage(entry.message ?? entry);
-    if (text && isUserPromptText(text)) return text;
+    const msg = sessionMessage(entry);
+    if (msg?.role === 'user') return msg.text;
   }
   return '';
 }
 
-const shortHash = (value: string): string => crypto.createHash('sha256').update(value).digest('hex').slice(0, 12);
+export const shortHash = (value: string): string => crypto.createHash('sha256').update(value).digest('hex').slice(0, 12);
 
 function isUserPromptText(text: string): boolean {
   const trimmed = stripSystemReminders(text).trim();
-  return !!trimmed && !isTaskNotification(trimmed) && !isAgentMessage(trimmed) && !isCrossSessionMessage(trimmed);
+  return !!trimmed && !/^(?:# AGENTS\.md instructions|<(?:environment_context|permissions instructions|turn_aborted|hook_prompt|system-reminder)\b)/i.test(trimmed) && !isTaskNotification(trimmed) && !isAgentMessage(trimmed) && !isCrossSessionMessage(trimmed);
 }
 
 /** Extract the session's first user question and final assistant conclusion. */
@@ -149,16 +166,9 @@ function extractSessionConclusion(input: Record<string, unknown>): { id: string;
         if (!line.trim()) continue;
         let entry: Record<string, unknown>;
         try { entry = JSON.parse(line) as Record<string, unknown>; } catch { continue; }
-        if (entry.isMeta === true) continue;
-        const role = entry.type === 'user' || entry.type === 'assistant' ? entry.type
-          : (entry.message as { role?: unknown } | undefined)?.role;
-        const text = textFromMessage(entry.message ?? entry);
-        if (!text) continue;
-        if (!prompt && role === 'user' && isUserPromptText(text)) {
-          prompt = text;
-        } else if (!hasDirectReply && role === 'assistant') {
-          lastAssistant = text;
-        }
+        const msg = sessionMessage(entry);
+        if (!prompt && msg?.role === 'user') prompt = msg.text;
+        if (!hasDirectReply && msg?.role === 'assistant') lastAssistant = msg.text;
       }
     }
   }
@@ -197,12 +207,12 @@ function readStore(file: string): SessionRecord[] | null {
 }
 
 /** Record or update one session's conclusion locally. Silent no-op if unavailable or unprivate. */
-export function recordSession(cwd: string, input: Record<string, unknown>): SessionRecord | null {
+export function recordSession(cwd: string, input: Record<string, unknown>, agent?: SessionRecord['agent']): SessionRecord | null {
   const extracted = extractSessionConclusion(input);
   if (!extracted) return null;
   if (!ensurePrivateDir('sessions')) return null;
   const file = storeOf(repositoryOf(cwd).repository);
-  const record: SessionRecord = { ...extracted, date: new Date().toISOString().slice(0, 10) };
+  const record: SessionRecord = { ...extracted, agent, date: new Date().toISOString().slice(0, 10) };
   const lock = new FileLock(`${file}.lock`);
   for (let tries = 0; ; tries++) {
     try { lock.acquire(); break; } catch (err) {

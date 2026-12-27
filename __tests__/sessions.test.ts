@@ -295,3 +295,36 @@ describe('session conclusions on Stop', () => {
     expect(fs.existsSync(dir)).toBe(false);
   });
 });
+
+it('captures Codex rollout messages, ignores reasoning and recalls the conclusion in Claude', () => {
+  fs.writeFileSync(transcript, [
+    { type: 'response_item', payload: { type: 'message', role: 'user', content: [{type: 'input_text', text: 'Which export failed?'}]} },
+    { type: 'response_item', payload: { type: 'reasoning', text: 'never expose' } },
+    { type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{type: 'output_text', text: 'The invoice export failed because of a missing region.'}]} },
+  ].map(row => JSON.stringify(row)).join('\n'));
+  expect(hook({ hook_event_name: 'Stop', session_id: 'codex-rollout', turn_id: 't1' }, 'stop')).toBe('');
+  const context = hook({ hook_event_name: 'SessionStart' }, 'session');
+  expect(context).toContain('Which export failed?');
+  expect(context).toContain('invoice export failed');
+  expect(context).not.toContain('never expose');
+});
+
+it('respects disabled capture and reads Codex events with a direct reply', () => {
+  fs.writeFileSync(transcript, JSON.stringify({ type: 'event_msg', payload: { type: 'user_message', message: 'Find the failing export' } }));
+  const input = { hook_event_name: 'Stop', session_id: 'codex-event', turn_id: 't2',
+    last_assistant_message: 'Export now works after setting --token sensitivevalue for the client.' };
+  const old = process.env.NERVURA_NO_CAPTURE;
+  try {
+    process.env.NERVURA_NO_CAPTURE = '1';
+    hook(input, 'stop');
+    expect(hook({ hook_event_name: 'SessionStart' }, 'session')).not.toContain('failing export');
+    delete process.env.NERVURA_NO_CAPTURE;
+    hook(input, 'stop');
+    const context = hook({ hook_event_name: 'SessionStart' }, 'session');
+    expect(context).toContain('Find the failing export');
+    expect(context).not.toContain('sensitivevalue');
+  } finally {
+    if (old === undefined) delete process.env.NERVURA_NO_CAPTURE;
+    else process.env.NERVURA_NO_CAPTURE = old;
+  }
+});

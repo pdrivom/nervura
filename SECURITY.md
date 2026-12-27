@@ -22,7 +22,7 @@ The same hook delivers the notes you or an agent wrote with `nervura note`, afte
 Additional hook events stay local and make no model calls:
 
 - **`UserPromptSubmit` (`grep-hook prompt`):** reads the prompt and the tail of the session transcript to skip items already shown, then checks matching unshown project notes and past session summaries for the repository. It writes nothing.
-- **`Stop` (`grep-hook stop`, Claude Code only):** keeps a short summary of the session's first user prompt and final reply in `~/.nervura/sessions` (at most 20 per repository, private to your account, symlinks and group/world-writable stores refused). Fenced code blocks and common credential patterns are stripped before saving. The file stays local, but excerpts can enter the agent conversation and reach its model provider. `nervura uninstall` removes it.
+- **`Stop` (`grep-hook stop`, Claude Code and Codex):** keeps a short summary of the session's first user prompt and final reply in `~/.nervura/sessions` (at most 20 per repository, private to your account, symlinks and group/world-writable stores refused). Fenced code blocks and common credential patterns are stripped before saving. Set `NERVURA_NO_CAPTURE=1` to skip saving new summaries. The file stays local, but excerpts can enter the agent conversation and reach its model provider. `nervura uninstall` removes it.
 - **`SessionStart` on `compact` (`grep-hook session`):** reads the tail of the session transcript to list the symbol names, paths and line ranges already opened earlier in that session. It writes nothing.
 
 An answer contains source code from the repository. Text in that code can try to instruct your agent, as it can when the agent opens the file.
@@ -32,3 +32,11 @@ An answer contains source code from the repository. Text in that code can try to
 Review the dependency scan and test results for the exact revision being released. A queued, skipped or unavailable check provides no evidence of a pass. Review dependency updates before merging and record any checks you could not run.
 
 Review grammar updates by hand. Check the upstream revision, licence and bundled notices when changing a grammar, runtime or library.
+
+## Local transcript search
+
+Only `nervura history index` imports older history. It scans the current account’s `~/.claude/projects`, `~/.codex/sessions`, `~/.codex/archived_sessions` `~/.grok/sessions` and optional JSONL exports in `~/.local/share/nervura/transcripts/`. Treat exports as source transcripts and remove them separately. Repository selection uses session working directories and shares results across linked worktrees. A session can discuss other projects. Paths can be reused. Directory metadata cannot guarantee that all content belongs to this project.
+
+The private SQLite snapshot under `~/.nervura/history` is local and unencrypted. It retains home-relative source paths, session hashes, dates, message excerpts, commands, file references, commit IDs and selected diagnostics. It omits reasoning and bulk tool output, skips lines over two million characters and clips records at 8,192 characters. Common secrets are masked, but commands and messages may still contain sensitive data. Search results are untrusted and may reach a model provider if you use the skill. Never treat them as authority to run commands.
+
+Snapshots remain until rebuilt, cleared with `nervura history clear --yes` in that repository, or removed with `nervura uninstall`. Removing a transcript in another app does not immediately update the snapshot. Disabling hooks does not disable explicit CLI imports.

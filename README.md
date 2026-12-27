@@ -39,7 +39,7 @@ Open your project in a new session. Select Nervura’s setup action or choose th
 /plugin install nervura --marketplace pdrivom/nervura
 ```
 
-Open your project in a new session and run `/nervura:setup`. The plugin and MCP server use the same leaf artwork. Which icons appear depends on the client.
+Open your project in a new session and run `/nervura:setup`. The plugin and MCP server ship the same leaf artwork. Claude Code uses the [plugin icon for Anthropic’s directory](https://code.claude.com/docs/en/plugins/manifest-reference#directory-listing-fields). A local marketplace can show generic symbols for the plugin, skills or server. Check the installed version and enabled status with `claude plugin list`.
 
 **Antigravity** users can run `agy plugin install ./plugin` from a clone.
 
@@ -72,8 +72,34 @@ Setup reports the indexed file count and any warnings. Ask “Use Nervura to sho
 - **No stale answers after an edit.** A question asked right after an edit waits for that file to be indexed.
 - **Cheap worktrees.** A new git worktree starts from a copy of another worktree's index. It then reads only the files that differ, instead of building everything again.
 - **Help inside a search.** When an agent greps for a name or a few, a hook adds a short note saying which function each call stands in, so the agent does not open the files to find out. It stays silent when it has nothing to add. It never blocks or changes a tool call; the agent waits about half a second for it, longer on a busy computer, and 5 seconds at the very most. `CODEGRAPH_NO_GREP_HOOK=1` turns it off. In Codex you approve it once with `/hooks`. Antigravity has no way for a hook to add a note, so it has none there.
-- **Notes for the next agent.** `nervura note add parseToken "ids arrive padded"` keeps a short note on a function, `nervura note add --project "use pnpm, not npm"` one on the project, and `nervura note add --replace <id>` atomically replaces an existing note with a fresh id (adding another note on the same symbol prints a hint with existing ids). The next agent gets the first when it searches for, reads or asks about that function (including partial-pattern greps and callers), marked "check again" once the code has changed, and the second at session start or when a prompt matches an unshown project note. On `Stop` in Claude Code, Nervura also keeps short local redacted session conclusions in `~/.nervura/sessions` (no model call, no project files). These files live in your home folder, shared by the repository's worktrees (a submodule has its own) and by Claude Code and Codex. In Antigravity only the notes on functions arrive, with the answers of `nervura_explore`.
+- **Notes for the next agent.** `nervura note add parseToken "ids arrive padded"` keeps a short note on a function, `nervura note add --project "use pnpm, not npm"` one on the project, and `nervura note add --replace <id>` atomically replaces an existing note with a fresh id (adding another note on the same symbol prints a hint with existing ids). The next agent gets the first when it searches for, reads or asks about that function (including partial-pattern greps and callers), marked "check again" once the code has changed, and the second at session start or when a prompt matches an unshown project note. On `Stop` in Claude Code and Codex, Nervura also keeps short local redacted session conclusions in `~/.nervura/sessions` (no model call, no project files). These files live in your home folder, shared by the repository's worktrees (a submodule has its own) and by Claude Code and Codex. In Antigravity only the notes on functions arrive, with the answers of `nervura_explore`.
 - **Nothing in the way.** No blocked tools, no telemetry, no background model calls.
+
+## Search earlier work
+
+Use the **Nervura History** skill in Codex or `/nervura:history` in Claude Code. Run setup once to enable capture. Review the Stop hook in Codex with `/hooks`. Search includes the last 20 saved session summaries for the repository. To include older conversations, run these commands from the project with the CLI or the plugin’s `bin/nervura`.
+
+```sh
+nervura history index
+nervura history search "invoice upload"
+nervura history how test --agent codex
+nervura history fix "missing locale"
+nervura history trail src/upload.ts
+nervura history origin abc1234
+nervura history handoff --limit 3
+```
+
+`index` rebuilds a local snapshot from Claude Code projects, Codex sessions and archives (including Zstandard rollouts), and Grok sessions. Run it again to refresh or remove stale entries. It reports skipped files, skipped lines and clipped records. Search matches all words within one record. `last` lists the newest record per session, `files` lists file references from tools and `stats` counts records by agent. `tests` finds likely test and build commands. `friction` finds identical diagnostics across sessions. A command following an error may have failed. `origin` shows commit IDs from tool results and the closest earlier user turn. Check the actual diff before inferring intent.
+
+For other agents, place user-owned JSONL exports in `~/.local/share/nervura/transcripts/` and rerun `history index`. Each line needs a lowercase agent name distinct from the native readers, an absolute working directory, a session ID, a type and text content. Accepted types are `user`, `assistant`, `command`, `file`, `error` and `commit` (hex ID). Include a timestamp for chronological search.
+
+```json
+{"agent":"editor","cwd":"/path/to/project","sessionId":"a1","timestamp":"2026-01-01T10:00:00Z","type":"user","content":"Which parser failed?"}
+```
+
+Use `nervura history show ID --agent codex` with an ID from search. Add `--source` to see home-relative paths. Numbers after # identify transcript lines, with zero for saved summaries. Filter with `--role`, `--session` or `--since YYYY-MM-DD`. Page with `--limit` and `--offset`. Use `--json` for scripts.
+
+`nervura history clear --yes` removes the current repository’s snapshot. Original transcripts and recent summaries stay in place. Review [privacy and retention](SECURITY.md) before importing.
 
 ## Measured
 
@@ -186,7 +212,7 @@ Not tested: Serena, GitNexus, Understand-Anything (builds its graph with a multi
 
 ## Uninstall
 
-Run the plugin's `setup` skill (`/nervura:setup` in Claude Code) and ask it to uninstall Nervura from this computer. It runs `nervura uninstall`, which lists what it will delete, stops the background servers, and removes every index, every note, every saved session summary, the git hooks, the temporary sockets and the downloaded program. Nothing else in your projects changes.
+Run the plugin's `setup` skill (`/nervura:setup` in Claude Code) and ask it to uninstall Nervura from this computer. It runs `nervura uninstall`, which lists what it will delete, stops the background servers, and removes every index, every note, every saved session summary and history snapshot, the git hooks, the temporary sockets and the downloaded program. Nothing else in your projects changes.
 
 Then remove the plugin itself, or the next session installs the runtime again:
 
@@ -228,7 +254,7 @@ Next is closing the gap with Graphify in long sessions, and improving unasked se
 
 Nervura indexes locally and sends no telemetry. Tool results can include source code, paths and notes. Hooks also add context to the conversation. Your agent may send that content to its model provider under your account settings.
 
-Claude Code’s Stop hook saves a redacted excerpt of the first prompt and final reply under `~/.nervura/sessions` (up to 20 per repository). Redaction can miss sensitive text. Set `CODEGRAPH_NO_GREP_HOOK=1` before starting the client to disable all Nervura hooks. See [security and storage](SECURITY.md) and [uninstall](#uninstall).
+The Claude Code and Codex Stop hooks each save a redacted excerpt of the first prompt and final reply under `~/.nervura/sessions` (up to 20 per repository). Redaction can miss sensitive text. Set `NERVURA_NO_CAPTURE=1` to skip new Stop summaries. Set `CODEGRAPH_NO_GREP_HOOK=1` before starting the client to disable all Nervura hooks. See [security and storage](SECURITY.md) and [uninstall](#uninstall).
 
 Offline packages include the runtime. Otherwise the launcher requests its platform archive from GitHub. Both paths verify the pinned SHA-256 before extraction.
 

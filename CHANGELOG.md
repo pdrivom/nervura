@@ -11,6 +11,11 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.1.3
+
+- Codex now shares local Stop summaries with Claude Code. Set `NERVURA_NO_CAPTURE=1` to skip capture.
+- The History skill and CLI search repository sessions, commands, file references, commits and diagnostics. Older Claude Code, Codex and Grok history requires an explicit local import.
+
 ## 0.1.2
 
 - Install directly from GitHub in Codex and Claude Code. Private releases can use the GitHub CLI. Offline packages still work without credentials.

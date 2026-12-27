@@ -25,27 +25,35 @@ describe('plugin manifests', () => {
   it('ships the same leaf in both clients and a working setup entry point', () => {
     const codex = json('plugin/.codex-plugin/plugin.json');
     const claude = json('plugin/.claude-plugin/plugin.json');
+    const listing = json('.claude-plugin/marketplace.json').plugins[0];
+    expect(listing.author).toEqual(claude.author);
+    expect(json('plugin/plugin.json').author).toEqual(claude.author);
+    expect(listing).not.toHaveProperty('icon');
     expect(codex.interface.logo).toBe(claude.icon);
     expect(codex.interface.composerIcon).toBe(claude.icon);
     expect(fs.readFileSync(path.join(ROOT, 'plugin', claude.icon))).toEqual(fs.readFileSync(path.join(ROOT, 'assets/brand/icon.png')));
     const setup = path.join(ROOT, 'plugin', codex.onboardingSkill);
     expect(fs.existsSync(setup)).toBe(true);
-    const skill = path.dirname(setup);
-    const ui = fs.readFileSync(path.join(skill, 'agents/openai.yaml'), 'utf8');
-    for (const field of ['icon_small', 'icon_large']) {
-      expect(ui).toContain(`${field}: "./assets/icon.png"`);
+    for (const skill of [path.dirname(setup), path.join(ROOT, 'plugin/skills/history')]) {
+      expect(fs.readFileSync(path.join(skill, 'SKILL.md'), 'utf8')).toContain('disable-model-invocation: true');
+      const ui = fs.readFileSync(path.join(skill, 'agents/openai.yaml'), 'utf8');
+      expect(ui).toContain('allow_implicit_invocation: false');
+      for (const field of ['icon_small', 'icon_large']) {
+        expect(ui).toContain(`${field}: "./assets/icon.png"`);
+      }
+      expect(fs.readFileSync(path.join(skill, 'assets/icon.png'))).toEqual(fs.readFileSync(path.join(ROOT, 'plugin', claude.icon)));
     }
-    expect(fs.readFileSync(path.join(skill, 'assets/icon.png')).equals(fs.readFileSync(path.join(ROOT, 'plugin', claude.icon)))).toBe(true);
     expect(json('plugin/mcp.json').mcpServers.nervura.command).toBe('./bin/nervura');
   });
 
-  it('run the same hook in Claude Code and Codex, only after a tool call and when a session starts', () => {
+  it('register the tool and session hooks for Claude Code and Codex', () => {
     const claude = json('plugin/hooks/hooks.json').hooks;
     // Codex would read hooks/hooks.json as well, but its manifest names a file of its own: it has no `if` and no `args`.
     expect(json('plugin/.codex-plugin/plugin.json').hooks).toBe('./hooks/codex.json');
     const codex = json('plugin/hooks/codex.json').hooks;
     expect(Object.keys(claude)).toEqual(['PostToolUse', 'SessionStart', 'UserPromptSubmit', 'Stop']);
-    expect(Object.keys(codex)).toEqual(['PostToolUse', 'SessionStart', 'UserPromptSubmit']);
+    expect(Object.keys(codex)).toEqual(['PostToolUse', 'SessionStart', 'UserPromptSubmit', 'Stop']);
+    expect(codex.Stop).toEqual([{ hooks: [{ type: 'command', command: '"${PLUGIN_ROOT}/bin/nervura" grep-hook stop codex', timeout: 5 }] }]);
     const handlers = [...claude.PostToolUse, ...claude.SessionStart, ...claude.UserPromptSubmit, ...claude.Stop].flatMap((group: { matcher?: string; hooks: object[] }) => group.hooks.map((hook) => ({ matcher: group.matcher, ...hook })));
     expect(handlers.map((hook: { matcher?: string; if?: string; args: string[] }) => [hook.matcher, hook.if, ...hook.args])).toEqual([
       ['Bash', 'Bash(grep *)', 'grep-hook', 'grep'],
