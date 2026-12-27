@@ -79,6 +79,7 @@ user's platform from the GitHub release `v<version>` and runs it only if its SHA
    `package-lock.json`, `ui/package.json`, `codegraph-kernel/Cargo.toml` and `Cargo.lock`, `plugin/plugin.json`,
    `plugin/.claude-plugin/plugin.json` and `plugin/.codex-plugin/plugin.json`. Name the version in
    `CHANGELOG.md`. Run `npm test` and `npm run gate`, then push the branch.
+   That starts the [macOS tests](.github/workflows/macos.yml), which no pull request runs: wait for them to pass.
 2. Run the [Release workflow](.github/workflows/release.yml) on that branch. It builds the four bundles, runs each
    one on its own platform, attests their provenance, pins their SHA-256 on the branch, tags that commit and
    leaves a draft release. The launcher does not support Windows.
