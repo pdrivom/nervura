@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "nervura",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "A local code graph for coding agents. Answers how code connects, stays current after every edit, and works in git worktrees.",
   "author": {
     "name": "pdrivom",

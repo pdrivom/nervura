@@ -11,6 +11,14 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.1.6
+
+### Automatic history refresh
+
+- Claude Code and Codex now refresh the current transcript on Stop in repositories with automatic recall enabled. The other agent can find the new conversation on its next prompt.
+- The hook works even when the repository has only a history index. Other transcripts and the last full import date are preserved.
+- For a new repository, run `nervura history index` and `nervura history auto on` once. Review the Stop hook in Codex with `/hooks`. Use `history auto off` to stop automatic refresh and dialogue recall. A full import remains available for missed hooks, deletions and other agents.
+
 ## 0.1.5
 
 ### New Features
