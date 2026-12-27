@@ -21,10 +21,7 @@ updates:
         update-types: ['version-update:semver-major']
       - dependency-name: '@sveltejs/package'
         update-types: ['version-update:semver-major']
-      # commander 15 needs Node.js 22, and the engine supports 20.
-      - dependency-name: commander
-        update-types: ['version-update:semver-major']
-      # The oldest Node.js the engine supports.
+      # Moved by hand, to the oldest Node.js the engine supports.
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
   - package-ecosystem: cargo

@@ -2,7 +2,7 @@
 
 Nervura ships only as a plugin for Claude Code, Codex and Antigravity. The plugin uses the bundle built here. The runtime archives are distributed through GitHub Releases.
 
-Nervura ships a **vendored Node runtime** alongside the app. Because Node 22.5+
+Nervura ships a **vendored Node runtime** alongside the app. Because Node 22.13+
 has a built-in real SQLite (`node:sqlite`, with WAL + FTS5), bundling Node means:
 
 - **No native build** — `better-sqlite3` is gone, so there are zero native addons
@@ -48,7 +48,7 @@ linux/amd64`).
 
 ## Private installation
 
-Use the original archives that match `plugin/runtime.sha256`. To test a local build, work in a separate checkout, build with a new version, and regenerate the pins using the release steps below. Keep the offline copy outside the checkout so it cannot change the contents of later builds.
+Use the original archives that match `plugin/runtime.sha256`. To test a local build, work in a separate checkout, build with a new version, and regenerate the pins with `(cd release && shasum -a 256 nervura-*.tar.gz) > plugin/runtime.sha256`. Never commit those pins. Keep the offline copy outside the checkout so it cannot change the contents of later builds.
 
 ```sh
 # Run from the repository root. Choose the target machine's platform.
@@ -75,17 +75,20 @@ When no offline archive is present, the launcher in [`plugin/`](plugin) download
 user's platform from the GitHub release `v<version>` and runs it only if its SHA-256 matches
 `plugin/runtime.sha256`. While that file is empty, the launcher refuses to run.
 
-1. Set the same version in `package.json`, `plugin/plugin.json`, `plugin/.claude-plugin/plugin.json`
-   and `plugin/.codex-plugin/plugin.json`.
-2. Build `darwin-arm64`, `darwin-x64`, `linux-x64` and `linux-arm64`. The launcher does not support
-   Windows.
-3. Pin the archives:
+1. On a branch named `release/v<version>`, cut from `main`, set the same version in `package.json`,
+   `package-lock.json`, `ui/package.json`, `codegraph-kernel/Cargo.toml` and `Cargo.lock`, `plugin/plugin.json`,
+   `plugin/.claude-plugin/plugin.json` and `plugin/.codex-plugin/plugin.json`. Name the version in
+   `CHANGELOG.md`. Run `npm test` and `npm run gate`, then push the branch.
+2. Run the [Release workflow](.github/workflows/release.yml) on that branch. It builds the four bundles, runs each
+   one on its own platform, attests their provenance, pins their SHA-256 on the branch, tags that commit and
+   leaves a draft release. The launcher does not support Windows.
+3. Open the pull request from the link in the run's summary. Open it yourself and after the run: GitHub starts no
+   checks for a commit a workflow pushed.
+4. When the checks pass, publish the draft, then merge at once with a merge commit. In that order `main` never
+   names a runtime nobody can download yet. A squash would leave the tag outside `main`.
 
-   ```bash
-   (cd release && shasum -a 256 nervura-*.tar.gz) > plugin/runtime.sha256
-   ```
-
-4. Commit, then create the GitHub release from that commit with exactly those archives. Building
-   again gives a different SHA-256.
+Never build an archive by hand for a release: it has no provenance, and building again gives a different SHA-256.
+Check one with `gh attestation verify nervura-linux-x64.tar.gz --repo pdrivom/nervura`. Releases up to 0.1.6 were
+built by hand and have none.
 
 To test an unreleased bundle, set `NERVURA_DOWNLOAD_BASE` to a `file://` URL of the `release` folder.
