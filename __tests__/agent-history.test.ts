@@ -359,3 +359,32 @@ it('keeps refresh time separate from consent and never recalls the current sessi
   conversation();
   expect(ask('upload retries')).toBe('');
 });
+
+it('refreshes only the stopped transcript in opted-in repositories and preserves other sources', () => {
+  const stop = (file: string, agent: string, extra = {}) =>
+    run(['grep-hook', 'stop', agent], { cwd, hook_event_name: 'Stop', transcript_path: file, session_id: agent }, extra);
+  const claude = write('.claude/projects/demo/chat.jsonl',
+    { type: 'user', cwd, sessionId: 'claude', message: { content: 'violet telescope discovery' } });
+  stop(claude, 'claude');
+  expect(fs.existsSync(path.join(home, '.nervura/history'))).toBe(false);
+  cli('index');
+  const codex = write('.codex/sessions/month/chat.jsonl',
+    { type: 'session_meta', payload: { cwd, id: 'codex' } },
+    { type: 'event_msg', payload: { type: 'user_message', message: 'amber satellite navigation' } });
+  stop(codex, 'codex');
+  cli('auto', 'on');
+  expect(ask('amber satellite')).not.toContain('Nervura history excerpts');
+  stop(codex, 'codex', { NERVURA_NO_CAPTURE: '1' });
+  expect(ask('amber satellite')).not.toContain('Nervura history excerpts');
+  stop(codex, 'codex');
+  expect(ask('amber satellite')).toContain('Nervura history excerpts');
+  fs.appendFileSync(claude, '\n' + JSON.stringify({
+    type: 'assistant', cwd, sessionId: 'claude', message: { content: 'emerald glacier mapping PASSWORD=unpublished' },
+  }));
+  stop(claude, 'claude');
+  stop(claude, 'claude');
+  expect(ask('emerald glacier')).toContain('Nervura history excerpts');
+  expect(ask('emerald glacier')).not.toContain('unpublished');
+  expect(ask('amber satellite')).toContain('Nervura history excerpts');
+  expect(JSON.parse(cli('index'))).toMatchObject({ reusedFiles: 2, turns: 3 });
+});

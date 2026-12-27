@@ -19,6 +19,6 @@ For the private package, run `claude plugin marketplace add "$PWD"` and `claude 
 /plugin install nervura --marketplace pdrivom/nervura
 ```
 
-Use Nervura History in Codex or `/nervura:history` in Claude Code to search recent project summaries. Run setup once and review Stop capture with `/hooks` in Codex. Set `NERVURA_NO_CAPTURE=1` to disable new summaries. For older conversations, explicitly request a [local import](https://github.com/pdrivom/nervura#search-earlier-work). Redaction can miss private text.
+Use Nervura History in Codex or `/nervura:history` in Claude Code to search recent project summaries. Run setup once and review Stop capture with `/hooks` in Codex. Set `NERVURA_NO_CAPTURE=1` to disable new summaries and automatic transcript refreshes. For older conversations, explicitly request a [local import](https://github.com/pdrivom/nervura#search-earlier-work). Redaction can miss private text.
 
-Ask the History skill for a session sketch or the decisions behind a function. Active decisions can appear on matching prompts. Automatic recall from imported conversations requires `history auto on` for the repository. See [recall controls](https://github.com/pdrivom/nervura#control-automatic-recall).
+Ask the History skill for a session sketch or the decisions behind a function. Active decisions can appear on matching prompts. Automatic recall from imported conversations requires `history auto on` for the repository. This also lets Stop hooks refresh the current Claude Code or Codex transcript. See [recall controls](https://github.com/pdrivom/nervura#control-automatic-recall).

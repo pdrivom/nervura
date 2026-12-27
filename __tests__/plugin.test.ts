@@ -166,6 +166,10 @@ cp "$HOME/../release/${name}.tar.gz" "$9"
     // Without a note or session, neither a file read, whatever is in the file, nor a new session, prompt or stop starts it.
     const read = '{"tool_name":"Read","tool_input":{"file_path":"/p/a.ts"},"tool_response":{"file":{"content":"grep x"}}}';
     expect([hook({}, read, 'read'), hook({}, '{}', 'session'), hook({}, '{}', 'prompt'), hook({}, '{}', 'stop')]).toEqual([silent, silent, silent, silent]);
+    const history = path.join(env.HOME!, '.nervura', 'history');
+    fs.mkdirSync(history);
+    expect(hook({}, '{}', 'stop')).toEqual({ ...silent, stdout: 'ran grep-hook stop\n' });
+    fs.rmdirSync(history);
     const notes = path.join(env.HOME!, '.nervura', 'notes');
     fs.mkdirSync(notes);
     fs.writeFileSync(path.join(notes, 'p.jsonl'), '{"id":"1","text":"on the project"}\n');

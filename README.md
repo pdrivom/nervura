@@ -89,7 +89,7 @@ nervura history origin abc1234
 nervura history handoff --limit 3
 ```
 
-`index` refreshes a local snapshot from Claude Code projects, Codex sessions and archives (including Zstandard rollouts), and Grok sessions. Run it again to refresh or remove stale entries. The first refresh upgrades older snapshots. Later refreshes reuse unchanged sources and reread changed files, updating the records that changed. The report counts updated, reused and skipped files, skipped lines and clipped records.
+`index` refreshes a local snapshot from Claude Code projects, Codex sessions and archives (including Zstandard rollouts), and Grok sessions. With `history auto on`, Claude Code and Codex Stop hooks update their current transcripts automatically. Run `history index` again to rescan all sources or remove stale entries. The first refresh upgrades older snapshots. Later refreshes reuse unchanged sources and reread changed files, updating the records that changed. The report counts updated, reused and skipped files, skipped lines and clipped records.
 
 `search` and `recall` match all words as literal substrings. SQLite FTS5 ranks matching terms when available. Partial symbols and punctuation still work. If no single record matches, Nervura tries adjacent dialogue turns from the same source and session. A result can include the surrounding conversation, so check whether a later message corrected the answer. These excerpts are limited to 600 characters each. Use `--role` to restrict results to one role and omit surrounding dialogue.
 
@@ -124,7 +124,7 @@ Run `nervura history last`, then `nervura history sketch ID --agent codex`. The 
 
 ### Control automatic recall
 
-With prompt hooks enabled in Claude Code or Codex, naming a symbol can surface active decisions on that symbol or its direct callers and callees. Imported dialogue is **off by default**. After `nervura history index`, use `nervura history auto on` to allow a matching excerpt and up to two following messages in prompt context for this repository and its linked worktrees. This requires FTS5. Inspect with `history auto status` and disable with `history auto off`. Clearing the snapshot also resets consent.
+With prompt hooks enabled in Claude Code or Codex, naming a symbol can surface active decisions on that symbol or its direct callers and callees. Imported dialogue is **off by default**. After `nervura history index`, use `nervura history auto on` to allow a matching excerpt and up to two following messages in prompt context for this repository and its linked worktrees. This requires FTS5. When enabled, each Claude Code or Codex Stop hook refreshes the current transcript in the index. The next prompt can recall it across agents. Run `history index` for a full rescan after deleting transcripts, importing other agents or missing a hook. Inspect with `history auto status` and disable with `history auto off`. Clearing the snapshot also resets consent.
 
 Recall does not run models, scan transcripts for import or run earlier commands. Excerpts may reach the host model provider. Set `NERVURA_NO_RECALL=1` before launch to suppress automatic session summaries, prompt decision matches and imported dialogue. Ordinary notes and code lookup still work. Set `CODEGRAPH_NO_GREP_HOOK=1` to disable all hooks.
 
@@ -281,7 +281,7 @@ Next is closing the gap with Graphify in long sessions, and improving unasked se
 
 Nervura indexes locally and sends no telemetry. Tool results can include source code, paths and notes. Hooks also add context to the conversation. Your agent may send that content to its model provider under your account settings.
 
-The Claude Code and Codex Stop hooks each save a redacted excerpt of the first prompt and final reply under `~/.nervura/sessions` (up to 20 per repository). Redaction can miss sensitive text. Set `NERVURA_NO_CAPTURE=1` to skip new Stop summaries. Set `CODEGRAPH_NO_GREP_HOOK=1` before starting the client to disable all Nervura hooks. See [security and storage](SECURITY.md) and [uninstall](#uninstall).
+The Claude Code and Codex Stop hooks each save a redacted excerpt of the first prompt and final reply under `~/.nervura/sessions` (up to 20 per repository). Redaction can miss sensitive text. Set `NERVURA_NO_CAPTURE=1` to skip new Stop summaries and transcript refreshes. Set `CODEGRAPH_NO_GREP_HOOK=1` before starting the client to disable all Nervura hooks. See [security and storage](SECURITY.md) and [uninstall](#uninstall).
 
 Offline packages include the runtime. Otherwise the launcher requests its platform archive from GitHub. Both paths verify the pinned SHA-256 before extraction.
 

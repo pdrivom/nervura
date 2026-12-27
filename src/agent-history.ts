@@ -195,7 +195,9 @@ function prepareHistory(db: SqliteDatabase) {
   `);
 }
 
-async function rebuild(db: SqliteDatabase, project: string) {
+type StoppedTranscript = { agent: 'codex' | 'claude'; file: string };
+
+async function rebuild(db: SqliteDatabase, project: string, stopped?: StoppedTranscript) {
   const home = os.homedir();
   const roots: [Agent, string][] = [
     ['claude', path.join(home, '.claude', 'projects')],
@@ -225,7 +227,8 @@ async function rebuild(db: SqliteDatabase, project: string) {
         ')',
     );
     for (const [agent, root] of roots) {
-      for (const file of sources(root, agent)) {
+      if (stopped && (agent !== stopped.agent || !stopped.file.startsWith(root + path.sep))) continue;
+      for (const file of stopped ? [stopped.file] : sources(root, agent)) {
         let cwd: unknown,
           rawId: unknown,
           line = 0;
@@ -333,12 +336,15 @@ async function rebuild(db: SqliteDatabase, project: string) {
         db.exec('RELEASE source');
       }
     }
-    recordRefresh(db, new Date().toISOString());
-    db.exec(`
-      DELETE FROM turns WHERE source NOT IN (SELECT source FROM seen);
-      DELETE FROM imported WHERE source NOT IN (SELECT source FROM seen);
-      COMMIT;
-    `);
+    // Only a full scan can infer deletions or advance the snapshot timestamp.
+    if (!stopped) {
+      recordRefresh(db, new Date().toISOString());
+      db.exec(`
+        DELETE FROM turns WHERE source NOT IN (SELECT source FROM seen);
+        DELETE FROM imported WHERE source NOT IN (SELECT source FROM seen);
+      `);
+    }
+    db.exec('COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');
     throw e;
@@ -420,6 +426,37 @@ function recordRefresh(db: SqliteDatabase, date: string) {
   db.prepare(
     'INSERT INTO history_settings(id,indexedAt) VALUES (1,?) ON CONFLICT(id) DO UPDATE SET indexedAt=excluded.indexedAt',
   ).run(date);
+}
+
+/** Stop may refresh one native transcript, never create an index or enable recall. */
+export async function refreshStoppedTranscript(cwd: string, agent: StoppedTranscript['agent'], transcript: unknown) {
+  if (!isPrivateFolder('history') || typeof transcript !== 'string' || !path.isAbsolute(transcript)) return;
+  if (!transcript.endsWith('.jsonl') || fs.realpathSync(transcript) !== transcript) return;
+  const project = repositoryOf(cwd).repository;
+  const file = path.join(nervuraHome(), 'history', shortHash(project) + '.sqlite');
+  if (!fs.existsSync(file)) return;
+  const lock = new FileLock(file + '.lock');
+  for (let tries = 0; ; tries++) {
+    try {
+      lock.acquire();
+      break;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code || tries >= 20) return;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+  }
+  try {
+    const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (!stat?.isFile() || stat.nlink !== 1 || stat.uid !== process.getuid?.() || stat.mode & 0o077) return;
+    const { db } = createDatabase(file);
+    try {
+      if (settings(db)?.enabled) await rebuild(db, project, { agent, file: transcript });
+    } finally {
+      db.close();
+    }
+  } finally {
+    lock.release();
+  }
 }
 
 // A prompt never imports a transcript, creates a database, or exposes tool records.
