@@ -11,6 +11,10 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixes
+
+- `nervura_explore` and the list of tools no longer count every connection in the index first, which took longer the larger the project. Answers are the same.
+
 ## 0.1.7
 
 ### New Features

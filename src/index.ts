@@ -2484,8 +2484,14 @@ export class CodeGraph {
   // Graph Statistics
   // ===========================================================================
 
+  /** How many files are indexed and whether they gave any symbol, without counting the graph. */
+  getIndexSize(): { fileCount: number; hasNodes: boolean } {
+    return this.queries.getIndexSize();
+  }
+
   /**
-   * Get statistics about the knowledge graph
+   * Get statistics about the knowledge graph. Counts every node and edge: for a
+   * report, not for answering a question.
    */
   getStats(): GraphStats {
     const stats = this.queries.getStats();
