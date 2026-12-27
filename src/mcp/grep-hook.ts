@@ -467,17 +467,23 @@ function noteOn(cg: CodeGraph, root: string, search: Search, name: string, readF
 
 if (!isMainThread && isRecord(workerData) && workerData.grepHook) {
   const { raw, program, command } = workerData.grepHook as { raw: string; program?: string; command?: string };
-  parentPort!.postMessage(answer(JSON.parse(raw), program, command));
+  void answer(JSON.parse(raw), program, command).then((result) => parentPort!.postMessage(result));
 }
 
 /** What the hook says, as the hosts' output, or null. */
-function answer(input: unknown, program?: string, command?: string): object | null {
+async function answer(input: unknown, program?: string, command?: string): Promise<object | null> {
   if (!isRecord(input)) return null;
   if (input.hook_event_name === 'Stop' || program === 'stop') {
     if (process.env.NERVURA_NO_CAPTURE === '1') return null;
     try {
       if (typeof input.cwd === 'string' && path.isAbsolute(input.cwd)) {
-        (require('../sessions') as typeof import('../sessions')).recordSession(input.cwd, input, command === 'codex' || input.turn_id ? 'codex' : 'claude');
+        const agent = command === 'codex' || input.turn_id ? 'codex' : 'claude';
+        (require('../sessions') as typeof import('../sessions')).recordSession(input.cwd, input, agent);
+        if (input.transcript_path && isPrivateFolder('history')) {
+          await (require('../agent-history') as typeof import('../agent-history')).refreshStoppedTranscript(
+            input.cwd, agent, input.transcript_path,
+          );
+        }
       }
     } catch { /* silent by contract */ }
     return null;
