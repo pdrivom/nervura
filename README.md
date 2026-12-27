@@ -39,7 +39,7 @@ Open your project in a new session. Select Nervura’s setup action or choose th
 /plugin install nervura --marketplace pdrivom/nervura
 ```
 
-Open your project in a new session and run `/nervura:setup`. The plugin and MCP server use the same leaf artwork. Which icons appear depends on the client.
+Open your project in a new session and run `/nervura:setup`. The plugin and MCP server ship the same leaf artwork. Claude Code uses the [plugin icon for Anthropic’s directory](https://code.claude.com/docs/en/plugins/manifest-reference#directory-listing-fields). A local marketplace can show generic symbols for the plugin, skills or server. Check the installed version and enabled status with `claude plugin list`.
 
 **Antigravity** users can run `agy plugin install ./plugin` from a clone.
 

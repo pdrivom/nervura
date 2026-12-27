@@ -25,6 +25,10 @@ describe('plugin manifests', () => {
   it('ships the same leaf in both clients and a working setup entry point', () => {
     const codex = json('plugin/.codex-plugin/plugin.json');
     const claude = json('plugin/.claude-plugin/plugin.json');
+    const listing = json('.claude-plugin/marketplace.json').plugins[0];
+    expect(listing.author).toEqual(claude.author);
+    expect(json('plugin/plugin.json').author).toEqual(claude.author);
+    expect(listing).not.toHaveProperty('icon');
     expect(codex.interface.logo).toBe(claude.icon);
     expect(codex.interface.composerIcon).toBe(claude.icon);
     expect(fs.readFileSync(path.join(ROOT, 'plugin', claude.icon))).toEqual(fs.readFileSync(path.join(ROOT, 'assets/brand/icon.png')));
