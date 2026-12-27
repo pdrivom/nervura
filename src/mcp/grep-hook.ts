@@ -474,9 +474,10 @@ if (!isMainThread && isRecord(workerData) && workerData.grepHook) {
 function answer(input: unknown, program?: string, command?: string): object | null {
   if (!isRecord(input)) return null;
   if (input.hook_event_name === 'Stop' || program === 'stop') {
+    if (process.env.NERVURA_NO_CAPTURE === '1') return null;
     try {
       if (typeof input.cwd === 'string' && path.isAbsolute(input.cwd)) {
-        (require('../sessions') as typeof import('../sessions')).recordSession(input.cwd, input);
+        (require('../sessions') as typeof import('../sessions')).recordSession(input.cwd, input, command === 'codex' || input.turn_id ? 'codex' : 'claude');
       }
     } catch { /* silent by contract */ }
     return null;

@@ -979,6 +979,8 @@ program
         const noteCount = (await import('../notes')).countNotes();
         const noted = noteCount > 0 ? ` and ${noteCount} note${noteCount === 1 ? '' : 's'} you or an agent wrote, which cannot be rebuilt` : '';
         console.log(`This stops Nervura's servers and permanently deletes ${nervuraHome()}, with ${projects.length} project index${projects.length === 1 ? '' : 'es'}${noted}:`);
+        if (['history','sessions'].some(dir => fs.existsSync(path.join(nervuraHome(),dir))))
+          console.log('This also removes local session summaries and imported history. Original transcripts stay in place.');
         for (const { project } of projects) console.log(`  ${printable(project)}`);
         if (!process.stdin.isTTY) {
           error('Nothing was removed. Run it again with --yes to confirm.');
@@ -3198,6 +3200,22 @@ program
 
 /** Files `codegraph cycles` prints per group; `--json` lists them all. */
 const CLI_CYCLE_FILES_SHOWN = 12;
+
+program.command('history [action] [terms...]')
+  .description('Search redacted agent history for this repository. Actions: index, search (default), show <id>, last, how, files, trail, origin, fix, friction, tests, handoff, stats, clear --yes')
+  .option('--agent <name>', 'Filter by agent name, including codex, claude and grok')
+  .option('--role <role>', 'Filter by user, assistant, command, file or summary')
+  .option('--session <id>', 'Filter by session')
+  .option('--offset <n>', 'Skip this many results')
+  .option('--source', 'Show transcript paths relative to your home directory')
+  .option('--since <date>', 'Include records from this UTC date')
+  .option('--limit <n>', 'Return up to 500 records')
+  .option('--json', 'Print machine-readable results')
+  .option('--yes', 'Confirm clearing this repository history index')
+  .action(async (action, terms, options) => {
+    try { await (await import('../agent-history')).history(action ?? 'search', terms, options); }
+    catch (err) { error(err instanceof Error ? err.message : 'History unavailable'); process.exitCode = 1; }
+  });
 
 /**
  * nervura note: what someone learned about one symbol or decided about the

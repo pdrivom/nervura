@@ -1,5 +1,5 @@
 {
-  "description": "After an agent's grep for a name or a few, add a note saying which function each call stands in. After a search or a file read, and when a session starts, add the notes people and agents left with `nervura note`. Set CODEGRAPH_NO_GREP_HOOK=1 to turn it off.",
+  "description": "After an agent's grep for a name or a few, add a note saying which function each call stands in. After a search or a file read, and when a session starts, add the notes people and agents left with `nervura note`. On Stop, save a redacted session conclusion locally. Set CODEGRAPH_NO_GREP_HOOK=1 to turn it off.",
   "hooks": {
     "PostToolUse": [
       {
