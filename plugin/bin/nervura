@@ -96,10 +96,13 @@ download() {
     cp "$PLUGIN/runtime/$name.tar.gz" "$tmp/app.tar.gz"
   else
     echo "nervura: downloading $name $VERSION (first run only)" >&2
-    curl -fsSL "$base/$name.tar.gz" -o "$tmp/app.tar.gz" || {
-      echo "nervura: could not download $name $VERSION. For a private install, use the matching offline plugin package." >&2
-      exit 1
-    }
+    if ! status="$(curl -fsL -w '%{http_code}' "$base/$name.tar.gz" -o "$tmp/app.tar.gz")"; then
+      if [ "$status" != 404 ] || [ -n "${NERVURA_DOWNLOAD_BASE:-}" ] ||
+         ! GH_PROMPT_DISABLED=1 gh release download "v$VERSION" --repo github.com/pdrivom/nervura --pattern "$name.tar.gz" --output "$tmp/app.tar.gz"; then
+        echo "nervura: could not download $name $VERSION. For a private install, sign in with gh or use the matching offline package." >&2
+        exit 1
+      fi
+    fi
   fi
   if command -v sha256sum >/dev/null 2>&1; then
     got="$(sha256sum < "$tmp/app.tar.gz" | cut -d' ' -f1)"

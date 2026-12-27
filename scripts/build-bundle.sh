@@ -80,6 +80,8 @@ echo "[bundle] building app"
 # 3. Stage: app + production-only deps (pure JS/wasm → portable across platforms).
 STAGE="$WORK/nervura-${TARGET}"
 mkdir -p "$STAGE/lib" "$STAGE/bin"
+cp "$ROOT/LICENSE" "$ROOT/NOTICE.md" "$ROOT/THIRD_PARTY_NOTICES.txt" "$STAGE/"
+cp "$WORK/$NODE_DIST/LICENSE" "$STAGE/NODE-LICENSE"
 cp -R "$ROOT/dist" "$STAGE/lib/dist"
 # The browser viewer rides along inside dist/viewer (built by `npm run build`
 # above). Fail here rather than shipping a bundle whose `nervura ui` serves
@@ -94,6 +96,11 @@ echo "[bundle] installing production dependencies"
 # stub ui/package.json before this line rather than editing the lock.)
 ( cd "$STAGE/lib" && npm ci --omit=dev --ignore-scripts >/dev/null 2>&1 )
 rm -f "$STAGE/lib/package-lock.json"
+# Only these two grammars come from the npm fallback in src/extraction/grammars.ts.
+grammars="$STAGE/lib/node_modules/tree-sitter-wasms/out"
+test -s "$grammars/tree-sitter-objc.wasm"
+test -s "$grammars/tree-sitter-solidity.wasm"
+find "$grammars" -name '*.wasm' ! -name tree-sitter-objc.wasm ! -name tree-sitter-solidity.wasm -delete
 
 # 3b. Native extraction kernel (optional). Included when a prebuilt .node for
 #     the target exists — release/kernel/<target>/codegraph-kernel.node (the
@@ -185,6 +192,6 @@ if [ "$OSFAM" = "win32" ]; then
 else
   ARCHIVE="$OUT/nervura-${TARGET}.tar.gz"
   # --no-xattrs: don't embed macOS xattrs that make GNU tar warn on Linux.
-  tar --no-xattrs -czf "$ARCHIVE" -C "$WORK" "nervura-${TARGET}"
+  COPYFILE_DISABLE=1 tar --no-xattrs -czf "$ARCHIVE" -C "$WORK" "nervura-${TARGET}"
 fi
 echo "[bundle] wrote ${ARCHIVE} ($(du -h "$ARCHIVE" | cut -f1))"

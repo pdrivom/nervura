@@ -28,7 +28,14 @@ describe('plugin manifests', () => {
     expect(codex.interface.logo).toBe(claude.icon);
     expect(codex.interface.composerIcon).toBe(claude.icon);
     expect(fs.readFileSync(path.join(ROOT, 'plugin', claude.icon))).toEqual(fs.readFileSync(path.join(ROOT, 'assets/brand/icon.png')));
-    expect(fs.existsSync(path.join(ROOT, 'plugin', codex.onboardingSkill))).toBe(true);
+    const setup = path.join(ROOT, 'plugin', codex.onboardingSkill);
+    expect(fs.existsSync(setup)).toBe(true);
+    const skill = path.dirname(setup);
+    const ui = fs.readFileSync(path.join(skill, 'agents/openai.yaml'), 'utf8');
+    for (const field of ['icon_small', 'icon_large']) {
+      expect(ui).toContain(`${field}: "./assets/icon.png"`);
+    }
+    expect(fs.readFileSync(path.join(skill, 'assets/icon.png')).equals(fs.readFileSync(path.join(ROOT, 'plugin', claude.icon)))).toBe(true);
     expect(json('plugin/mcp.json').mcpServers.nervura.command).toBe('./bin/nervura');
   });
 
@@ -97,6 +104,27 @@ describe.runIf(process.platform !== 'win32')('plugin launcher', () => {
     expect(first.stdout).toBe('ran serve a b\n');
     const again = spawnSync(launcher(), ['status'], { env: { ...env, NERVURA_DOWNLOAD_BASE: 'file:///nowhere' }, encoding: 'utf8' });
     expect(again.stdout).toBe('ran status\n');
+  });
+
+  it('uses the signed-in GitHub CLI only for a missing default release and still checks the pin', () => {
+    const shim = path.join(temp, 'shim');
+    fs.mkdirSync(shim);
+    fs.writeFileSync(path.join(shim, 'curl'), '#!/bin/sh\nprintf 404\nexit 22\n', { mode: 0o755 });
+    fs.writeFileSync(path.join(shim, 'gh'), `#!/bin/sh
+echo "$@" > "$HOME/request"
+cp "$HOME/../release/${name}.tar.gz" "$9"
+`, { mode: 0o755 });
+    env.PATH = shim + path.delimiter + env.PATH;
+    pin('0'.repeat(64));
+    const run = () => spawnSync(launcher(), ['status'], { env, encoding: 'utf8' });
+    expect(run().status).not.toBe(0);
+    expect(fs.existsSync(path.join(env.HOME!, 'request'))).toBe(false);
+    delete env.NERVURA_DOWNLOAD_BASE;
+    expect(run().stderr).toContain('does not match');
+    const request = fs.readFileSync(path.join(env.HOME!, 'request'), 'utf8');
+    expect(request).toContain(`release download v${json('package.json').version} --repo github.com/pdrivom/nervura --pattern ${name}.tar.gz --output`);
+    pin(realSha());
+    expect(run().stdout).toBe('ran status\n');
   });
 
   it('verifies a bundled archive before running it offline', () => {

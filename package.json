@@ -1,7 +1,7 @@
 {
   "name": "nervura",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "A local code graph for AI coding agents: accurate callers, compact answers, no telemetry.",
   "repository": {
     "type": "git",

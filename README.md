@@ -7,7 +7,6 @@
 <p align="center">
   <a href="https://github.com/pdrivom/nervura/actions/workflows/ci.yml"><img src="https://github.com/pdrivom/nervura/actions/workflows/ci.yml/badge.svg?branch=main" alt="Tests"></a>
   <a href="https://github.com/pdrivom/nervura/actions/workflows/dependencies.yml"><img src="https://github.com/pdrivom/nervura/actions/workflows/dependencies.yml/badge.svg?branch=main" alt="Dependency scan"></a>
-  <a href="SECURITY.md"><img src="https://img.shields.io/badge/security%20updates-automatic-2ea44f" alt="Security updates: automatic"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2ea44f" alt="License: MIT"></a>
 </p>
 
@@ -15,35 +14,48 @@
 
 Nervura indexes a repository into a small SQLite graph of symbols, calls and files. Agents ask it who calls a function, what a change affects or how a flow works, instead of searching and reading file after file. It runs on your machine.
 
-> **Status: early.** Nervura starts from the code of [CodeGraph](https://github.com/colbymchenry/codegraph) 1.6.7 by Colby Mchenry (MIT). <!-- rebrand-keep --> Private builds use an offline package. There is no public release yet.
+> **Status: early.** Nervura starts from the code of [CodeGraph](https://github.com/colbymchenry/codegraph) 1.6.7 by Colby Mchenry (MIT). <!-- rebrand-keep --> The [latest release](https://github.com/pdrivom/nervura/releases/latest) includes the four platform runtimes. Access follows repository visibility.
 
 ## Quick start
 
 Nervura runs locally in **Codex and Claude Code** on macOS and Linux (Apple silicon, ARM64 and x64). The plugin includes its MCP configuration. ChatGPT web and Claude.ai cannot run this local executable directly.
 
-### Private installation
+### Install from GitHub
 
-Unpack the offline marketplace for your platform and open a terminal in the folder containing `plugin/`. Keep that folder in place. If you have only the source checkout, [build locally](#build-from-source) or [prepare a private package](BUNDLING.md#private-installation). A private GitHub release URL requires authentication.
+Choose your client. The first launch verifies the runtime archive against the SHA-256 shipped with the plugin. For a private repository, first sign in with `gh auth login` using an account that can read the repository. The launcher tries GitHub CLI if the normal release download returns 404.
 
 **Codex**
 
 ```sh
-codex plugin marketplace add "$PWD"
+codex plugin marketplace add pdrivom/nervura
 codex plugin add nervura@nervura
 ```
 
-Open your project in a new session. Select Nervura's **Set up** action or mention the Nervura setup skill with `$` and ask it to index this project. Review the optional hooks with `/hooks`.
+Open your project in a new session. Select Nervura’s setup action or choose the Nervura setup skill with `$` and ask it to index this project. Review optional hooks with `/hooks`.
 
 **Claude Code**
 
+```text
+/plugin install nervura --marketplace pdrivom/nervura
+```
+
+Open your project in a new session and run `/nervura:setup`. The plugin and MCP server use the same leaf artwork. Which icons appear depends on the client.
+
+**Antigravity** users can run `agy plugin install ./plugin` from a clone.
+
+### Offline installation
+
+Unpack the [offline marketplace](BUNDLING.md#private-installation) for your platform and keep the folder in place. From the directory containing `plugin/`, run the pair of commands for your client.
+
 ```sh
+# Codex
+codex plugin marketplace add "$PWD"
+codex plugin add nervura@nervura
+
+# Claude Code
 claude plugin marketplace add "$PWD"
 claude plugin install nervura@nervura
 ```
-
-Open your project in a new session and run `/nervura:setup`. The plugin directory and MCP server use the same leaf artwork. Which icons appear depends on the client.
-
-**Antigravity** users can run `agy plugin install ./plugin` from the same folder.
 
 ### Check the installation
 
@@ -51,11 +63,7 @@ Setup reports the indexed file count and any warnings. Ask “Use Nervura to sho
 
 - **Missing plugin**. Check `codex plugin list` or `claude plugin list` for `nervura@nervura`, then open a new session.
 - **No index**. Run setup in the repository root. In a multi-project session, give the agent the absolute project path.
-- **Download or checksum error**. Run `./plugin/bin/nervura --version` from the marketplace folder. Use the complete package for your OS and processor. Never bypass a checksum failure.
-
-### After a public release
-
-Use `/plugin install nervura --marketplace pdrivom/nervura` in Claude Code. In Codex, run `codex plugin marketplace add pdrivom/nervura` followed by `codex plugin add nervura@nervura`. The first run downloads about 60 MB and verifies the archive.
+- **Download or checksum error**. For a private release, check `gh auth status` in the same environment as the client. From a checkout run `./plugin/bin/nervura --version`. Use the complete package for your OS and processor. Never bypass a checksum failure.
 
 ## What it changes
 
@@ -226,4 +234,4 @@ Offline packages include the runtime. Otherwise the launcher requests its platfo
 
 ## Licence
 
-[MIT](LICENSE). CodeGraph's copyright and licence are kept in full; see [NOTICE.md](NOTICE.md). <!-- rebrand-keep -->
+[MIT](LICENSE). CodeGraph's copyright and licence are kept in full; see [NOTICE.md](NOTICE.md) and [third-party notices](THIRD_PARTY_NOTICES.txt). <!-- rebrand-keep -->
