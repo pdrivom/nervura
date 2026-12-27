@@ -186,11 +186,11 @@ Behavior that differs by platform (path resolution, drive letters, `SENSITIVE_PA
 - **Use the lookups, not a pass over the file:** `lineAt` / `linesOf` / `firstIndexOfEach` (`resolution/synth-utils.ts`), `nodesAroundLine` / `nodesNamed` (`resolution/nodes-around.ts`), `importsBoundTo` and its siblings (`resolution/import-lookup.ts`), `childrenOf` / `namedChildrenOf` or `node.namedChildren` in place of `node.child(i)` in a loop, `pushAll` / `maxOf` in place of spreading a file-sized list.
 - **Measure** with `scripts/benchmarks/large-files/` at 0.3, 1.2 and 3.9 MB, with the kernel and with `CODEGRAPH_KERNEL=0`: four times the size must cost about four times the time. Start from the README's language, framework and bridge tables, not from the list of parsers; a new one gets a case.
 - **A speed fix leaves the graph identical:** `scripts/benchmarks/large-files/compare-graphs.mjs <dist of main> <dist of the branch> <projects…>`, with both parsers. A change in what is read goes in its own pull request.
-- **Tests:** `__tests__/large-file-{indexing,frameworks,lookups}.test.ts` and `kernel-large-file-parity.test.ts`. Each case bounds the time and asserts something the faster path could get wrong.
+- **Tests:** `__tests__/large-file-{indexing,extractors,frameworks,bridges,lookups}.test.ts` and `kernel-large-file-parity.test.ts`. Each case bounds the time and asserts something the faster path could get wrong.
 
 ## Cross-platform validation
 
-The dev machine — and the default `npm test` target — is **macOS**, so local runs cover the macOS path. The other two platforms aren't here; when a change is platform-sensitive (file watching, sockets / named pipes, path & symlink handling, process lifecycle, inotify budget) validate them for real rather than guessing.
+The dev machine — and the default `npm test` target — is **macOS**, so local runs cover the macOS path. Pull requests are tested on Linux only; the macOS workflow runs after a merge, on `release/**`, and by hand on any branch, so run it for a platform-sensitive change. The other two platforms aren't here; when a change is platform-sensitive (file watching, sockets / named pipes, path & symlink handling, process lifecycle, inotify budget) validate them for real rather than guessing.
 
 ### Linux (Docker)
 

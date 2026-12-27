@@ -1,6 +1,6 @@
 name: Merge security updates
 # Merges a Dependabot security fix, or a Node.js security release for the bundle, once
-# the full test suite has passed on it. It never checks out or runs code of the pull request.
+# the full test suite has passed on it, on Linux. It never checks out or runs code of the pull request.
 on:
   workflow_run:
     workflows: [CI]

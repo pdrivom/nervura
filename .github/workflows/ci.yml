@@ -1,19 +1,23 @@
 name: CI
+# Linux only: a pull request must not wait for a Mac. GitHub gives few of them, a job can queue for one
+# longer than all the tests take, and `timeout-minutes` does not count that wait. See macos.yml.
 on:
   push:
     branches: [main]
   pull_request:
 permissions:
   contents: read
+concurrency: # a new commit on a pull request stops the run of the one before
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 jobs:
   test:
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-15]
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -25,7 +29,13 @@ jobs:
           node-version: ${{ steps.node.outputs.version }}
           cache: npm
       - run: npm ci
+      - id: kernel
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: codegraph-kernel/prebuilds
+          key: kernel-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('codegraph-kernel/**', 'scripts/build-kernel.sh') }}
       # Without it the tests of the Rust parser are skipped, and an update to one of its crates is untested.
-      - run: npm run build:kernel
-      - run: npm run build
-      - run: npx vitest run --shard=${{ matrix.shard }}/4
+      - if: steps.kernel.outputs.cache-hit != 'true'
+        run: npm run build:kernel
+      # The tests' own setup builds dist/ (__tests__/global-setup-dist.ts).
+      - run: npx vitest run --shard=${{ matrix.shard }}/8

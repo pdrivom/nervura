@@ -152,7 +152,7 @@ Then the tests. Four files pin this, and a fix adds to the one that fits:
 | Test file | What it pins |
 |---|---|
 | `__tests__/large-file-indexing.test.ts` | The kernel's languages: shapes of real large files at 1 to 3.9 MB, each bounded in time and checked for what the faster path decides. |
-| `__tests__/large-file-frameworks.test.ts` | The other languages, routes files and bridges, the same way. |
+| `__tests__/large-file-{extractors,frameworks,bridges}.test.ts` | The other languages, routes files and bridges, the same way. |
 | `__tests__/kernel-large-file-parity.test.ts` | The kernel and the wasm extractor agree on files of some thousand declarations. |
 | `__tests__/large-file-lookups.test.ts` | Each lookup against the expression it replaced, on both sides of the size where it starts keeping an index. |
 

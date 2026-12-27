@@ -1,0 +1,39 @@
+name: macOS
+# The same tests as ci.yml, on a Mac: after a merge, on a release branch before it is released, and by
+# hand on any branch ("Run workflow") for a change to file watching, processes, sockets or paths.
+on:
+  push:
+    branches: [main, 'release/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: # only the newest commit of a branch is worth a Mac
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: node # the version the bundle ships
+        run: echo "version=$(sed -n 's/^FROM node://p' runtime/Dockerfile)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          cache: npm
+      - run: npm ci
+      - id: kernel
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: codegraph-kernel/prebuilds
+          key: kernel-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('codegraph-kernel/**', 'scripts/build-kernel.sh') }}
+      - if: steps.kernel.outputs.cache-hit != 'true'
+        run: npm run build:kernel
+      - run: npx vitest run --shard=${{ matrix.shard }}/4
