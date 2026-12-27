@@ -105,6 +105,29 @@ Use `nervura history show ID --agent codex --from 12 --to 20` with an ID and inc
 
 `nervura history clear --yes` removes the current repository’s snapshot. Original transcripts and recent summaries stay in place. Review [privacy and retention](SECURITY.md) before importing.
 
+### Follow a decision through the graph
+
+From an indexed project, run `nervura history graph persistInvoice` to see the definition, direct callers and callees, current notes and matching history. Use `--file src/billing.ts` when names collide. Graph edges come from the index. History matches use the file path or a symbol name and can refer to unrelated work. The result flags when more than 12 callers or callees exist.
+
+```sh
+nervura decision propose persistInvoice "Commit retries with the invoice" --evidence "editor 123456789abc#3"
+nervura decision set ID accepted --evidence "Approved in review"
+nervura decision set ID implemented --evidence "Commit abc1234"
+nervura decision list
+```
+
+Replace `ID` with the returned ID. Each change records the time and your evidence. A proposal can be accepted or rejected. An accepted decision can be implemented, rejected or superseded. To retire an accepted or implemented decision in favor of another on the same symbol, use `nervura decision set ID superseded --by NEW_ID --evidence "reason"` after accepting the replacement. Rejected and superseded entries are final and stay in the decision list. Only accepted and implemented decisions appear as active notes. The stale flag reports whether the code still matches the proposal's source, independently of the recorded state. Without a graph this flag is unknown. Use `nervura note remove ID` to delete a decision and its events.
+
+### Get a short session sketch
+
+Run `nervura history last`, then `nervura history sketch ID --agent codex`. The sketch selects the opening and latest requests, last reply, recent commands and files, latest diagnostic, commit and saved summary when available. Excerpts are limited to 400 characters and cite their lines. Read the exchange with `history show` before relying on it.
+
+### Control automatic recall
+
+With prompt hooks enabled in Claude Code or Codex, naming a symbol can surface active decisions on that symbol or its direct callers and callees. Imported dialogue is **off by default**. After `nervura history index`, use `nervura history auto on` to allow a matching excerpt and up to two following messages in prompt context for this repository and its linked worktrees. This requires FTS5. Inspect with `history auto status` and disable with `history auto off`. Clearing the snapshot also resets consent.
+
+Recall does not run models, scan transcripts for import or run earlier commands. Excerpts may reach the host model provider. Set `NERVURA_NO_RECALL=1` before launch to suppress automatic session summaries, prompt decision matches and imported dialogue. Ordinary notes and code lookup still work. Set `CODEGRAPH_NO_GREP_HOOK=1` to disable all hooks.
+
 ## Measured
 
 Every figure is for Claude Sonnet 5.5 in Claude Code on one Apple silicon Mac, with public repositories. We ran every tool ourselves. The code graph and the notes are measured apart, then together. [Method, every task, the spread and the limits](docs/benchmarks/side-by-side.md).

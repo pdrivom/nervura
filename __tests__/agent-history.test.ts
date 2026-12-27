@@ -252,3 +252,110 @@ it('can read an old snapshot before migrating it and drops a source if it become
   expect(JSON.parse(cli('index'))).toMatchObject({ skippedFiles: 1, turns: 0 });
   expect(JSON.parse(cli('search', 'previous')).hits).toEqual([]);
 });
+
+function run(args: string[], input?: object, extra: Record<string, string> = {}) {
+  return execFileSync(
+    process.execPath,
+    [...WASM_RUNTIME_FLAGS, path.resolve('dist/bin/codegraph.js'), ...args],
+    {
+      cwd,
+      env: { ...process.env, HOME: home, USERPROFILE: home, ...extra },
+      encoding: 'utf8',
+      input: JSON.stringify(input),
+      stdio: 'pipe',
+    },
+  );
+}
+function ask(prompt: string, extra?: Record<string, string>) {
+  return run(['grep-hook', 'prompt'], { cwd, prompt, hook_event_name: 'UserPromptSubmit' }, extra);
+}
+function conversation() {
+  write(
+    '.local/share/nervura/transcripts/decision.jsonl',
+    ...[
+      ['user', 'How does persistInvoice handle upload retries?'],
+      ['command', 'npm test --token privatevalue'],
+      ['error', 'Error: invoice failed'],
+      ['file', 'billing.js'],
+      ['assistant', 'Use Redis for upload retries.'],
+      ['user', 'No, use Postgres for upload retries.'],
+      ['assistant', 'Use the invoice transaction instead.'],
+    ].map(([type, content]) => ({ agent: 'editor', sessionId: 'a', cwd, type, content })),
+  );
+  cli('index');
+}
+
+it('sketches a single session with citable corrections, files and outcomes', () => {
+  conversation();
+  const id = JSON.parse(cli('last')).hits[0].id;
+  const sketch = JSON.parse(cli('sketch', id, '--agent', 'editor'));
+  expect(sketch.hits.map((h: any) => h.line)).toEqual([1, 2, 3, 4, 6, 7]);
+  expect(JSON.stringify(sketch)).not.toContain('privatevalue');
+  expect(() => cli('sketch', 'missing')).toThrow();
+});
+
+it('automatically recalls only opted-in dialogue with its correction and honors opt-out', () => {
+  conversation();
+  expect(ask('upload retries')).toBe('');
+  cli('auto', 'on');
+  const result = ask('What did we decide about upload retries?');
+  expect(result).toContain('Postgres');
+  expect(result).not.toContain('npm test');
+  expect(ask('unrelated migration')).toBe('');
+  expect(ask('upload retries', { NERVURA_NO_RECALL: '1' })).toBe('');
+  cli('index');
+  expect(ask('upload retries')).toContain('Postgres');
+  cli('auto', 'off');
+  expect(ask('upload retries')).toBe('');
+});
+
+it('links decisions to live callers, hides rejected or superseded advice and flags drift', () => {
+  fs.rmSync(path.join(cwd, '.git'), { recursive: true });
+  execFileSync('git', ['init', '-q'], { cwd });
+  const file = path.join(cwd, 'billing.js');
+  fs.writeFileSync(
+    file,
+    'function persistInvoice(x) { return x; }\nfunction submitBill() { return persistInvoice(2); }\n',
+  );
+  run(['init', '--yes', cwd]);
+  conversation();
+  const graph = JSON.parse(cli('graph', 'submitBill'));
+  expect(graph.graph.callees).toContain('persistInvoice');
+  expect(JSON.stringify(graph.hits)).toContain('persistInvoice');
+  const decide = (...args: string[]) => JSON.parse(run(['decision', ...args]));
+  const first = decide('propose', 'persistInvoice', 'Keep the invoice atomic');
+  expect(ask('Explain persistInvoice')).not.toContain('invoice atomic');
+  expect(() => decide('set', first.id, 'implemented', '--evidence', 'test')).toThrow();
+  decide('set', first.id, 'accepted', '--evidence', 'Approved in review');
+  expect(ask('Explain persistInvoice')).toContain('invoice atomic');
+  expect(ask('Explain submitBill')).toContain('invoice atomic');
+  expect(ask('Explain submitBill', { NERVURA_NO_RECALL: '1' })).not.toContain('invoice atomic');
+  decide('set', first.id, 'implemented', '--evidence', 'abc1234');
+  const second = decide('propose', 'persistInvoice', 'Revised policy');
+  expect(() => decide('set', first.id, 'superseded', '--by', second.id, '--evidence', 'review')).toThrow();
+  decide('set', second.id, 'accepted', '--evidence', 'review');
+  decide('set', first.id, 'superseded', '--by', second.id, '--evidence', 'review');
+  expect(ask('Explain persistInvoice')).not.toContain('invoice atomic');
+  const other = decide('propose', 'persistInvoice', 'Never do this');
+  decide('set', other.id, 'rejected', '--evidence', 'declined');
+  expect(ask('Explain persistInvoice')).not.toContain('Never do this');
+  fs.writeFileSync(file, 'function persistInvoice(x) { return x+1; }\n');
+  const all = decide('list');
+  expect(all.find((d: any) => d.id === second.id).stale).toBe(true);
+  expect(all.find((d: any) => d.id === first.id).events).toHaveLength(4);
+  expect(ask('Explain persistInvoice')).toContain('stale');
+}, 60000);
+
+it('keeps refresh time separate from consent and never recalls the current session or another repo', () => {
+  conversation();
+  const indexedAt = JSON.parse(cli('last')).indexedAt;
+  expect(JSON.parse(cli('auto', 'status')).autoRecall).toBe(false);
+  cli('auto', 'on');
+  expect(JSON.parse(cli('last')).indexedAt).toBe(indexedAt);
+  expect(run(['grep-hook', 'prompt'], { cwd, prompt: 'upload retries', session_id: 'a' })).toBe('');
+  expect(run(['grep-hook', 'prompt'], { cwd: home, prompt: 'upload retries' })).toBe('');
+  expect(() => cli('auto', 'on', '--agent', 'editor')).toThrow();
+  cli('clear', '--yes');
+  conversation();
+  expect(ask('upload retries')).toBe('');
+});

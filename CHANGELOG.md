@@ -11,6 +11,15 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.1.5
+
+### New Features
+
+- Use `nervura history graph SYMBOL` to connect caller and callee information with decisions and matching conversations.
+- Record proposals and evidence with `nervura decision`, track outcomes and see when the underlying code changes.
+- Run `nervura history sketch ID` to review the opening request, corrections, latest reply and selected work with source lines.
+- Prompt hooks recall active decisions and can include imported dialogue after you enable `nervura history auto on` in a repository.
+
 ## 0.1.4
 
 ### New Features

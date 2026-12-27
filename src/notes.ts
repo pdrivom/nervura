@@ -31,7 +31,16 @@ export interface ProjectNote {
   date: string;
 }
 
+type DecisionState = 'proposed' | 'accepted' | 'rejected' | 'implemented' | 'superseded';
+interface DecisionEvent {
+  state: DecisionState;
+  date: string;
+  evidence?: string;
+  by?: string;
+}
+
 export interface SymbolNote extends ProjectNote {
+  events?: DecisionEvent[];
   name: string;
   qualifiedName: string;
   kind: string;
@@ -231,6 +240,7 @@ function applyReplace<T extends Note>(notes: Note[], note: T, replaceId: string 
   if (replaceId === undefined) return [...notes, note];
   const target = notes.find((one) => one.id === replaceId);
   if (!target) throw new Error(`No note has id ${replaceId}.`);
+  if (isOnSymbol(target) && target.events) throw new Error('Use decision set to preserve the decision history.');
   checkTarget(target);
   return [...notes.filter((one) => one.id !== replaceId), note];
 }
@@ -253,6 +263,7 @@ export function saveNote(
   inFile?: string,
   syncError?: string,
   replaceId?: string,
+  proposal?: { evidence?: string },
 ): { note: SymbolNote; otherIds: string[] } {
   validateReplaceId(replaceId);
   const root = project.getProjectRoot();
@@ -286,6 +297,7 @@ export function saveNote(
   if (!isCurrent) throw new Error(`The index does not have the last change to ${node.filePath} yet, so the note was not saved.${notUpdated || ' Try again in a few seconds.'}`);
   const note: SymbolNote = {
     ...written,
+    ...(proposal ? { events: [{ state: 'proposed' as const, date: new Date().toISOString(), evidence: proposal.evidence }] } : {}),
     name: node.name,
     qualifiedName: node.qualifiedName,
     kind: node.kind,
@@ -318,10 +330,48 @@ export function removeNote(projectRoot: string, id: string): boolean {
   });
 }
 
+const transitions: Record<DecisionState, DecisionState[]> = {
+  proposed: ['accepted', 'rejected'],
+  accepted: ['implemented', 'rejected', 'superseded'],
+  implemented: ['superseded'],
+  rejected: [],
+  superseded: [],
+};
+
+export function activeDecision(note: SymbolNote): boolean {
+  const state = note.events?.at(-1)?.state;
+  return state === 'accepted' || state === 'implemented';
+}
+
+export function setDecision(
+  root: string,
+  id: string,
+  state: DecisionState,
+  evidence: string,
+  by?: string,
+): SymbolNote {
+  if (!oneLine(evidence) || evidence.length > MAX_NOTE_CHARS)
+    throw new Error('Give 1 to 300 characters of evidence.');
+  return changeStore(root, (notes) => {
+    const note = notes.filter(isOnSymbol).find((n) => n.id === id);
+    const previous = note?.events?.at(-1);
+    if (!note?.events || !previous) throw new Error('Unknown decision ID.');
+    if (!transitions[previous.state].includes(state))
+      throw new Error(`Cannot move from ${previous.state} to ${state}.`);
+    if (state === 'superseded') {
+      const replacement = notes.filter(isOnSymbol).find((n) => n.id === by);
+      if (!replacement || by === id || !activeDecision(replacement) || !sameSymbol(note, replacement))
+        throw new Error('Use --by with another accepted or implemented decision on this symbol.');
+    } else if (by !== undefined) throw new Error('--by only applies to superseded decisions.');
+    note.events.push({ state, date: new Date().toISOString(), evidence: oneLine(evidence), by });
+    return { notes, result: note };
+  });
+}
+
 /** The notes on symbols that `wanted` picks, newest first. */
-export function readNotes(project: Project, wanted: (note: SymbolNote) => boolean = () => true): ReadNote[] {
+export function readNotes(project: Project, wanted: (note: SymbolNote) => boolean = () => true, includeInactive = false): ReadNote[] {
   const root = project.getProjectRoot();
-  const notes = storedNotes(root).filter(isOnSymbol).filter(wanted);
+  const notes = storedNotes(root).filter(isOnSymbol).filter(n => includeInactive || !n.events || activeDecision(n)).filter(wanted);
   if (notes.length === 0) return [];
   const { top } = repositoryOf(root);
   return notes.map((note) => {
@@ -350,7 +400,9 @@ export const callsInto = (project: { getCallees(id: string): Array<{ node: Node 
 export const quoteNote = (note: ProjectNote): string => JSON.stringify(oneLine(note.text).slice(0, MAX_NOTE_CHARS));
 
 /** What the line of a note on a symbol holds, and so does a session that was shown it. */
-export const markOf = (note: ReadNote): string => `note ${note.id}${note.checkAgain ? ', check again' : ''}`;
+export const markOf = (note: ReadNote): string => note.events
+  ? `decision ${note.id} ${note.events.at(-1)?.state}${note.checkAgain ? ', stale, check again' : ''}`
+  : `note ${note.id}${note.checkAgain ? ', check again' : ''}`;
 
 export function describeNote(note: ReadNote | ProjectNote): string {
   if (!('hash' in note)) return `Project (${note.date}, note ${note.id}): ${quoteNote(note)}`;

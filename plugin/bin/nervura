@@ -48,7 +48,7 @@ if [ "${1:-}" = grep-hook ]; then
   esac
   case "${2:-}" in
     session | stop) [ -d "$notes" ] || [ -d "$nervura_home/indexes" ] || [ -d "$sessions" ] || exit 0 ;;
-    prompt) [ -d "$notes" ] || [ -d "$sessions" ] || exit 0 ;;
+    prompt) [ -d "$notes" ] || [ -d "$sessions" ] || [ -d "$nervura_home/history" ] || exit 0 ;;
     read | cat | nl | sed | head | tail) [ -d "$notes" ] || exit 0 ;;
   esac
   call="$(cat)"
