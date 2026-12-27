@@ -14,6 +14,7 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixes
 
 - `nervura_explore` and the list of tools no longer count every connection in the index first, which took longer the larger the project. Answers are the same.
+- The tools and `nervura explore` answer sooner. They used to pause before every answer in case you had just saved a file. Now the answer is built during that pause, and built again if an edit arrives, so it still includes what you just saved.
 
 ## 0.1.7
 

@@ -323,6 +323,10 @@ const LEAN_FRAME_BELOW_CHARS = 18000;
 
 /** How long a file event may take to reach us after the write it reports. */
 const EDIT_EVENT_GRACE_MS = 50;
+/** That time, and then a turn of the event loop, which brings in what arrived while it was held. */
+const editEventGrace = (): Promise<void> => new Promise((resolve) => {
+  setTimeout(() => setImmediate(resolve), EDIT_EVENT_GRACE_MS);
+});
 /** The longest an answer waits for just-edited files to be indexed. */
 const EDIT_SYNC_BUDGET_MS = 1500;
 
@@ -3327,12 +3331,13 @@ export class ToolHandler {
         );
       }
 
-      // An agent often asks right after its own edit. Let the file event arrive,
-      // then index it before answering.
-      if (project.syncPendingEdits && !opts.startNow) {
-        await new Promise((resolve) => setTimeout(resolve, EDIT_EVENT_GRACE_MS));
-        await project.syncPendingEdits(EDIT_SYNC_BUDGET_MS);
-      }
+      // An agent often asks right after its own edit: index what has been
+      // reported before answering.
+      const watched = !opts.startNow && !!project.isWatching?.();
+      const syncStarted = Date.now();
+      if (watched) await project.syncPendingEdits(EDIT_SYNC_BUDGET_MS);
+      const syncBudgetLeft = EDIT_SYNC_BUDGET_MS - (Date.now() - syncStarted);
+      const editsBefore = watched ? project.getEditsSeen() : 0;
 
       // Read tools: off-load the CPU-heavy dispatch to the worker pool when one
       // is attached, healthy, AND has finished its first cold start,
@@ -3361,15 +3366,23 @@ export class ToolHandler {
       const pooled = !!(this.queryPool && this.queryPool.healthy && this.queryPool.ready);
       const projectPath = pooled ? args.projectPath ?? this.cg?.getProjectRoot() : undefined;
       const wasDegraded = project.isWatcherDegraded?.();
-      let raw: ToolResult;
-      if (pooled && projectPath) {
+      const ask = (): Promise<ToolResult> | null => {
+        if (!pooled || !projectPath) return this.executeReadTool(toolName, dispatchArgs);
         const call = { ...dispatchArgs, projectPath };
         // `startNow`: an idle worker or none, never a place in the queue.
-        const started = opts.startNow ? this.queryPool!.tryRun(toolName, call) : this.queryPool!.run(toolName, call);
-        if (!started) return NOT_STARTED;
-        raw = await started;
-      } else {
-        raw = await this.executeReadTool(toolName, dispatchArgs);
+        return opts.startNow ? this.queryPool!.tryRun(toolName, call) : this.queryPool!.run(toolName, call);
+      };
+      // The event of an edit just made can still be on its way. It gets its time
+      // while the answer is built, and an answer it overtook is built again, once.
+      // The timer starts first: an answer built in this process holds the event loop.
+      const eventsArrived = watched ? editEventGrace() : null;
+      const started = ask();
+      if (!started) return NOT_STARTED;
+      let raw = await started;
+      await eventsArrived;
+      if (watched && project.getEditsSeen() !== editsBefore) {
+        await project.syncPendingEdits(syncBudgetLeft);
+        raw = await ask()!;
       }
       const answeredFrom = raw._cgAnswerFiles;
       delete raw._cgAnswerFiles;

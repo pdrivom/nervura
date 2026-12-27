@@ -2276,6 +2276,11 @@ export class CodeGraph {
     return this.watcher?.getPendingFiles() ?? [];
   }
 
+  /** Differs from an earlier call's answer when the watcher has reported an edit since. */
+  getEditsSeen(): number {
+    return this.watcher?.getEditsSeen() ?? 0;
+  }
+
   /** Bring edits the watcher has already seen into the index, for up to `budgetMs`. */
   async syncPendingEdits(budgetMs: number): Promise<void> {
     await this.watcher?.syncPending(budgetMs);

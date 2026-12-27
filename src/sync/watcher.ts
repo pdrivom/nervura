@@ -281,6 +281,7 @@ export interface PendingFile {
  *   without blocking on a sync (issue #403)
  */
 export class FileWatcher {
+  private editsSeen = 0;
   /** macOS/Windows: the single recursive watcher. Null on Linux. */
   private recursiveWatcher: fs.FSWatcher | null = null;
   /** Linux directory watches / macOS and Windows supplemental symlink streams. */
@@ -702,8 +703,14 @@ export class FileWatcher {
         firstSeenMs: existing?.firstSeenMs ?? now,
         lastSeenMs: now,
       });
+      this.editsSeen++;
     }
     this.scheduleSync();
+  }
+
+  /** Grows with each edit reported, also one that a sync has taken in since. */
+  getEditsSeen(): number {
+    return this.editsSeen;
   }
 
   /**
