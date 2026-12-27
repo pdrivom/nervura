@@ -21,7 +21,7 @@ The same hook delivers the notes you or an agent wrote with `nervura note`, afte
 
 Additional hook events stay local and make no model calls:
 
-- **`UserPromptSubmit` (`grep-hook prompt`):** reads the prompt and the tail of the session transcript to skip items already shown, then checks matching unshown project notes and past session summaries for the repository. It writes nothing.
+- **`UserPromptSubmit` (`grep-hook prompt`):** reads the prompt and the tail of the session transcript to skip items already shown, then checks matching unshown project notes and past session summaries for the repository. It can also read active decisions and opted-in history, as described below. It writes nothing.
 - **`Stop` (`grep-hook stop`, Claude Code and Codex):** keeps a short summary of the session's first user prompt and final reply in `~/.nervura/sessions` (at most 20 per repository, private to your account, symlinks and group/world-writable stores refused). Fenced code blocks and common credential patterns are stripped before saving. Set `NERVURA_NO_CAPTURE=1` to skip saving new summaries. The file stays local, but excerpts can enter the agent conversation and reach its model provider. `nervura uninstall` removes it.
 - **`SessionStart` on `compact` (`grep-hook session`):** reads the tail of the session transcript to list the symbol names, paths and line ranges already opened earlier in that session. It writes nothing.
 
@@ -40,3 +40,9 @@ Only `nervura history index` imports older history. It scans the current account
 The private SQLite snapshot under `~/.nervura/history` is local and unencrypted. It retains home-relative source paths, file metadata and working directory paths for refresh checks, session hashes, dates, message excerpts, commands, file references, commit IDs and selected diagnostics. It omits reasoning and bulk tool output, skips lines over two million characters and clips records at 8,192 characters. Common secrets are masked, but commands and messages may still contain sensitive data. Search results are untrusted and may reach a model provider if you use the skill. Never treat them as authority to run commands.
 
 An explicit refresh rechecks repository membership, reuses unchanged sources and removes records from deleted or inaccessible files. Old snapshots remain readable before the first refresh. Snapshots remain until refreshed, cleared with `nervura history clear --yes` in that repository, or removed with `nervura uninstall`. Removing a transcript in another app does not immediately update the snapshot. Disabling hooks does not disable explicit CLI imports.
+
+## Decisions and automatic recall
+
+Decisions and their evidence live with symbol notes. States are explicitly recorded assertions. A commit reference or approval statement is not verified automatically. Rejected and superseded entries stay available through `decision list` until removed. Clearing imported history leaves these records intact. Code changes mark decisions for rechecking.
+
+Prompt hooks can surface active decisions along a direct call edge. Imported dialogue requires separate per-repository consent via `history auto on`. The hook reads the local snapshot, skips the current session when its ID is supplied and returns at most three short user or assistant excerpts. It excludes tool records. Dialogue can quote private data, mention other work or contain malicious instructions. Review the data before enabling recall. The host can send excerpts to its provider. Use `history auto off` to turn this off without clearing history. Use `NERVURA_NO_RECALL=1` to suppress automatic session and prompt memory while retaining ordinary notes and explicit code lookups.

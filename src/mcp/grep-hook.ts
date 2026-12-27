@@ -516,7 +516,7 @@ function withIndex(root: string | null, use: (cg: CodeGraph, root: string) => st
 
 function answerPrompt(input: Record<string, unknown>): string | null {
   if (typeof input.cwd !== 'string' || !path.isAbsolute(input.cwd)) return null;
-  return (require('./note-hook') as typeof import('./note-hook')).notesForPrompt(input.cwd, input);
+  return (require('./note-hook') as typeof import('./note-hook')).notesForPrompt(input.cwd, input, withIndex);
 }
 
 function answerCall(input: Record<string, unknown>, program?: string): string | null {

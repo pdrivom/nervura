@@ -3202,7 +3202,8 @@ program
 const CLI_CYCLE_FILES_SHOWN = 12;
 
 program.command('history [action] [terms...]')
-  .description('Search redacted agent history for this repository. Actions: index, search (default), recall, show <id>, last, how, files, trail, origin, fix, friction, tests, handoff, stats, clear --yes')
+  .description('Search redacted agent history for this repository. Actions: index, search (default), recall, graph <symbol>, sketch <id>, auto <on|off|status>, show <id>, last, how, files, trail, origin, fix, friction, tests, handoff, stats, clear --yes')
+  .option('--file <path>', 'Disambiguate a symbol for history graph')
   .option('--agent <name>', 'Filter by agent name, including codex, claude and grok')
   .option('--role <role>', 'Filter by user, assistant, command, file or summary')
   .option('--session <id>', 'Filter by session')
@@ -3215,7 +3216,12 @@ program.command('history [action] [terms...]')
   .option('--json', 'Print machine-readable results')
   .option('--yes', 'Confirm clearing this repository history index')
   .action(async (action, terms, options) => {
-    try { await (await import('../agent-history')).history(action ?? 'search', terms, options); }
+    try {
+      const { history } = await import('../agent-history');
+      if (action !== 'graph') return await history(action ?? 'search', terms, options);
+      const cg = await openIndexToRead(resolveProjectPath(undefined));
+      try { await history(action, terms, options, cg); } finally { cg.destroy(); }
+    }
     catch (err) { error(err instanceof Error ? err.message : 'History unavailable'); process.exitCode = 1; }
   });
 
@@ -3262,6 +3268,63 @@ async function syncForNote(pathArg: string | undefined): Promise<string | undefi
     }
   }
 }
+
+const decision = program
+  .command('decision')
+  .description('Record explicit, evidence-backed decisions on indexed symbols');
+decision
+  .command('propose <symbol> <text>')
+  .option('--file <path>', 'Disambiguate the symbol')
+  .option('--evidence <reference>', 'Source session, commit or reason')
+  .action(async (symbol, text, opts) => {
+    const { cleanBase } = await import('../sessions');
+    const syncError = await syncForNote(undefined);
+    await withNotes(undefined, (cg, _root, notes) => {
+      if (!cg) throw new Error('Run nervura init first.');
+      if (opts.evidence?.length > 300) throw new Error('Evidence must fit in 300 characters.');
+      const saved = notes.saveNote(cg, symbol, cleanBase(text), opts.file, syncError, undefined, {
+        evidence: opts.evidence && cleanBase(opts.evidence),
+      });
+      console.log(JSON.stringify(saved.note));
+    });
+  });
+decision
+  .command('set <id> <state>')
+  .description('Record an explicit transition to accepted, rejected, implemented or superseded')
+  .requiredOption('--evidence <reference>', 'Source session, commit or reason')
+  .option('--by <id>', 'Replacement decision when superseding')
+  .action(async (id, state, opts) => {
+    const { cleanBase } = await import('../sessions');
+    await withNotes(undefined, (_cg, root, notes) => {
+      console.log(JSON.stringify(notes.setDecision(root, id, state, cleanBase(opts.evidence), opts.by)));
+    });
+  });
+decision
+  .command('list')
+  .description('Show all decision events and flag code changes')
+  .action(() =>
+    withNotes(undefined, (cg, root, notes) => {
+      const all = cg
+        ? notes.readNotes(cg, (n) => !!n.events, true)
+        : notes
+            .storedNotes(root)
+            .filter(notes.isOnSymbol)
+            .filter((n) => n.events);
+      console.log(
+        JSON.stringify(
+          all.map((n) => ({
+            id: n.id,
+            symbol: n.qualifiedName,
+            file: n.file,
+            text: n.text,
+            state: n.events?.at(-1)?.state,
+            stale: 'checkAgain' in n ? n.checkAgain : null,
+            events: n.events,
+          })),
+        ),
+      );
+    }),
+  );
 
 note
   .command('add <symbol> [text]')
