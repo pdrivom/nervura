@@ -23,6 +23,8 @@
  * framework extractors scan for.
  */
 
+import { getKernel } from '../extraction/kernel/loader';
+
 /**
  * Text before a `/` (up to ~32 chars) after which that `/` can open a regex
  * literal rather than divide: expression-start punctuation or a keyword.
@@ -215,10 +217,17 @@ export function stripCommentsForRegex(content: string, lang: CommentLang): strin
   return entry.stripped;
 }
 
+/** stripPython, by the kernel when it is there (codegraph-kernel/src/textscan.rs). */
+function stripPythonText(text: string): string {
+  const native = process.env.CODEGRAPH_KERNEL === '0' ? undefined : getKernel()?.stripPython;
+  // Half a surrogate pair would come back as another character.
+  return native && (text as string & { isWellFormed(): boolean }).isWellFormed() ? native(text) : stripPython(text);
+}
+
 function strip(content: string, lang: CommentLang): string {
   switch (lang) {
     case 'python':
-      return stripPython(content);
+      return stripPythonText(content);
     case 'ruby':
       return stripRuby(content);
     case 'rust':

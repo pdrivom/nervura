@@ -1,21 +1,17 @@
 name: Release
 
-# Manually triggered ("Run workflow") to build all four platform kernels and
-# self-contained bundles, pin plugin/runtime.sha256, create the GitHub Release
-# v<version>, and attest provenance after pushing. Never publishes to npm.
+# Run by hand on a branch named release/v<version> ("Run workflow", pick the branch).
+# Builds the four kernels and bundles, runs each bundle on its own platform, pins
+# plugin/runtime.sha256 on that branch, attests provenance and leaves a draft release.
+# It never writes to main and never publishes: see BUNDLING.md for the steps after it.
 on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: Build all 4 kernels and bundles without committing runtime.sha256, tagging, or creating a GitHub Release
+        description: Build and test the bundles on any branch, without a commit, tag or release
         type: boolean
         required: false
         default: false
-      draft:
-        description: Create the GitHub Release as a draft for review before publishing
-        type: boolean
-        required: false
-        default: true
 
 concurrency:
   group: release
@@ -71,14 +67,6 @@ jobs:
       DRY_RUN: ${{ inputs.dry_run }}
       GIT_REF: ${{ github.ref }}
     steps:
-      - name: Require main branch for real releases
-        run: |
-          set -euo pipefail
-          if [ "$DRY_RUN" != "true" ] && [ "$GIT_REF" != "refs/heads/main" ]; then
-            echo "::error::Real releases must be dispatched from refs/heads/main (got $GIT_REF). Use dry_run=true on other branches."
-            exit 1
-          fi
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
@@ -118,6 +106,16 @@ jobs:
             process.stdout.write(v);
           ')"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Require the release branch of this version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [ "$DRY_RUN" != "true" ] && [ "$GIT_REF" != "refs/heads/release/v$VERSION" ]; then
+            echo "::error::Run a release of $VERSION from the branch release/v$VERSION (got $GIT_REF). Use dry_run on other branches."
+            exit 1
+          fi
 
       - name: Read bundled Node version
         id: node
@@ -173,8 +171,36 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-  publish:
+  smoke:
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, target: darwin-arm64 }
+          - { runner: macos-15-intel, target: darwin-x64 }
+          - { runner: ubuntu-22.04, target: linux-x64 }
+          - { runner: ubuntu-22.04-arm, target: linux-arm64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nervura-bundles
+          path: release
+      - name: Run the bundle
+        env:
+          TARGET: ${{ matrix.target }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: bash scripts/smoke-bundle.sh "release/nervura-$TARGET.tar.gz" "$VERSION"
+
+  draft:
+    needs: [build, smoke]
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -183,13 +209,13 @@ jobs:
       id-token: write
       attestations: write
     env:
-      DRAFT: ${{ inputs.draft }}
       VERSION: ${{ needs.build.outputs.version }}
       EXPECTED_SHA: ${{ github.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
           persist-credentials: false
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -202,54 +228,59 @@ jobs:
           set -euo pipefail
           (cd release && LC_ALL=C sha256sum -c SHA256SUMS.txt)
 
-      - name: Commit runtime.sha256, tag, push, and create release
+      - name: Check that nothing moved during the build
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if [ -n "$(git -c credential.helper='!gh auth git-credential' ls-remote --tags origin "refs/tags/v${VERSION}")" ]; then
+          git config credential.helper '!gh auth git-credential'
+          if [ -n "$(git ls-remote --tags origin "refs/tags/v${VERSION}")" ]; then
             echo "::error::Tag v${VERSION} already exists on origin."
             exit 1
           fi
-          git -c credential.helper='!gh auth git-credential' fetch origin main --depth=1
-          REMOTE_MAIN="$(git rev-parse FETCH_HEAD)"
-          if [ "$REMOTE_MAIN" != "$EXPECTED_SHA" ]; then
-            echo "::error::origin/main moved during build ($EXPECTED_SHA -> $REMOTE_MAIN). Re-run Release from current main."
+          git fetch origin main "release/v${VERSION}"
+          if [ "$(git rev-parse "origin/release/v${VERSION}")" != "$EXPECTED_SHA" ]; then
+            echo "::error::release/v${VERSION} moved during the build. Run Release again."
             exit 1
           fi
-          cp release/SHA256SUMS.txt plugin/runtime.sha256
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add plugin/runtime.sha256
-          if ! git diff --cached --quiet -- plugin/runtime.sha256; then
-            git commit -m "chore(release): pin runtime.sha256 for v${VERSION}" -m "[skip ci] Auto-generated by Release workflow."
+          if ! git merge-base --is-ancestor origin/main "$EXPECTED_SHA"; then
+            echo "::error::main has commits that release/v${VERSION} lacks. Merge main into it and run Release again."
+            exit 1
           fi
-          COMMIT_SHA="$(git rev-parse HEAD)"
-          git tag -a "v${VERSION}" -m "Nervura v${VERSION}" "$COMMIT_SHA"
-          git -c credential.helper='!gh auth git-credential' push origin HEAD:main
-          git -c credential.helper='!gh auth git-credential' push origin "refs/tags/v${VERSION}"
-          DRAFT_ARGS=()
-          if [ "$DRAFT" = "true" ]; then
-            DRAFT_ARGS=(--draft)
-          fi
-          gh release create "v${VERSION}" \
-            "${DRAFT_ARGS[@]}" \
-            --target "$COMMIT_SHA" \
-            --title "Nervura v${VERSION}" \
-            --generate-notes \
-            release/nervura-darwin-arm64.tar.gz \
-            release/nervura-darwin-x64.tar.gz \
-            release/nervura-linux-arm64.tar.gz \
-            release/nervura-linux-x64.tar.gz \
-            release/SHA256SUMS.txt
 
-      # Emitted only after the push and release succeed, so failed runs never
-      # publish permanent provenance attestations for unreleased tarballs.
-      # Provenance subjects point at the build commit (github.sha), while the
-      # release tag points at the runtime.sha256 pin commit immediately after it.
+      # Before anything is pushed: a release without provenance cannot be made.
+      # Provenance names the build commit; the tag is the commit after it, which
+      # changes only plugin/runtime.sha256.
       - name: Attest bundle artifacts
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             release/nervura-*.tar.gz
             release/SHA256SUMS.txt
+
+      - name: Pin runtime.sha256, tag, and draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cp release/SHA256SUMS.txt plugin/runtime.sha256
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add plugin/runtime.sha256
+          git commit -m "chore(release): pin runtime.sha256 for v${VERSION}"
+          git tag -a "v${VERSION}" -m "Nervura v${VERSION}"
+          # Together or not at all.
+          git push --atomic origin "HEAD:refs/heads/release/v${VERSION}" "refs/tags/v${VERSION}"
+          gh release create "v${VERSION}" \
+            --draft \
+            --verify-tag \
+            --title "Nervura v${VERSION}" \
+            --generate-notes \
+            release/nervura-*.tar.gz \
+            release/SHA256SUMS.txt
+          {
+            echo "Draft release v${VERSION} is ready. Next:"
+            echo "1. Open the pull request: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...release/v${VERSION}?expand=1"
+            echo "2. When its checks pass, publish the draft release."
+            echo "3. Then merge with a merge commit, which keeps the tag in main's history."
+          } >> "$GITHUB_STEP_SUMMARY"

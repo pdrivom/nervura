@@ -6,8 +6,9 @@
  * load-bearing — if any of them get edited away, this test catches it.
  */
 
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
-import { buildNode25BlockBanner, buildNodeTooOldBanner, MIN_NODE_MAJOR } from '../src/bin/node-version-check';
+import { buildNode25BlockBanner, buildNodeTooOldBanner, isNodeTooOld, MIN_NODE_VERSION } from '../src/bin/node-version-check';
 
 describe('buildNode25BlockBanner', () => {
   it('embeds the reported Node version in the header', () => {
@@ -49,11 +50,16 @@ describe('buildNodeTooOldBanner', () => {
     );
   });
 
-  it('states the supported floor matching MIN_NODE_MAJOR', () => {
-    expect(MIN_NODE_MAJOR).toBe(20);
-    expect(buildNodeTooOldBanner('18.0.0')).toContain(
-      `requires Node.js ${MIN_NODE_MAJOR} or newer`
-    );
+  it('states the supported floor, which package.json shares', () => {
+    expect(buildNodeTooOldBanner('18.0.0')).toContain(`requires Node.js ${MIN_NODE_VERSION} or newer`);
+    const { engines, devEngines } = JSON.parse(readFileSync('package.json', 'utf8'));
+    expect(engines.node).toBe(`>=${MIN_NODE_VERSION} <25.0.0`);
+    expect(devEngines.runtime.version).toBe(`>=${MIN_NODE_VERSION}`);
+  });
+
+  it('refuses versions without the built-in modules Nervura loads', () => {
+    for (const old of ['18.20.0', '20.18.3', '22.5.0', '22.14.0']) expect(isNodeTooOld(old), old).toBe(true);
+    for (const fine of ['22.15.0', '22.20.1', '23.8.0', '24.0.0']) expect(isNodeTooOld(fine), fine).toBe(false);
   });
 
   it('points users to Node 22 LTS via nvm and Homebrew', () => {

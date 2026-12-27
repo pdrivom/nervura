@@ -388,3 +388,155 @@ it('refreshes only the stopped transcript in opted-in repositories and preserves
   expect(ask('amber satellite')).toContain('Nervura history excerpts');
   expect(JSON.parse(cli('index'))).toMatchObject({ reusedFiles: 2, turns: 3 });
 });
+
+it('keeps what it knows of other projects when a stop refreshes one transcript', () => {
+  const other = path.join(home, 'other');
+  fs.mkdirSync(path.join(other, '.git'), { recursive: true });
+  const turn = (dir: string, content: string) => ({ cwd: dir, type: 'user', sessionId: 'a', message: { content } });
+  write('.claude/projects/other/a.jsonl', turn(other, 'foreign words'));
+  const own = write('.claude/projects/demo/own.jsonl', turn(cwd, 'own words'));
+  cli('index');
+  cli('auto', 'on');
+  const outside = () => {
+    const dir = path.join(home, '.nervura/history');
+    const { DatabaseSync } = require('node:sqlite');
+    const db = new DatabaseSync(path.join(dir, fs.readdirSync(dir).find((f) => f.endsWith('.sqlite'))!));
+    const rows = db.prepare('SELECT source FROM outside').all().map((r: any) => r.source);
+    db.close();
+    return rows;
+  };
+  const before = outside();
+  expect(before).toEqual(['.claude/projects/other/a.jsonl']);
+  fs.appendFileSync(own, '\n' + JSON.stringify(turn(cwd, 'later words')));
+  run(['grep-hook', 'stop', 'claude'], { cwd, hook_event_name: 'Stop', transcript_path: own, session_id: 'a' });
+  expect(cli('search', 'later')).toContain('later words');
+  expect(outside()).toEqual(before);
+});
+
+it('imports every Codex shell call shape and tool results stored as arrays', () => {
+  const call = (name: string, args: object) => ({
+    type: 'response_item',
+    payload: { type: 'function_call', name, arguments: JSON.stringify(args) },
+  });
+  write(
+    '.codex/sessions/shapes.jsonl',
+    { type: 'session_meta', payload: { id: 'S', cwd } },
+    call('shell', { command: ['bash', '-lc', 'npm test wrapped'] }),
+    call('shell', { command: ['git', 'status'] }),
+    call('shell_command', { command: 'npm test plain' }),
+    { type: 'response_item', payload: { type: 'local_shell_call', action: { type: 'exec', command: ['ls', 'src'] } } },
+    { type: 'response_item', payload: { type: 'custom_tool_call_output', output: 'Error: patch rejected' } },
+  );
+  const result = (content: unknown) => ({
+    cwd,
+    type: 'user',
+    sessionId: 'T',
+    message: { content: [{ type: 'tool_result', content }] },
+  });
+  write(
+    '.claude/projects/demo/shapes.jsonl',
+    result([{ type: 'text', text: 'Exit code 1\nError: array failure\nprivate tool output' }]),
+    result([{ type: 'image' }, { type: 'text', text: '[main abc1234] Array commit' }]),
+  );
+  cli('index');
+  const texts = (role: string) => JSON.parse(cli('search', '--role', role)).hits.map((h: any) => h.text).sort();
+  expect(texts('command')).toEqual(['git status', 'ls src', 'npm test plain', 'npm test wrapped']);
+  expect(texts('error')).toEqual(['Error: array failure', 'Error: patch rejected']);
+  expect(texts('commit')).toEqual(['abc1234']);
+  expect(cli('search', 'private')).not.toContain('private tool output');
+});
+
+it('does not reopen unchanged transcripts of other projects, and notices when one starts to matter', () => {
+  const other = path.join(home, 'other');
+  fs.mkdirSync(path.join(other, '.git'), { recursive: true });
+  const turn = (dir: string, content: string) => ({ cwd: dir, type: 'user', sessionId: 'a', message: { content } });
+  const foreign = write('.claude/projects/other/a.jsonl', turn(other, 'foreign words'));
+  write('.claude/projects/demo/mixed.jsonl', turn(cwd, 'own words'), turn(other, 'foreign words'));
+  // Counts the transcripts the CLI really opens.
+  const counter = path.join(home, 'count.cjs');
+  const log = path.join(home, 'opened');
+  fs.writeFileSync(
+    counter,
+    `const fs = require('fs'); const open = fs.openSync;
+     fs.openSync = (file, ...rest) => {
+       if (String(file).endsWith('.jsonl')) fs.appendFileSync(${JSON.stringify(log)}, file + '\\n');
+       return open(file, ...rest);
+     };`,
+  );
+  const index = () => {
+    fs.rmSync(log, { force: true });
+    const report = JSON.parse(
+      run(['history', 'index', '--json'], undefined, { NODE_OPTIONS: `--require "${counter}"` }),
+    );
+    const opened = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : [];
+    return { ...report, opened: opened.map((file) => path.basename(file)).sort() };
+  };
+  expect(index()).toMatchObject({ opened: ['a.jsonl', 'mixed.jsonl'], updatedFiles: 1, turns: 1 });
+  expect(index()).toMatchObject({ opened: [], updatedFiles: 0, reusedFiles: 1, turns: 1 });
+  fs.appendFileSync(foreign, '\n' + JSON.stringify(turn(cwd, 'moved here')));
+  expect(index()).toMatchObject({ opened: ['a.jsonl'], updatedFiles: 1, reusedFiles: 1, turns: 2 });
+  // The other folder becomes part of this repository without its transcripts changing.
+  fs.rmSync(path.join(other, '.git'), { recursive: true });
+  fs.renameSync(other, other + '.old');
+  fs.symlinkSync(cwd, other);
+  expect(index()).toMatchObject({ opened: ['a.jsonl', 'mixed.jsonl'], turns: 4 });
+  expect(cli('search', 'foreign')).toContain('foreign words');
+});
+
+it('keeps the turns of a transcript shared with another project after an older version refreshed it', () => {
+  const other = path.join(home, 'other');
+  fs.mkdirSync(path.join(other, '.git'), { recursive: true });
+  const turn = (dir: string, content: string) => ({ cwd: dir, type: 'user', sessionId: 'a', message: { content } });
+  write('.claude/projects/demo/mixed.jsonl', turn(cwd, 'own words'), turn(other, 'foreign words'));
+  cli('index');
+  const dir = path.join(home, '.nervura/history');
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(path.join(dir, fs.readdirSync(dir).find((f) => f.endsWith('.sqlite'))!));
+  // What 0.1.6 writes for a transcript of two projects; it does not know the other table.
+  db.exec('UPDATE imported SET stamp=NULL');
+  db.close();
+  expect(JSON.parse(cli('index'))).toMatchObject({ turns: 1 });
+  expect(cli('search', 'own')).toContain('own words');
+});
+
+it('masks a password with spaces in a command stored as a list of words', () => {
+  const call = (...command: string[]) => ({
+    type: 'response_item',
+    payload: { type: 'function_call', name: 'shell', arguments: JSON.stringify({ command }) },
+  });
+  write(
+    '.codex/sessions/words.jsonl',
+    { type: 'session_meta', payload: { id: 'S', cwd } },
+    call('curl', '-u', 'bob:my hidden pass', 'https://x'),
+    call('curl', '-ubob:my hidden pass', 'https://x'),
+    call('mysql', '-uroot', '-pmy hidden pass'),
+    call('deploy', '--password=my hidden pass'),
+    call('git', 'commit', '-m', 'two words'),
+  );
+  cli('index');
+  const texts = JSON.parse(cli('search', '--role', 'command')).hits.map((h: any) => h.text);
+  expect(texts).toHaveLength(5);
+  expect(texts.join('\n')).not.toMatch(/hidden|pass\b/);
+  expect(texts).toContain("git commit -m 'two words'");
+});
+
+it('reads unchanged transcripts again when an older version imported them', () => {
+  const file = write('.claude/projects/demo/a.jsonl', {
+    cwd,
+    type: 'user',
+    sessionId: 'a',
+    message: { content: 'current words' },
+  });
+  cli('index');
+  const dir = path.join(home, '.nervura/history');
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(path.join(dir, fs.readdirSync(dir).find((f) => f.endsWith('.sqlite'))!));
+  // What 0.1.5 stored: its own reading of the text, and a stamp of the file alone.
+  const s = fs.lstatSync(file);
+  db.prepare('UPDATE imported SET stamp=?').run([s.dev, s.ino, s.size, s.mtimeMs, s.ctimeMs].join(':'));
+  db.exec("UPDATE turns SET text='unmasked secret'");
+  db.close();
+  expect(JSON.parse(cli('index'))).toMatchObject({ updatedFiles: 1, reusedFiles: 0, turns: 1 });
+  expect(cli('search', 'current')).toContain('current words');
+  expect(JSON.parse(cli('search', 'unmasked')).hits).toEqual([]);
+});

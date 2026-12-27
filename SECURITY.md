@@ -41,6 +41,8 @@ The private SQLite snapshot under `~/.nervura/history` is local and unencrypted.
 
 With `history auto on`, a Stop hook can reimport the current native transcript, including earlier turns, into the existing repository index. It uses the same filtering and redaction as a full import. No other sources are scanned or pruned, and the snapshot date still reports the last full import. Missing paths, disabled capture, timeouts or lock contention can leave the snapshot behind. Use `history auto off` to stop both refresh and dialogue recall.
 
+To avoid reading them again, the snapshot also lists the transcripts that name other projects, with the working directories they name but none of their content.
+
 An explicit refresh rechecks repository membership, reuses unchanged sources and removes records from deleted or inaccessible files. Old snapshots remain readable before the first refresh. Snapshots remain until refreshed, cleared with `nervura history clear --yes` in that repository, or removed with `nervura uninstall`. Removing a transcript in another app does not immediately update the snapshot. Disabling hooks does not disable explicit CLI imports.
 
 ## Decisions and automatic recall

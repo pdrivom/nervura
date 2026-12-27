@@ -90,6 +90,8 @@ export interface KernelModule {
   /** Batched cFnPtr extraction sweep (task #5 step 2). OPTIONAL: absent on
    *  older binaries — callers feature-detect and keep their JS path. */
   cfnptrScanFiles?(files: CfnptrFileIn[]): CfnptrFactsOut[];
+  /** Native `stripCommentsForRegex(text, 'python')`, for well-formed text. OPTIONAL: absent on older binaries. */
+  stripPython?(text: string): string;
   /** Native `stripCommentsForRegex(text, 'c')` — differential-oracle hook. */
   cfnptrStripC?(text: string): string;
 }

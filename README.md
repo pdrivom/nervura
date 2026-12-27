@@ -253,7 +253,7 @@ If you built from source, run `nervura uninstall`, then `npm unlink -g nervura`.
 
 ## Build from source
 
-You need Node.js 22.12 or newer, below 25.
+You need Node.js 22.15 or newer, below 25.
 
 ```bash
 git clone https://github.com/pdrivom/nervura

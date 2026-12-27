@@ -1905,6 +1905,8 @@ export class CodeGraph {
         result.pendingRefsUnresolved = 0;
         const orphanCount = this.queries.getUnresolvedReferencesCount();
         if (orphanCount > 0) {
+          // Another process may have stored their files after this resolver read the project's names.
+          if (!filesChanged && result.filesRemoved === 0) this.resolver.clearCaches();
           options.onProgress?.({
             phase: 'resolving',
             current: 0,

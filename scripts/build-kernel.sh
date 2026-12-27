@@ -61,7 +61,9 @@ echo "[kernel] building codegraph-kernel for ${PLATFORM}${TARGET:+ (target $TARG
 cd "$CRATE"
 # The binary names its source files in panics and asserts: keep the builder's
 # own folders out of what ships.
-CARGO_DIR="$(cd "${CARGO_HOME:-$HOME/.cargo}" && pwd -P)"
+CARGO_DIR="${CARGO_HOME:-$HOME/.cargo}"
+mkdir -p "$CARGO_DIR" # cargo makes it on its first run
+CARGO_DIR="$(cd "$CARGO_DIR" && pwd -P)"
 SEP=$'\x1f' # separates flags whose values hold spaces
 export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$CRATE=/kernel${SEP}--remap-path-prefix=$CARGO_DIR=/cargo"
 case "$PLATFORM" in

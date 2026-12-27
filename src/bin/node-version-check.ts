@@ -39,17 +39,22 @@ export function buildNode25BlockBanner(nodeVersion: string): string {
 }
 
 /**
- * Lowest supported Node.js major version. Matches the `engines` floor in
- * package.json. Below this, CodeGraph relies on language features / native APIs
- * that aren't present, and the combination is untested. `engines` alone only
- * *warns* on install (unless the user set `engine-strict`), so the CLI bootstrap
- * also hard-blocks here to actually enforce the floor.
+ * Lowest supported Node.js version, the `engines` floor in package.json.
+ * `node:sqlite` needs a flag before 22.13, and reading compressed transcripts
+ * needs zstd, which came in 22.15. `engines` alone only *warns* on install
+ * (unless the user set `engine-strict`), so the CLI bootstrap also blocks here.
  */
-export const MIN_NODE_MAJOR = 20;
+export const MIN_NODE_VERSION = '22.15.0';
+
+export function isNodeTooOld(nodeVersion: string): boolean {
+  const [major = 0, minor = 0] = nodeVersion.split('.').map(Number);
+  const [minMajor = 0, minMinor = 0] = MIN_NODE_VERSION.split('.').map(Number);
+  return major < minMajor || (major === minMajor && minor < minMinor);
+}
 
 /**
- * Build the bordered banner shown when CodeGraph detects a Node.js major below
- * {@link MIN_NODE_MAJOR}. Pinned via unit test so the recovery commands and the
+ * Build the bordered banner shown when CodeGraph detects a Node.js older than
+ * {@link MIN_NODE_VERSION}. Pinned via unit test so the recovery commands and the
  * override env var can't be silently stripped by future edits.
  *
  * Uses ASCII glyphs to stay readable on Windows OEM-codepage consoles
@@ -61,7 +66,7 @@ export function buildNodeTooOldBanner(nodeVersion: string): string {
     sep,
     `[Nervura] Unsupported Node.js version: ${nodeVersion}`,
     sep,
-    `Nervura requires Node.js ${MIN_NODE_MAJOR} or newer. Older versions lack`,
+    `Nervura requires Node.js ${MIN_NODE_VERSION} or newer. Older versions lack`,
     'language features and native APIs Nervura depends on, and are not',
     'tested or supported.',
     '',

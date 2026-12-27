@@ -4,6 +4,8 @@
  * Handles symbol name matching for reference resolution.
  */
 
+import { bindingNames, isControlHead, mayOpenParameterList, type BindingNames, type BindingOffsets } from './js-binding-sites';
+import { firstLineNaming, linesText, nameFollowedBy } from './line-names';
 import { importsBoundTo } from './import-lookup';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -691,12 +693,15 @@ function pythonDerivesFrom(cls: Node, base: Node, ref: UnresolvedRef, context: R
   return pythonBases(cls, context).some(p => p.id === base.id || pythonDerivesFrom(p, base, ref, context, seen));
 }
 
+/** What follows a name that an assignment or an annotation binds. */
+const PYTHON_ASSIGNED = /\s*[=:]/y;
+
 function pythonMembers(cls: Node, member: string, ref: UnresolvedRef, context: ResolutionContext, seen = new Set<string>()): Node[] {
   if (seen.has(cls.id) || seen.size >= 16) return [];
   seen.add(cls.id);
   // Instance assignments also shadow methods, even though they are not nodes.
-  const body = pythonMemberLines(cls.filePath, context).slice(cls.startLine - 1, cls.endLine).join('\n');
-  if (namePattern(member, `^\\s*(?:(?:self|cls)\\.)?${escapeRegExp(member)}\\s*(?:=|:)`, 'm')(body)) return [cls];
+  const body = linesText(pythonMemberLines(cls.filePath, context), cls.startLine - 1, cls.endLine);
+  if (nameFollowedBy(body, member, PYTHON_ASSIGNED) && namePattern(member, `^\\s*(?:(?:self|cls)\\.)?${escapeRegExp(member)}\\s*(?:=|:)`, 'm')(body)) return [cls];
   const own = context.getNodesByQualifiedName(`${cls.qualifiedName}::${member}`).filter(n => n.filePath === cls.filePath);
   if (own.length) return own;
   return [...new Map(pythonBases(cls, context).flatMap(p => pythonMembers(p, member, ref, context, seen)).map(n => [n.id, n])).values()];
@@ -5888,6 +5893,9 @@ function pythonLocalBinding(name: string, ref: UnresolvedRef, context: Resolutio
   return below < ref.line - 1;
 }
 
+/** A loop's or an `as` target, of any name. */
+const PYTHON_TARGET = /\b(?:for|as)\s/;
+
 /**
  * The 0-based line below which `name` is bound in `fn`, or in the file when no
  * function holds the reference: -1 for everywhere in it, Infinity for nowhere.
@@ -5919,18 +5927,15 @@ function pythonBoundBelow(name: string, fn: Node | undefined, filePath: string, 
     // (A line inside a call isn't an assignment: `Fan, through="Invitation"` is
     // arguments, however much it reads like a tuple.)
     const starts = pythonStatementStarts(filePath, context);
-    for (let line = i + 1; line < fn.endLine; line++) {
-      const text = lines[line] ?? '';
-      if ((starts[line] !== false && assigns(text)) || targets(text)) {
-        below = line;
-        break;
-      }
-    }
+    const line = firstLineNaming(lines, name, (text, at) =>
+      (starts[at] !== false && text.includes('=') && assigns(text)) || (PYTHON_TARGET.test(text) && targets(text)), i + 1, fn.endLine);
+    if (line >= 0) below = line;
   }
   // A module-level binding (`view = api_view(['GET'])(handler)`).
   let module = file.module.get(n);
   if (module === undefined) {
-    module = lines.some(namePattern(name, `^(?:[\\w,\\s]*,\\s*)?${n}\\s*(?:,[\\w\\s,]*)?(?::[^=]+)?=(?!=)`));
+    const binds = namePattern(name, `^(?:[\\w,\\s]*,\\s*)?${n}\\s*(?:,[\\w\\s,]*)?(?::[^=]+)?=(?!=)`);
+    module = firstLineNaming(lines, name, (text) => text.includes('=') && binds(text)) >= 0;
     file.module.set(n, module);
   }
   return module ? -1 : below;
@@ -16056,11 +16061,13 @@ function jsNameBinding(own: JsFunctionCode, name: string): JsNameBinding {
  */
 function jsParameterLine(own: JsFunctionCode, name: string, lists: number[] | null): number {
   const { code, lineEnds } = own;
-  const pattern = jsParameterListPattern(name, lists ? 'y' : '');
+  // Compiled for the first list that could match, which most names asked about never have.
+  let pattern: RegExp | undefined;
   const firstThrough = (from: number, at: number): number => {
+    const list = (pattern ??= jsParameterListPattern(name, lists ? 'y' : ''));
     const through = (index: number): boolean => {
-      pattern.lastIndex = at;
-      return pattern.test(code.slice(0, lineEnds[index]!));
+      list.lastIndex = at;
+      return list.test(code.slice(0, lineEnds[index]!));
     };
     let first = lineEnds.length - 1;
     if (first < from || !through(first)) return Infinity;
@@ -16077,7 +16084,7 @@ function jsParameterLine(own: JsFunctionCode, name: string, lists: number[] | nu
   for (const at of lists) {
     // The line the list opens on; a list that opens on a later line than the best found cannot beat it.
     const from = lastAtOrBelow(lineEnds, at) + 1;
-    if (from >= best) continue;
+    if (from >= best || !mayOpenParameterList(code, at, (own.lists ??= new Map())) || isControlHead(code, at)) continue;
     best = Math.min(best, firstThrough(from, at));
   }
   return best;
@@ -16391,7 +16398,7 @@ function jsFunctionCodeThrough(fn: Node, filePath: string, line: number, context
 }
 
 /** A function's lines, comments blanked, where each ends in that text, and where its words could bind a name (read on first use). */
-interface JsFunctionCode { code: string; lineEnds: number[]; sites?: Map<string, JsWordSites> }
+interface JsFunctionCode { code: string; lineEnds: number[]; sites?: Map<string, JsWordSites>; lists?: Map<number, boolean> }
 
 /** A function's lines, comments blanked, and where each ends in that text (see jsFunctionCodeThrough). */
 function jsFunctionCode(fn: Node, filePath: string, context: ResolutionContext): JsFunctionCode {
@@ -16426,6 +16433,24 @@ interface LocalBindingSites {
   varDecls: number[];
   fnDecls: number[];
   arrows: number[];
+  /** Those by the name each may bind (bindingNames), or null for a text that can't be read so. */
+  names?: BindingNames | null;
+  /** Per `(`, whether it may open a parameter list (mayOpenParameterList). */
+  lists?: Map<number, boolean>;
+}
+const NO_OFFSETS: readonly number[] = [];
+
+/** Of the text's declarations, functions and arrows, those that may bind `name`, in order. */
+function bindingOffsetsOf(name: string, code: string, sites: LocalBindingSites): BindingOffsets {
+  if (!JS_BINDING_NAME.test(name)) return sites;
+  if (sites.names === undefined) sites.names = bindingNames(code, sites);
+  const { names } = sites;
+  if (!names) return sites;
+  return {
+    varDecls: names.varDecls.get(name) ?? NO_OFFSETS,
+    fnDecls: names.fnDecls.get(name) ?? NO_OFFSETS,
+    arrows: names.arrows.get(name) ?? NO_OFFSETS,
+  };
 }
 const LOCAL_BINDING_SITES = new WeakMap<ResolutionContext, Map<string, LocalBindingSites>>();
 const LOCAL_BINDING_SITES_KEEP = 16;
@@ -16480,7 +16505,7 @@ const PARAM_PART = `(?:=>|=(?!>)|[^,(){}\\[\\]<>=]|<(?=\\s)|>(?=[\\s=])|${PARAM_
 /** A TypeScript parameter property's modifiers: `constructor(private readonly store: Store)`. */
 const PARAM_MODIFIERS = '(?:(?:public|private|protected|readonly|override)\\s+)*';
 
-function localBindingPatterns(name: string, flags: string): LocalBindingPatterns {
+export function localBindingPatterns(name: string, flags: string): LocalBindingPatterns {
   const n = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return {
     // `const { name } = require('./m')` / `= await import('./m')` binds an IMPORT,
@@ -16580,8 +16605,10 @@ function enclosingOpenParen(source: string, at: number): number {
  */
 function bindsAtSites(source: string, name: string, sites: LocalBindingSites): boolean {
   const { decl, fn, param } = stickyBindingPatterns(name);
+  const own = bindingOffsetsOf(name, source, sites);
+  const lists = (sites.lists ??= new Map());
   let from = 0;
-  for (const at of sites.varDecls) {
+  for (const at of own.varDecls) {
     if (at < from) continue;
     decl.lastIndex = at;
     const m = decl.exec(source);
@@ -16589,7 +16616,7 @@ function bindsAtSites(source: string, name: string, sites: LocalBindingSites): b
     from = at + m[0].length;
     if (!IMPORT_BINDING_VALUE.test(m[1] ?? '')) return true;
   }
-  for (const at of sites.fnDecls) {
+  for (const at of own.fnDecls) {
     fn.lastIndex = at;
     if (fn.test(source)) return true;
   }
@@ -16599,11 +16626,12 @@ function bindsAtSites(source: string, name: string, sites: LocalBindingSites): b
     const open = enclosingOpenParen(source, at);
     if (open < 0 || open === tried) continue;
     tried = open;
+    if (!mayOpenParameterList(source, open, lists)) continue;
     param.lastIndex = open;
     if (param.test(source)) return true;
   }
   // `name =>`: the name ends where the whitespace before the arrow starts.
-  for (const arrow of sites.arrows) {
+  for (const arrow of own.arrows) {
     let end = arrow;
     while (end > 0 && WHITESPACE.test(source[end - 1]!)) end--;
     const start = end - name.length;
@@ -27113,13 +27141,10 @@ function resolveAwaitedCallType(
  * where a `const`/`let`/`var`, a `function`/`class` or an arrow can start.
  * Per name, the bindings jsBindingSites finds.
  */
-interface JsScopeFile {
+interface JsScopeFile extends LocalBindingSites {
   code: string;
   lineStarts: number[];
   scopes: { start: number; end: number; parent: number }[];
-  varDecls: number[];
-  fnDecls: number[];
-  arrows: number[];
   bindings: Map<string, JsBindingSite[]>;
   /** Per name, the type guards that test it (jsGuardsOf), read when first asked. */
   guards?: Map<string, JsGuard[]>;
@@ -27259,6 +27284,8 @@ function jsBindingSites(name: string, file: JsScopeFile): JsBindingSite[] {
   if (known) return known;
   const sites: JsBindingSite[] = [];
   const { code } = file;
+  const own = bindingOffsetsOf(name, code, file);
+  const lists = (file.lists ??= new Map());
   const { decl, fn, param } = stickyBindingPatterns(name);
   const blockOf = (at: number) => {
     const scope = file.scopes[jsScopeAt(file, at)]!;
@@ -27267,7 +27294,7 @@ function jsBindingSites(name: string, file: JsScopeFile): JsBindingSite[] {
   const inForHead = (at: number) => /\bfor\s*(?:await\s*)?\(\s*$/.test(code.slice(Math.max(0, at - 16), at));
   let resume = 0;
   const matched = new Set<number>();
-  for (const at of file.varDecls) {
+  for (const at of own.varDecls) {
     if (at < resume) continue;
     decl.lastIndex = at;
     const m = decl.exec(code);
@@ -27296,7 +27323,7 @@ function jsBindingSites(name: string, file: JsScopeFile): JsBindingSite[] {
     const plain = d.plain && !(d.value !== null && IMPORT_BINDING_VALUE.test(code.slice(d.value, d.value + 40)));
     sites.push({ ...blockOf(d.decl), at: d.at, kind: plain ? 'declaration' : 'other', decl: d.decl });
   }
-  for (const at of file.fnDecls) {
+  for (const at of own.fnDecls) {
     fn.lastIndex = at;
     if (fn.test(code)) sites.push({ ...blockOf(at), at, kind: 'function' });
   }
@@ -27318,19 +27345,20 @@ function jsBindingSites(name: string, file: JsScopeFile): JsBindingSite[] {
     }
     if (open === tried) continue;
     tried = open;
+    if (!mayOpenParameterList(code, open, lists)) continue;
     param.lastIndex = open;
     const m = param.exec(code);
     if (!m) continue;
     const end = open + m[0].length;
-    const own = paramName.exec(m[0]);
+    const written = paramName.exec(m[0]);
     sites.push({
       ...(code[end - 1] === '{' ? { from: end - 1, to: jsBlockEnd(code, end) } : { from: end, to: jsBodyEnd(code, end) }),
-      at: own ? open + own.index + own[0].length - name.length : at,
+      at: written ? open + written.index + written[0].length - name.length : at,
       kind: 'parameter',
     });
   }
   // `name =>`: the name ends where the whitespace before the arrow starts.
-  for (const arrow of file.arrows) {
+  for (const arrow of own.arrows) {
     let end = arrow;
     while (end > 0 && WHITESPACE.test(code[end - 1]!)) end--;
     const start = end - name.length;

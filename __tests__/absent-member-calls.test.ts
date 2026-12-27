@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -115,6 +115,38 @@ describe('A call of a member no node is named (#2829)', () => {
       // Dropped with the other caches, as nodes may change after.
       resolver.clearCaches();
       expect(context.isAbsentName?.('absent')).toBe(false);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('asks the database for no name it knows no node has', () => {
+    const dir = tempDir();
+    const db = DatabaseConnection.initialize(path.join(dir, 'reads.db'));
+    try {
+      const queries = new QueryBuilder(db.getDb());
+      const node = (name: string): Node => ({
+        id: `method:S::${name}`, kind: 'method', name, qualifiedName: `S::${name}`, filePath: 'service.ts',
+        language: 'typescript', startLine: 1, endLine: 2, startColumn: 0, endColumn: 0, updatedAt: Date.now(),
+      });
+      queries.insertNodes([node('known')]);
+      const resolver = createResolver(dir, queries);
+      const context = resolver.getResolutionContext();
+      const reads = vi.spyOn(queries, 'getNodesByName');
+
+      // Not loaded yet: the database answers.
+      expect(context.getNodesByName('early')).toEqual([]);
+      expect(reads).toHaveBeenCalledTimes(1);
+      resolver.warmCaches();
+      for (let i = 0; i < 100; i++) expect(context.getNodesByName(`absent${i}`)).toEqual([]);
+      expect(reads).toHaveBeenCalledTimes(1);
+      expect(context.getNodesByName('known').map((n) => n.id)).toEqual(['method:S::known']);
+
+      // A node added after a clear is found.
+      resolver.clearCaches();
+      queries.insertNodes([node('absent1')]);
+      resolver.warmCaches();
+      expect(context.getNodesByName('absent1')).toHaveLength(1);
     } finally {
       db.close();
     }

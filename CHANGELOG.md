@@ -11,6 +11,22 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.1.7
+
+### New Features
+
+- Indexing JavaScript, TypeScript and Python projects takes less time: working out what each call and import refers to does less repeated reading, and names your project never defines no longer cost a database lookup.
+
+### Fixes
+
+- History now includes every kind of Codex shell command, and errors and commits from tool results Claude Code stores in parts. Run `nervura history index` once to pick them up.
+- Refreshing history no longer reads other projects' unchanged transcripts again.
+- On Node.js older than 22.15, Nervura now says which version it needs instead of failing later. The plugin brings its own Node.js.
+
+### Security
+
+- Saved summaries and history now also mask Google, GitLab, npm, Hugging Face, Slack app and SendGrid keys, and passwords given to `curl`, `mysql` and `sshpass`. Run `nervura history index` to mask history you imported earlier. Saved summaries keep their text until newer sessions replace them.
+
 ## 0.1.6
 
 ### Automatic history refresh

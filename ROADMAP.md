@@ -30,9 +30,10 @@
    that edit code, a second model, and Codex.
 4. **Windows.** The engine has Windows code from CodeGraph, but the plugin's launcher is macOS and Linux only. <!-- rebrand-keep -->
 
-## Before the first release
+## Open release work
 
-- Run [`.github/workflows/release.yml`](.github/workflows/release.yml) (which builds the four platform Rust kernels and bundles, pins `plugin/runtime.sha256`, attests provenance, and creates a draft GitHub Release) to cut `v0.1.0`.
+- Release with [`.github/workflows/release.yml`](.github/workflows/release.yml), as [BUNDLING.md](BUNDLING.md#release-the-plugin) says. Releases up to 0.1.6 were built by hand and have no provenance.
+- Measure history search, decisions and automatic recall against plain text search. They shipped in 0.1.3 to 0.1.5 without it.
 - Have that workflow publish a patch release when a security update that ships in the bundle is merged. Until then such a fix
   reaches `main` by itself, but users only with the next release.
 - Make a tool call through the plugin in Codex and in Antigravity, signed in.

@@ -36,13 +36,31 @@ const storeOf = (repository: string): string => {
   return path.join(nervuraHome(), 'sessions', `${path.basename(repository).replace(/[^\w.-]/g, '_')}-${id}.jsonl`);
 };
 
+// The arguments between a program and its password. A `;`, `|` or `&` ends the command unless it is quoted.
+// Bounded: a text can repeat the program's name.
+const ARGUMENTS = String.raw`\s(?:(?:"[^"]{0,300}"|'[^']{0,300}'|\\\r?\n|[^\n|;&"']){0,300}?\s)?`;
+const CURL_USER = new RegExp(
+  String.raw`\b(curl${ARGUMENTS}(?:-[A-Za-z]{0,8}u|--user)[\s=]{0,4})` +
+    String.raw`(?:"([^\s:"]{1,200}:)[^"\n]+|'([^\s:']{1,200}:)[^'\n]+|([^\s:"']{1,200}:)(?:"[^"\n]+"|'[^'\n]+'|[^\s"']+))`,
+  'g',
+);
+const MYSQL_PASSWORD = new RegExp(
+  String.raw`\b((?:mysql|mysqldump|mysqladmin|mariadb)${ARGUMENTS}-p|sshpass\s+-p\s*)(?:"[^"\n]+"|'[^'\n]+'|[^\s"']+)`,
+  'g',
+);
+
 /** Remove common credential assignments and high-confidence token formats. */
 export function redactSecrets(text: string): string {
   return text
     .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, '[redacted]')
     .replace(/(--(?:password|token|secret|api-key)\s+)(?:"[^"]*"|'[^']*'|\S+)/gi, '$1[redacted]')
     .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[redacted]')
-    .replace(/\b(?:sk-[A-Za-z0-9_-]{16,}|(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{12,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|(?:AKIA|ASIA)[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,})\b/g, '[redacted]')
+    .replace(/\b(?:sk-[A-Za-z0-9_-]{16,}|(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{12,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|(?:AKIA|ASIA)[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|xapp-\d[A-Za-z0-9-]{9,}|npm_[A-Za-z0-9]{36}|hf_[A-Za-z0-9]{30,})\b/g, '[redacted]')
+    .replace(/\b(?:AIza[A-Za-z0-9_-]{35}|glpat-[A-Za-z0-9_.-]{20,}|SG\.[A-Za-z0-9_-]{16,64}\.[A-Za-z0-9_-]{16,})/g, '[redacted]')
+    // Passwords given as arguments, on the command's own line or after a `\` at its end.
+    .replace(CURL_USER, (_full, lead: string, double?: string, single?: string, bare?: string) =>
+      `${lead}${double ? `"${double}` : single ? `'${single}` : bare}[redacted]`)
+    .replace(MYSQL_PASSWORD, '$1[redacted]')
     .replace(/\b(Bearer)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '$1 [redacted]')
     .replace(/\b(Authorization\s*[:=]\s*["']?Basic)\s+([A-Za-z0-9+/=-]{8,})/gi, (full, prefix: string, tok: string) =>
       /[A-Z0-9+/=]/.test(tok) ? `${prefix} [redacted]` : full)

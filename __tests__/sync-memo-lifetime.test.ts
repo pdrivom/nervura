@@ -289,3 +289,31 @@ export const homeRoutes: Route[] = [{ path: 'home', component: HomeComponent }];
     expect(state).toEqual(full);
   }, 120_000);
 });
+
+it('resolves what another process stored and never resolved, by names newer than its own', async () => {
+  const files = {
+    'p/Existing.java': 'package p;\npublic class Existing {\n  public static void run() {}\n}\n',
+    'p/Other.java': 'package p;\npublic class Other {\n  public static void run() {}\n}\n',
+  };
+  const added = {
+    'p/Fresh.java': 'package p;\npublic class Fresh {\n  public static void run() {}\n}\n',
+    'p/Caller.java': 'package p;\npublic class Caller {\n  void m() {\n    Fresh.run();\n  }\n}\n',
+  };
+  const root = tempRoot();
+  write(root, files);
+  const server = await index(root);
+
+  // Another process stores the new files and stops before it resolves them.
+  write(root, added);
+  const other = await CodeGraph.open(root);
+  graphs.push(other);
+  (other as any).resolver.runPostExtract = () => {
+    throw new Error('stopped');
+  };
+  await other.sync().catch(() => undefined);
+
+  await server.sync();
+  const full = tempRoot();
+  write(full, { ...files, ...added });
+  expect(stateOf(root, server)).toEqual(stateOf(full, await index(full)));
+});

@@ -50,7 +50,7 @@ function graphOf(dist, project) {
   try {
     cpSync(project, dir, { recursive: true, filter: (source) => !SKIPPED.test(source.slice(project.length)) });
     const started = Date.now();
-    const indexed = spawnSync(process.execPath, ['-e', INDEX, dist, dir], { env, encoding: 'utf8' });
+    const indexed = spawnSync(process.execPath, ['--liftoff-only', '-e', INDEX, dist, dir], { env, encoding: 'utf8' });
     const seconds = (Date.now() - started) / 1000;
     if (indexed.status !== 0) throw new Error(`indexing with ${dist} failed:\n${indexed.stderr}`);
     // To a file: the dump of a large project is longer than a string can be.
