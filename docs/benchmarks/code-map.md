@@ -1,7 +1,10 @@
 # Code map against plain search
 
-Does the one-screen map make a broad question about a project cheaper than plain search? This part was written and
-committed before the first run.
+**Result, 28 December 2026: the map did not pass.** It cost 2.0% more than plain search (95% range -9.4% to +14.2%), and no agent
+asked for it unprompted. See [Results](#results).
+
+Does the one-screen map make a broad question about a project cheaper than plain search? The method and the
+rule were written and committed before the first run.
 
 ## Method
 
@@ -58,3 +61,39 @@ whether it helps an agent that does ask: Nervura before the map and with it, whe
 nervura_explore for an overview of the project." Four runs each, mixed in with the others. **They do not count for the rule**,
 because nobody using Nervura writes that sentence. If agents do not see the map in the first test, a lower cost there is not
 the map's doing and does not pass the rule.
+
+## Results
+
+200 runs, all finished, every Nervura server connected. They cost $9.57, and $12.67 with everything left out. Each figure is
+the sum of the ten questions' medians, priced by the rule in side-by-side.md.
+
+| Setup | Cost | Against plain search, 95% range | Tool calls | Facts | Used Nervura | Saw the map |
+|---|---|---|---|---|---|---|
+| Plain search | $0.532 | | 42.5 | 100% | | |
+| Nervura before the map | $0.550 | +3.5% (-7.3 to +14.8) | 36.5 | 99.3% | 18 of 40 | |
+| Nervura with the map | $0.543 | +2.0% (-9.4 to +14.2) | 37 | 99.8% | 18 of 40 | **0 of 40** |
+| *Told to ask:* before the map | $0.406 | -23.7% (-30.6 to -10.8) | 31 | 100% | 40 of 40 | |
+| *Told to ask:* with the map | $0.370 | -30.4% (-37.7 to -19.1) | 25.5 | 99.4% | 40 of 40 | 14 of 40 |
+
+As billed, the map's setup cost 5.5% more than plain search (-8.4 to +16.8).
+
+- **Rule 1, cost: not met.** The cost was not below plain search's.
+- **Rule 2, facts: met.** 99.8% against 100%.
+
+### What it shows
+
+- **Agents do not ask for the map.** They began by listing files. When they used Nervura it was to follow named functions.
+- **Told to ask, agents spent less, but most of that is not the map's doing.** The old build saved nearly as much. With the map
+  the cost was 8.8% lower than that, and the range, -21.3% to +3.4%, includes zero.
+- **Even then most questions missed the map.** Agents wrote "project overview: main entry point, crates, and architecture" or
+  "main packages, entry points, and architecture of django", and one word outside the map's list is enough to miss it. Others
+  added class names or parts such as "controllers, repositories", and got the usual answer, as intended.
+
+### Limits
+
+- One model, five projects, four runs for each cell. The facts were easy: nearly every answer had them all. Five answers were read and
+  no wrong statement was found in the parts checked. The rest were scored by the list alone.
+- A command was refused in 9 plain, 7 and 11 unprompted Nervura, 9 told-to-ask runs before the map and none with it. That favours
+  the last row a little.
+- The Mac was busy, so times are not compared. A question naming `main.ts` took Nervura over a minute on VS Code, in both builds.
+- Nervura's tool was in the agent's list from the start. A host that loads tools only when searched for may see it used less.
