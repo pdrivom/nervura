@@ -173,3 +173,33 @@ call to it: `make_hashable` in Django and `lookupCommand` in Redis. A script che
 - "Evened out" prices the fixed start of a session as read from the cache, as `docs/benchmarks/side-by-side.md` does.
 
 The notes are therefore unproven. The case still to test is a task that does not mention the callers.
+
+## Second pilot, 28 December 2026
+
+The case left open above: four requests that change a function and do not mention its callers. Three setups, three runs each,
+36 runs of Claude Sonnet 5.5, two at a time, $1.55 in all. The tasks and checks were fixed before the first run.
+
+| Setup | Correct | Average cost, as billed | Average cost, caching evened out |
+|---|---|---|---|
+| Plain search | 12 of 12 | $0.042 | $0.039 |
+| Nervura, change impact off | 12 of 12 | $0.040 | $0.037 |
+| Nervura, change impact on | 12 of 12 | $0.047 | $0.041 |
+
+| Task (average as billed) | Plain | Off | On |
+|---|---|---|---|
+| Django `validate_file_name`: a default removed | $0.029 | $0.029 | $0.046 |
+| Django `redirect_to_login`: two inputs made keyword-only | $0.039 | $0.044 | $0.051 |
+| Redis `killRDBChild`: an input added | $0.057 | $0.045 | $0.044 |
+| Redis `sendChildCowInfo`: an input removed | $0.044 | $0.041 | $0.049 |
+
+- **No saving, and no mistake prevented.** All 36 agents searched for the callers before their first edit without being told
+  to, also after a note had already counted them.
+- With the notes on, a run cost 12% more than plain search as billed, and 5% more with caching evened out.
+- The notes were shown in nine of the twelve runs that had them on. The other three were `redirect_to_login`.
+- **A gap in the check after an edit:** it says nothing when an optional input becomes keyword-only, though calls that give
+  it by position break. Four of seven did here. It is not fixed.
+- Limits: one model, small well-named functions that are easy to grep, two projects, and agents told not to run tests. A
+  weaker model, or callers that a text search does not find, was not tested.
+
+By the rule in the goal, change impact on reads and edits does not ship. The ranking of tests in `impact` and `affected` was not
+part of either pilot.
