@@ -54,6 +54,17 @@ const BROAD = [
   new RegExp(`\\bwhere does (?:this|the|our|my) ${PROJECT} (?:start|begin)\\b`),
 ];
 
+/**
+ * A question that opens by saying it wants the project ("project overview:
+ * main entry point, crates"). After that opening these ordinary kinds of parts
+ * name no code, and neither does the project's own name.
+ */
+const OPENS_BROAD = new RegExp(`^\\s*(?:${PROJECT} (?:architecture )?overview|overview of (?:the|this) ${PROJECT}(?: architecture)?)\\s*[:,]`, 'i');
+const KINDS = new Set((
+  'crate crates layer layers core root library libraries service services controller controllers route routes handler handlers '
+  + 'model models entity entities repositories view views command commands class classes type types'
+).split(' '));
+
 /** Beside one of these, the project's own name stands for the project. */
 const TAKES_A_PROJECT_NAME = /\b(?:architecture|overview|organi[sz]ed|structured?)\b/;
 
@@ -97,9 +108,10 @@ export function isBroadQuestion(query: string, project: AskedProject): boolean {
   if (written.some((word) => splitIdentifierSegments(word).length > 1) || namesSomething(written, projectName)) return false;
 
   let words = written.map((word) => word.toLowerCase());
-  const known = (word: string) => ASKING.has(word) || SUBJECT.has(word);
+  const opensBroad = OPENS_BROAD.test(query);
+  const known = (word: string) => ASKING.has(word) || SUBJECT.has(word) || (opensBroad && KINDS.has(word));
   if (!known(projectName) && words.includes(projectName)) {
-    if (!TAKES_A_PROJECT_NAME.test(words.join(' ')) || namesFor([projectName]).some((name) => project.defines(name))) return false;
+    if (!opensBroad && (!TAKES_A_PROJECT_NAME.test(words.join(' ')) || namesFor([projectName]).some((name) => project.defines(name)))) return false;
     words = words.map((word) => (word === projectName ? 'project' : word));
   }
   if (!words.every(known)) return false;

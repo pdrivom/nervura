@@ -248,3 +248,40 @@ describe('isBroadQuestion', () => {
     expect(ask('where does redis start', [], 'redis')).toBe(false);
   });
 });
+
+// Written by agents in the benchmark (docs/benchmarks/code-map.md) when told to ask for an overview.
+describe('a question that opens by asking for a project overview', () => {
+  it.each([
+    'project overview: main entry point, crates, and architecture',
+    'project overview: architecture, main entry point, main crates',
+    'project overview: architecture, main entry points, core modules',
+    'project overview: main entry points and architecture layers',
+    'project overview: main application entry point, controllers, entities, repositories',
+    'project architecture overview: main entry point, controllers, repositories, models',
+    'overview of the project: main services and routes',
+  ])('may list ordinary kinds of parts: %s', (query) => {
+    expect(ask(query)).toBe(true);
+  });
+
+  it('may use the name of the project, even one the index defines', () => {
+    expect(ask('project overview: main packages, entry points, and architecture of django', ['django'], 'django')).toBe(true);
+    expect(ask('project overview: main entry point, crates, and how ripgrep is organised', ['ripgrep'], 'ripgrep')).toBe(true);
+  });
+
+  it.each([
+    'overview of the project: Engine, Context, RouterGroup, main entry points',
+    'project overview: main entry points, Engine, Context, RouterGroup, how requests flow',
+    'project overview: main entry points and architecture layers (src/vs/base, platform, editor)',
+    'project overview: main entry points, architecture layers, workbench, extensions',
+    'project overview: authentication',
+    'project overview: gin.go',
+    'project overview crates HiArgs',
+  ])('keeps its usual answer when it names code or a feature: %s', (query) => {
+    expect(ask(query)).toBe(false);
+  });
+
+  it.each(['controllers overview', 'models architecture', 'overview of the controllers', 'architecture of the services', 'core architecture',
+    'layers', 'routes overview', 'overview of the project controllers'])('needs that opening for those words: %s', (query) => {
+    expect(ask(query)).toBe(false);
+  });
+});
