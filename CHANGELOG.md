@@ -14,6 +14,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### New Features
 
 - `nervura history auto status` now shows, for Claude Code and Codex, when a finished turn was last seen and imported, what is still waiting and why. It also answers while history is being indexed. (#19)
+- `nervura impact` now shows who uses a symbol directly, the five closest tests and a count of the rest. In a long list, the users that most other code depends on come first. `--all` lists every affected symbol, as before.
+- `nervura affected` now shows the five closest tests and counts the rest. `--all` lists every one. `--quiet` and `--json` still give all of them, now with the closest first.
 - Ask `nervura_explore` or `nervura explore` a broad question, such as "project architecture overview" or "where do I start", and it answers with a map that fits one screen: the main folders, what each says it does and in which file, which folders it uses, and the files to start from. It says when a folder has no description and what it left out. Agents are told to ask for it before they list files, and a question that starts with "project overview:" may go on to name kinds of parts, such as crates or controllers. Questions about specific code get the same answers as before.
 
 ### Fixes

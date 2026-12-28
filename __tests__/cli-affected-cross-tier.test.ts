@@ -74,7 +74,7 @@ describe('nervura affected — links across a process boundary (#3320)', () => {
   });
 
   it('follows the client call to the route again with --cross-tier', () => {
-    expect(affected(root, 'server/routes.js', '--cross-tier')).toEqual(['client/api.test.js', 'server/routes.test.js']);
+    expect(affected(root, 'server/routes.js', '--cross-tier')).toEqual(['server/routes.test.js', 'client/api.test.js']);
   });
 
   it('keeps the library call\'s answer unless asked to skip tiers', async () => {
