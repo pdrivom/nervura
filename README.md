@@ -159,112 +159,29 @@ Recall does not run models, scan transcripts for import or run earlier commands.
 
 ## Measured
 
-Every figure is for Claude Sonnet 5.5 in Claude Code on one Apple silicon Mac, with public repositories. We ran every tool ourselves. The code graph and the notes are measured apart, then together. [Method, every task, the spread and the limits](docs/benchmarks/side-by-side.md).
+### How much context does a caller lookup save?
 
-### Code graph: short tasks
+On 32 caller questions in Gin, Django and Redis, Nervura returned **416 of 432 expected caller names** in 8,807 tokens. Graphify returned 427 in 12,053 tokens. Only code-review-graph returned all 432, in 260,656 tokens.
 
-Ten questions, four runs each. The table adds up the medians.
+For a closer comparison, keep only questions where **both** tools returned every expected name. Each row covers a different subset.
 
-| | Cost | Tokens | Tool calls |
-|---|---|---|---|
-| **Nervura (updated)** | **$0.269** | **446,000** | **28.0** |
-| Graphify 0.9.133 | $0.341 | 668,000 | 36 |
-| Nervura (earlier build) | $0.347 | 564,000 | 35.5 |
-| Plain text search | $0.444 | 661,000 | 51.5 |
-| CodeGraph 1.6.7 <!-- rebrand-keep --> | $0.455 | 728,000 | 29 |
-| Graphicle 0.1.27 | $0.495 | 777,000 | 54 |
-| codebase-memory-mcp 0.13.0 | $0.540 | 821,000 | 49 |
-| code-review-graph 2.4.0 | $0.542 | 807,000 | 60 |
-| SpannerCG 0.1.19 | $0.605 | 875,000 | 36.5 |
+| Compared with | Shared complete answers | Nervura tokens | Other tokens | Fewer tokens |
+| --- | ---: | ---: | ---: | ---: |
+| git grep -p | 20 | 4,627 | 16,957 | 72.7% |
+| Graphify | 27 | 7,171 | 10,101 | 29.0% |
+| SpannerCG, local | 11 | 1,978 | 56,112 | 96.5% |
 
-The updated Nervura build (26 December, compact outlines and callee summaries) ran afterwards on the same fixed tasks: **$0.269** (95% range -30% to -9% against the earlier Nervura build, -21% against Graphify, -39% against plain search), beating Graphify on all three flow tasks ($0.148 against $0.168) with 100% of expected functions found.
+These are **tool reply tokens** measured locally. We checked names in the results. We did not grade agent answers or measure whole-session savings. On eight short questions both tools covered, Nervura used 5.1% more tokens than git grep. Graphify returned less text on the 12 sequence turns both covered.
 
-### Code graph: long sessions
+### Does it remember the right lesson?
 
-Twelve questions in one session, on Redis and on ripgrep, three sessions each. The cost adds up the two medians.
+We gave Nervura 500 project notes, then asked about 12 policies. It supplied all 12 IDs in an average of **548 tokens per case**, including session startup. Loading every note took 7,425 tokens, so selective recall used **92.6% fewer**. When we replaced one word with a synonym, recall fell to **4 of 12**. Searching for the exact two-word key took just 15 tokens when we already knew it. In a separate code test, Nervura returned all eight relevant function notes and flagged all three changed functions for review.
 
-| | Cost | Tokens | Tool calls |
-|---|---|---|---|
-| **Graphify** | **$1.68** | **3.35 M** | **71** |
-| Nervura (earlier build) | $1.98 | 3.55 M | 89 |
-| Graphicle | $2.44 | 4.29 M | 121 |
-| codebase-memory-mcp | $2.47 | 4.47 M | 111 |
-| SpannerCG | $2.76 | 4.12 M | 98 |
-| Plain text search | $2.83 | 4.45 M | 166 |
-| code-review-graph | $2.86 | 4.49 M | 149 |
-| CodeGraph <!-- rebrand-keep --> | $3.08 | 4.16 M | 86 |
+### How heavy is the index?
 
-We ran Nervura and Graphify again side by side in a folder without spaces, five sessions each: Graphify **$1.62**, earlier Nervura **$1.79**. With the compact outlines and callee summaries (26 December, five sessions each), Nervura reached **$1.58** (Redis $0.761, ripgrep $0.819; overlapping ranges, 97.9% median / 98.7% mean recall on ripgrep). Gortex 0.64.14 was measured separately: $3.09.
+Nervura’s indexes were **45–59% smaller than SpannerCG’s** across five checkouts. SpannerCG built all five faster. Graphify produced smaller indexes on Svelte and Excalidraw and used less peak process memory wherever it finished. In an Express edit test, Nervura and ripgrep both found all five new caller names immediately. Their median replies took 346 ms and 11 ms respectively.
 
-### Index size and first build
-
-| Repository | Nervura | CodeGraph <!-- rebrand-keep --> | SpannerCG | code-review-graph | Graphicle |
-|---|---|---|---|---|---|
-| Elk | 5 MB, 1.1 s | 8 MB, 0.9 s | 7 MB, **0.6 s** | 12 MB, 0.9 s | 41 MB, 2.1 s |
-| Svelte | **8 MB**, 1.7 s | 16 MB, 1.7 s | 15 MB, **1.0 s** | 29 MB, 1.7 s | 56 MB, 2.0 s |
-| Excalidraw | 32 MB, 5.0 s | 74 MB, 4.9 s | 76 MB, **3.4 s** | 250 MB, 16.2 s | 268 MB, 13.5 s |
-| Go standard library | **71 MB**, 6.7 s | 155 MB, **6.6 s** | 144 MB, 7.4 s | 340 MB, 12.0 s | 513 MB, 15.9 s |
-| Django | **93 MB**, 11.0 s | 186 MB, 11.7 s | 167 MB, **7.3 s** | 641 MB, 29.1 s | 872 MB, 25.2 s |
-
-Graphify's index was measured for size only: smaller than Nervura's on Elk (4.7 against 5.1 MB) and Excalidraw (17 against 32 MB), larger on Svelte and Go.
-
-Re-timed against SpannerCG on AC power (26 December, 3 alternating builds each):
-
-| Repository | Nervura | SpannerCG | Wall ratio |
-|---|---|---|---|
-| Elk | **3.8 MB**, 2.22 s | 7.0 MB, **1.51 s** | 1.47× |
-| Svelte | **6.7 MB**, 2.02 s | 14.4 MB, **1.06 s** | 1.91× |
-| Excalidraw | **29.2 MB**, 7.57 s | 72.1 MB, **5.10 s** | 1.48× |
-| Go standard library | **66.7 MB**, 10.38 s | 137.3 MB, **8.51 s** | 1.22× |
-| Django | **87.8 MB**, 17.04 s | 159.6 MB, **12.79 s** | 1.33× |
-
-### Notes
-
-500 lessons in store, twelve tasks with a known mistake, three runs each.
-
-| | Mistakes avoided | Cost of a task |
-|---|---|---|
-| **Nervura** | **34 of 36** | **$0.0198** |
-| **Project file** with every lesson | **34 of 36** | $0.0239 |
-| Claude Code's own memory | 30 of 36 | $0.0206 |
-| Nervura (earlier build) | 30 of 36 | $0.0215 |
-| agentmemory | 22 of 36 | $0.0276 |
-| ECX | 21 of 36 | $0.0226 |
-| beads 1.4.2 | 17 of 36 | $0.0237 |
-| claude-mem, without its background agent | 7 of 36 | $0.0256 |
-| MemPalace | 6 of 36 | $0.0218 |
-| ai-memory 3.8.2 | 6 of 36 | $0.0241 |
-| basic-memory | 3 of 36 | $0.0220 |
-| Gortex | 3 of 36 | $0.0566 |
-| No notes | 3 of 36 | $0.0208 |
-
-The updated Nervura build (re-run after adding prompt-matched project notes and partial-pattern grep lookup) ties the project file at 34 of 36 while costing 17% less ($0.0198 against $0.0239, 12,367 start tokens against 29,094); earlier it had 30 of 36 at $0.0215. `beads 1.4.2` and `ai-memory 3.8.2` ran afterwards on the same fixed tasks. In an earlier test with 40 notes, Nervura avoided 66 of 66 mistakes and a project file 63 of 66.
-
-**When nobody asks the agent to save a lesson,** agentmemory avoided 8 of 10 mistakes ($0.0501). Nervura's local redacted `Stop` summaries avoided 6 of 10 ($0.0491, up from 0 of 10 and 1 short of our 7 of 10 rule, with no model calls and no project files). `beads`, `ai-memory` and the other five setups avoided none.
-
-### Code graph and notes together
-
-Ten changes to the Go standard library, eight of which need a lesson from earlier work. 250 lessons in store, three runs each.
-
-| | Tasks that need a lesson, solved | Cost of a task |
-|---|---|---|
-| **Nervura with notes** | **20 of 24** | $0.0446 |
-| **Graphify + project file** | 19 of 24 | **$0.0440** |
-| Nervura with notes (earlier build) | 17 of 24 | $0.0465 |
-| Graphify + Claude Code's own memory | 8 of 24 | $0.0549 |
-| Nervura without notes | 0 of 24 | $0.0519 |
-| Gortex | 0 of 24 | $0.1069 |
-
-The updated Nervura build (re-run after adding caller notes and plain-function disambiguation) beats Graphify + project file on the official count (20 against 19 of 24) and ties at 24 of 24 with two strict graders corrected for every setup, at essentially the same cost ($0.0446 against $0.0440).
-
-### Where Nervura loses
-
-- **SpannerCG** builds its index faster on all five repositories (1.22–1.91× wall time on AC power), though Nervura's index is about half the size.
-- **Graphify's** index is smaller on Elk and Excalidraw, and its long-session cost range still overlaps Nervura's ($1.62 against $1.58).
-- **CodeGraph** used 29 tool calls on short tasks against the earlier Nervura build (35.5); the updated Nervura build uses 28.0. <!-- rebrand-keep -->
-- **agentmemory** avoids more mistakes when nobody asks to save (8 of 10 against 6 of 10).
-
-Not tested: Serena, GitNexus, Understand-Anything (builds its graph with a multi-agent LLM pipeline) and Claude Context for code; mem0, Hindsight, cognee, supermemory and OpenViking for memory.
+[See all local comparisons](docs/benchmarks/side-by-side.md), including the [questions and misses](docs/benchmarks/retrieval.csv), [build measurements](docs/benchmarks/indexing.csv), [memory lookups](docs/benchmarks/memory.csv), [project maps](docs/benchmarks/code-map.md) and limits of each test.
 
 ## Uninstall
 
@@ -304,7 +221,7 @@ Everything Nervura stores is in `~/.nervura/`, one index for each checkout and o
 
 ## Where it is going
 
-Next is closing the gap with Graphify in long sessions, and improving unasked session summaries toward `agentmemory`. Details and the rules we hold ourselves to are in [ROADMAP.md](ROADMAP.md).
+We want fewer missed callers, faster first builds, lower peak memory and useful recall even when the prompt uses different words from the note. [The roadmap](ROADMAP.md) explains how we’ll test those goals.
 
 ## Privacy
 
