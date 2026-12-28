@@ -40,4 +40,8 @@ Twelve pilot runs on gin and Petclinic cost $0.80 and are left out. Nervura's se
 option that keeps other servers out also blocked the one in the plugin. The server is now named to Claude Code directly, with
 the same command. Claude Code's own memory is off, its version is fixed at 2.1.358, and `git ls-files`, `grep`, `rg`, `sort`,
 `cut` and `tr` are allowed in every setup, because a harmless listing had been refused in all of them. The questions, the facts
-and the rule are as they were. The $0.80 counts toward the $20.
+and the rule are as they were.
+
+A second pilot of twelve runs, on gin and ripgrep, cost $0.61 and is left out too. The setup had turned off the background
+server that Nervura's sessions share, so two runs on one project competed for its index and the server failed in 4 of 8 runs.
+It is now on, as in the plugin, and each build has its own home folder. The two pilots' $1.41 counts toward the $20.
