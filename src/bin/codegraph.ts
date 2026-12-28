@@ -2792,6 +2792,10 @@ for (const direction of ['callers', 'callees'] as const) {
     });
 }
 
+/** Users of a symbol, and tests, that `impact` and `affected` print before they count the rest. */
+const CLI_IMPACT_USERS_SHOWN = 20;
+const CLI_TESTS_SHOWN = 5;
+
 /**
  * codegraph impact <symbol> — one blast radius per distinct definition.
  */
@@ -2801,8 +2805,9 @@ program
   .option('-p, --path <path>', 'Project path')
   .option('-f, --file <path>', 'Narrow definitions by file path or suffix (no match: show all with a note)')
   .option('-d, --depth <number>', 'Traversal depth', '2')
+  .option('-a, --all', 'List every affected symbol, not only the direct ones')
   .option('-j, --json', 'Output as JSON')
-  .action(async (symbol: string, options: { path?: string; file?: string; depth?: string; json?: boolean }) => {
+  .action(async (symbol: string, options: { path?: string; file?: string; depth?: string; all?: boolean; json?: boolean }) => {
     const projectPath = resolveProjectPath(options.path);
 
     try {
@@ -2844,6 +2849,10 @@ program
           ...collected.flatMap(({ nodes }) => [...nodes.values()].map((node) => node.filePath)),
         ]);
         warnChangedOnDisk(changedOnDisk, options.json);
+        const { closestTests } = await import('../graph/closest-tests');
+        // A test of a class calls its methods.
+        const withMembers = (group: readonly Node[]) => [...new Map(group.flatMap((node) => [node, ...cg.getChildren(node.id)]).map((node) => [node.id, node])).values()];
+        const testsOf = (group: readonly Node[]) => closestTests(cg, withMembers(group), Infinity);
 
         if (options.json) {
           const unionNodes = new Map<string, Node>();
@@ -2857,6 +2866,7 @@ program
               edgeCount: edges.size,
               ...(truncated ? { truncated } : {}),
               affected: [...nodes.values()].map((node) => ({ id: node.id, ...cliNode(node) })),
+              closestTests: testsOf(group).files,
               edges: [...edges.values()],
             };
           });
@@ -2881,12 +2891,22 @@ program
           if (ambiguous) {
             console.log(chalk.bold(`\nImpact of changing "${symbol}" — ${groups.length} distinct definitions (each with its own blast radius; narrow with --file):`));
           }
-          for (const { group, nodes } of collected) {
+          for (const { group, nodes: affectedNodes, edges } of collected) {
+            let nodes = affectedNodes;
             if (ambiguous) {
               console.log(chalk.bold(`\n${describeSymbolNode(group[0]!)} — ${nodes.size} affected symbols:\n`));
             } else {
               console.log(chalk.bold(`\nImpact of changing "${symbol}" — ${nodes.size} affected symbols:\n`));
               console.log(chalk.dim(describeSymbolNode(group[0]!)));
+            }
+            let moreUsers = 0;
+            if (!options.all) {
+              const changed = new Set(withMembers(group).map((node) => node.id));
+              const users = [...new Set([...edges.values()].filter((edge) => edge.kind !== 'contains' && changed.has(edge.target) && !changed.has(edge.source)).map((edge) => edge.source))]
+                .flatMap((id) => nodes.get(id) ?? []).filter((node) => node.kind !== 'file' && !isTestPath(node.filePath));
+              nodes = new Map(users.slice(0, CLI_IMPACT_USERS_SHOWN).map((node) => [node.id, node]));
+              moreUsers = users.length - nodes.size;
+              console.log(users.length > 0 ? `\nUsed directly in ${users.length} place${users.length === 1 ? '' : 's'}:` : '\nNo direct use found outside tests.');
             }
             const byFile = new Map<string, Node[]>();
             for (const node of nodes.values()) {
@@ -2902,7 +2922,16 @@ program
               }
               console.log();
             }
+            if (!options.all) {
+              if (moreUsers > 0) console.log(`  +${moreUsers} more\n`);
+              const { files: tests, open } = testsOf(group);
+              console.log(tests.length > 0 ? `Closest tests (${tests.length}${open ? ' or more' : ''}):` : 'No test found that reaches it.');
+              for (const test of tests.slice(0, CLI_TESTS_SHOWN)) console.log(`  ${chalk.cyan(test)}`);
+              if (tests.length > CLI_TESTS_SHOWN) console.log(`  +${tests.length - CLI_TESTS_SHOWN} more`);
+              console.log();
+            }
           }
+          if (!options.all) info('--all lists every affected symbol, tests included.');
           if (truncated) warn('Result truncated at the safety limit. Narrow it with --file or a smaller --depth.');
         }
       } finally {
@@ -3073,9 +3102,10 @@ program
   .option('-d, --depth <number>', 'Max dependency traversal depth', '5')
   .option('-f, --filter <glob>', 'Glob for the files that count as tests, matched against the whole name: "*_test.go" matches the file name at any depth, "e2e/*.spec.ts" that folder at any depth, "/tests/**/*.py" from the project root only')
   .option('-j, --json', 'Output as JSON')
-  .option('-q, --quiet', 'Only output file paths, no decoration')
+  .option('-a, --all', 'List every affected test, not only the closest')
+  .option('-q, --quiet', 'Only output file paths, every one, no decoration')
   .option('--cross-tier', "Also follow links across a process boundary: a client's HTTP call to its server's route, a queue job to its consumer, an event to its handler")
-  .action(async (fileArgs: string[], options: { path?: string; stdin?: boolean; depth?: string; filter?: string; json?: boolean; quiet?: boolean; crossTier?: boolean }) => {
+  .action(async (fileArgs: string[], options: { path?: string; stdin?: boolean; depth?: string; filter?: string; json?: boolean; all?: boolean; quiet?: boolean; crossTier?: boolean }) => {
     const projectPath = resolveProjectPath(options.path);
 
     try {
@@ -3132,13 +3162,14 @@ program
       }
 
       // BFS to find all transitive dependents of changed files, filtered to test files
-      const affectedTests = new Set<string>();
+      const affectedTests = new Map<string, number>();
+      const reach = (file: string, distance: number) => affectedTests.set(file, Math.min(distance, affectedTests.get(file) ?? Infinity));
       const allDependents = new Set<string>();
 
       for (const file of changedFiles) {
         // If the changed file is itself a test file, include it
         if (isTestFile(file)) {
-          affectedTests.add(file);
+          reach(file, 0);
           continue;
         }
 
@@ -3160,7 +3191,7 @@ program
             allDependents.add(dep);
 
             if (isTestFile(dep)) {
-              affectedTests.add(dep);
+              reach(dep, current.depth + 1);
             } else {
               queue.push({ file: dep, depth: current.depth + 1 });
             }
@@ -3168,7 +3199,8 @@ program
         }
       }
 
-      const sortedTests = Array.from(affectedTests).sort();
+      const { rankTestFiles } = await import('../graph/closest-tests');
+      const sortedTests = rankTestFiles(cg, changedFiles, affectedTests);
 
       // Output
       if (options.json) {
@@ -3183,10 +3215,12 @@ program
         if (sortedTests.length === 0) {
           info('No test files affected by the changed files.');
         } else {
-          console.log(chalk.bold(`\nAffected test files (${sortedTests.length}):\n`));
-          for (const t of sortedTests) {
+          console.log(chalk.bold(`\nAffected test files (${sortedTests.length}), closest first:\n`));
+          const shown = options.all ? sortedTests : sortedTests.slice(0, CLI_TESTS_SHOWN);
+          for (const t of shown) {
             console.log('  ' + chalk.cyan(t));
           }
+          if (shown.length < sortedTests.length) console.log(`  +${sortedTests.length - shown.length} more. --all lists every one.`);
           console.log();
         }
       }

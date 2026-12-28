@@ -4171,6 +4171,18 @@ export class QueryBuilder {
   }
 
   /**
+   * The files, of `among` or of all, that hold a symbol some other file calls
+   * or makes an instance of. Stops at the first such call of each file.
+   */
+  getFilesCalledFromOthers(among?: readonly string[]): string[] {
+    const called = `EXISTS (SELECT 1 FROM nodes t JOIN edge_rows e ON e.target = t.pk AND e.kind IN ('calls', 'instantiates')
+      JOIN nodes s ON s.pk = e.source WHERE t.file_path = f.path AND s.file_path != f.path)`;
+    if (!among) return (this.db.prepare(`SELECT f.path AS fp FROM files f WHERE ${called}`).all() as Array<{ fp: string }>).map((row) => row.fp);
+    const one = this.db.prepare(`SELECT f.path AS fp FROM files f WHERE f.path = ? AND ${called}`);
+    return among.filter((file) => one.get(file) !== undefined);
+  }
+
+  /**
    * Distinct file paths that `filePath` DEPENDS ON — the inverse of
    * {@link getDependentFilePaths}: every file containing a symbol that a
    * symbol of this file has a cross-file edge into. Same edge-kind rules

@@ -54,6 +54,7 @@ import type { FileWatcher, WatchOptions, PendingFile } from './sync';
 import { LockUnavailableError } from './errors';
 import { EXTRACTION_VERSION } from './extraction/extraction-version';
 import { getCodeGraphDir } from './directory';
+import { updateCalledFiles } from './called-files';
 import { deriveProjectNameTokens } from './search/query-utils';
 import { findFieldsForQuestion, findForQuestion } from './search/question-search';
 import ignore from 'ignore';
@@ -977,6 +978,7 @@ export class CodeGraph {
         // engine produces richer extraction than the one on disk. Only on a
         // real full index — a sync touches a subset, so it must NOT advance the
         // extraction stamp (the bulk would still be stale). See extraction-version.ts.
+        if (result.success) updateCalledFiles(this.projectRoot, this.queries);
         if (result.success) this.stampPythonRootFingerprint();
         if (result.success) this.stampPhpWebRoots();
         if (result.success) this.stampWorkspaceFingerprint();
@@ -2001,6 +2003,8 @@ export class CodeGraph {
         if (filesChanged || result.filesRemoved > 0 || orphanCount > 0) {
           await this.resolver.resolveParameterFlows(flowChange);
         }
+
+        if (filesChanged) updateCalledFiles(this.projectRoot, this.queries, result.changedFilePaths ?? []);
 
         // Refresh planner stats + checkpoint the WAL after bulk writes.
         // Off-thread — see indexAll's call site.
