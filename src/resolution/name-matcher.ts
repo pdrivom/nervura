@@ -4558,10 +4558,10 @@ function javaFileScope(file: string, context: ResolutionContext): { pkg: string;
   const hit = memo.get(file);
   if (hit) return hit;
   const text = stripCommentsForRegex(context.readFile(file) ?? '', 'java');
-  const pkg = /^\s*package\s+([\w.]+)\s*;/m.exec(text)?.[1] ?? '';
+  const pkg = /^[^\S\r\n]*package\s+([\w.]+)\s*;/m.exec(text)?.[1] ?? '';
   const single = new Set<string>();
   const demand = new Set<string>();
-  for (const m of text.matchAll(/^\s*import\s+(?:static\s+)?([\w.]+?)(\.\*)?\s*;/gm)) (m[2] ? demand : single).add(m[1]!);
+  for (const m of text.matchAll(/^[^\S\r\n]*import\s+(?:static\s+)?([\w.]+?)(\.\*)?\s*;/gm)) (m[2] ? demand : single).add(m[1]!);
   const scope = { pkg, single, demand };
   memo.set(file, scope);
   return scope;
@@ -4841,7 +4841,7 @@ function scalaPackageObjectPackage(file: string, context: ResolutionContext): st
   const hit = memo.get(file);
   if (hit !== undefined) return hit;
   const text = context.readFile(file) ?? '';
-  const object = /^\s*package\s+object\s+([\w$]+)/m.exec(text)?.[1];
+  const object = /^[^\S\r\n]*package\s+object\s+([\w$]+)/m.exec(text)?.[1];
   const pkg = object ? [...scalaPackageClauses(text), object].join('.') : null;
   memo.set(file, pkg);
   return pkg;
@@ -4849,7 +4849,7 @@ function scalaPackageObjectPackage(file: string, context: ResolutionContext): st
 
 /** A Scala file's package clauses, in order (`package cats` / `package laws` → cats, laws). */
 function scalaPackageClauses(text: string): string[] {
-  return [...text.matchAll(/^\s*package\s+(?!object\b)([\w.]+)\s*$/gm)].flatMap((m) => m[1]!.split('.'));
+  return [...text.matchAll(/^[^\S\r\n]*package\s+(?!object\b)([\w.]+)\s*$/gm)].flatMap((m) => m[1]!.split('.'));
 }
 
 /**
@@ -4864,7 +4864,7 @@ function isScalaPackageObjectMemberVisible(candidate: Node, ref: UnresolvedRef, 
   const here = scalaPackageClauses(text).join('.');
   if (here === objectPkg || here.startsWith(`${objectPkg}.`)) return true;
   const last = objectPkg.split('.').pop()!;
-  return new RegExp(`^\\s*import\\s+[^\\n]*\\b${escapeRegExp(last)}\\b`, 'm').test(text);
+  return new RegExp(`^[^\\S\\r\\n]*import\\s+[^\\n]*\\b${escapeRegExp(last)}\\b`, 'm').test(text);
 }
 
 const SFC_SCRIPT_RANGES = new WeakMap<ResolutionContext, Map<string, Array<{ start: number; end: number; exported: boolean }>>>();
@@ -5762,8 +5762,8 @@ function pluggedFixtureModules(filePath: string, context: ResolutionContext): st
   for (let d = dir; ; d = d.includes('/') ? d.slice(0, d.lastIndexOf('/')) : '') {
     const text = context.readFile(d ? `${d}/conftest.py` : 'conftest.py');
     if (text) {
-      for (const m of text.matchAll(/^\s*from\s+([\w.]+)\s+import\s+\*/gm)) modules.push(`${m[1]!.replace(/\./g, '/')}.py`);
-      const plugins = /^\s*pytest_plugins\s*=\s*[[(]([^\])]*)[\])]/m.exec(text)?.[1] ?? '';
+      for (const m of text.matchAll(/^[^\S\r\n]*from\s+([\w.]+)\s+import\s+\*/gm)) modules.push(`${m[1]!.replace(/\./g, '/')}.py`);
+      const plugins = /^[^\S\r\n]*pytest_plugins\s*=\s*[[(]([^\])]*)[\])]/m.exec(text)?.[1] ?? '';
       for (const m of plugins.matchAll(/["']([\w.]+)["']/g)) modules.push(`${m[1]!.replace(/\./g, '/')}.py`);
     }
     if (!d) break;
@@ -5802,9 +5802,9 @@ function pythonFixtureReturnType(receiver: string, ref: UnresolvedRef, context: 
     if (fixture) {
       const body = (context.getFileLines?.(fixture.filePath) ?? context.readFile(fixture.filePath)?.split(/\r?\n/) ?? [])
         .slice(fixture.startLine, fixture.endLine).join('\n');
-      const returned = /^\s*(?:return|yield)\s+([A-Za-z_][\w.]*)\s*(\()?/m.exec(body);
+      const returned = /^[^\S\r\n]*(?:return|yield)\s+([A-Za-z_][\w.]*)\s*(\()?/m.exec(body);
       if (returned) {
-        const direct = returned[2] ? returned[1]! : new RegExp(`^\\s*${returned[1]!.replace(/\./g, '\\.')}\\s*=\\s*([A-Za-z_][\\w.]*)\\s*\\(`, 'm').exec(body)?.[1];
+        const direct = returned[2] ? returned[1]! : new RegExp(`^[^\\S\\r\\n]*${returned[1]!.replace(/\./g, '\\.')}\\s*=\\s*([A-Za-z_][\\w.]*)\\s*\\(`, 'm').exec(body)?.[1];
         const cls = direct?.split('.').pop();
         if (cls && /^[A-Z]/.test(cls)) type = cls;
       }
@@ -5955,7 +5955,7 @@ function pythonFromImports(filePath: string, context: ResolutionContext): Map<st
   if (hit) return hit;
   const names = new Map<string, string>();
   const text = context.readFile(filePath) ?? '';
-  for (const m of text.matchAll(/^\s*from\s+([\w.]+)\s+import\s+(\([^)]*\)|[^\n#]+)/gm)) {
+  for (const m of text.matchAll(/^[^\S\r\n]*from\s+([\w.]+)\s+import\s+(\([^)]*\)|[^\n#]+)/gm)) {
     const module = m[1]!;
     for (const item of m[2]!.replace(/[()]/g, '').split(',')) {
       const bound = /(\w+)\s*$/.exec(item.trim())?.[1];
@@ -6111,7 +6111,7 @@ function javaStaticImportsOf(filePath: string, context: ResolutionContext): { ow
   if (hit) return hit;
   const found = { owners: new Set<string>(), members: new Set<string>() };
   const text = context.readFile(filePath) ?? '';
-  for (const m of text.matchAll(/^\s*import\s+static\s+([\w.$]+)\s*\.\s*(\*|[\w$]+)\s*;/gm)) {
+  for (const m of text.matchAll(/^[^\S\r\n]*import\s+static\s+([\w.$]+)\s*\.\s*(\*|[\w$]+)\s*;/gm)) {
     const owner = m[1]!.split('.').pop()!;
     if (m[2] === '*') found.owners.add(owner);
     else found.members.add(`${owner}.${m[2]}`);
@@ -6557,8 +6557,8 @@ function dartCodeOf(filePath: string, context: ResolutionContext): DartCode | nu
     const lineStarts = [0];
     for (let i = 0; i < text.length; i++) if (text[i] === '\n') lineStarts.push(i + 1);
     const sibling = (uri: string): string => path.posix.normalize(path.posix.join(path.posix.dirname(filePath), uri));
-    const parts = [...source.matchAll(/^\s*part\s+['"]([^'"]+)['"]\s*;/gm)].map((m) => sibling(m[1]!));
-    const partOf = /^\s*part\s+of\s+['"]([^'"]+)['"]\s*;/m.exec(source)?.[1];
+    const parts = [...source.matchAll(/^[^\S\r\n]*part\s+['"]([^'"]+)['"]\s*;/gm)].map((m) => sibling(m[1]!));
+    const partOf = /^[^\S\r\n]*part\s+of\s+['"]([^'"]+)['"]\s*;/m.exec(source)?.[1];
     code = { text, lineStarts, parts, partOf: partOf ? sibling(partOf) : null };
   }
   // Refs arrive file by file, so a few files' worth is enough.
@@ -8058,7 +8058,7 @@ function csharpUsingAlias(name: string, ref: UnresolvedRef, context: ResolutionC
   if (!aliases) {
     aliases = new Map();
     const source = context.readFile(ref.filePath) ?? '';
-    for (const m of source.matchAll(/^\s*(?:global\s+)?using\s+([A-Za-z_]\w*)\s*=\s*(?:global::)?([\w.]+)\s*(?:<[^;>]*>)?\s*;/gm)) {
+    for (const m of source.matchAll(/^[^\S\r\n]*(?:global\s+)?using\s+([A-Za-z_]\w*)\s*=\s*(?:global::)?([\w.]+)\s*(?:<[^;>]*>)?\s*;/gm)) {
       aliases.set(m[1]!, m[2]!.split('.').pop()!);
     }
     memo.set(ref.filePath, aliases);
@@ -8795,7 +8795,7 @@ function isScalaMemberInScope(n: Node, ref: UnresolvedRef, context: ResolutionCo
       // Scala qualified names leave the package out: a top-level type's holder is its file's package.
       const outer = n.qualifiedName.split('::').slice(-2, -1)[0];
       const holder = outer !== undefined ? outer.split('.').pop()!
-        : [...(context.readFile(n.filePath) ?? '').matchAll(/^\s*package\s+([\w.]+)\s*$/gm)].pop()?.[1]?.split('.').pop() ?? '';
+        : [...(context.readFile(n.filePath) ?? '').matchAll(/^[^\S\r\n]*package\s+([\w.]+)\s*$/gm)].pop()?.[1]?.split('.').pop() ?? '';
       return holder !== '' && scalaReceiverName(before).split('.').pop() === holder;
     }
     if (!SCALA_MEMBER_KINDS.has(n.kind)) return n.kind !== 'function' || isScalaExtensionMethod(n, context);
@@ -9055,7 +9055,7 @@ function scalaImportedSupertypes(file: string, imports: { owners: Set<string> },
   if (hit) return hit;
   const seen = new Set<string>();
   // Code in `package sttp.client4` (or under it) sees `package object client4`'s members unimported.
-  const packages = [...(context.readFile(file) ?? '').matchAll(/^\s*package\s+([\w.]+)\s*$/gm)].flatMap((m) => m[1]!.split('.'));
+  const packages = [...(context.readFile(file) ?? '').matchAll(/^[^\S\r\n]*package\s+([\w.]+)\s*$/gm)].flatMap((m) => m[1]!.split('.'));
   const queue = [...imports.owners, ...packages];
   const packageObjects = scalaPackageObjects(context);
   while (queue.length > 0 && seen.size < 120) {
@@ -9076,7 +9076,7 @@ function scalaImportsOf(file: string, context: ResolutionContext): { owners: Set
   if (hit) return hit;
   const found = { owners: new Set<string>(), members: new Set<string>(), values: new Set<string>() };
   const source = context.readFile(file) ?? '';
-  for (const m of source.matchAll(/^\s*import\s+([\w.]+?)\.(?:(_|\*)|\{([^}]*)\}|([\w$]+))\s*$/gm)) {
+  for (const m of source.matchAll(/^[^\S\r\n]*import\s+([\w.]+?)\.(?:(_|\*)|\{([^}]*)\}|([\w$]+))\s*$/gm)) {
     const owner = m[1]!.split('.').pop()!;
     // `import builder._` — rooted at a value the file declares, whose type it doesn't say.
     const root = m[1]!.split('.')[0]!;
@@ -9206,7 +9206,7 @@ function csharpStaticUsings(file: string, context: ResolutionContext): Set<strin
   const hit = memo.get(file);
   if (hit) return hit;
   const owners = new Set<string>(csharpProjectStaticUsings(path.posix.dirname(file), context, memo));
-  for (const m of (context.readFile(file) ?? '').matchAll(/^\s*(?:global\s+)?using\s+static\s+([\w.]+)\s*;/gm)) owners.add(m[1]!.split('.').pop()!);
+  for (const m of (context.readFile(file) ?? '').matchAll(/^[^\S\r\n]*(?:global\s+)?using\s+static\s+([\w.]+)\s*;/gm)) owners.add(m[1]!.split('.').pop()!);
   memo.set(file, owners);
   return owners;
 }
@@ -9223,7 +9223,7 @@ function csharpProjectStaticUsings(dir: string, context: ResolutionContext, memo
       if (!f.endsWith('.cs')) continue;
       const text = context.readFile(f) ?? '';
       if (!text.includes('global using static')) continue;
-      for (const m of text.matchAll(/^\s*global\s+using\s+static\s+([\w.]+)\s*;/gm)) owners.add(m[1]!.split('.').pop()!);
+      for (const m of text.matchAll(/^[^\S\r\n]*global\s+using\s+static\s+([\w.]+)\s*;/gm)) owners.add(m[1]!.split('.').pop()!);
     }
   } else {
     owners = new Set(csharpProjectStaticUsings(path.posix.dirname(dir), context, memo));
@@ -9263,14 +9263,14 @@ function csharpNamespaceScope(file: string, context: ResolutionContext): { names
   const hit = memo.get(file);
   if (hit) return hit;
   const text = stripCommentsForRegex(context.readFile(file) ?? '', 'java');
-  const namespaces = [...text.matchAll(/^\s*namespace\s+([\w.]+)/gm)].map((m) => m[1]!);
+  const namespaces = [...text.matchAll(/^[^\S\r\n]*namespace\s+([\w.]+)/gm)].map((m) => m[1]!);
   let projectMemo = CSHARP_PROJECT_USINGS.get(context);
   if (!projectMemo) CSHARP_PROJECT_USINGS.set(context, (projectMemo = new Map()));
   const project = csharpProjectUsings(path.posix.dirname(file), context, projectMemo);
   const usings = new Set<string>(project.usings);
   if (!project.project) for (const u of csharpGlobalUsings('.', context)) usings.add(u);
   const aliases = new Map<string, string>();
-  for (const m of text.matchAll(/^\s*(?:global\s+)?using\s+(?!static\b)(?:([A-Za-z_]\w*)\s*=\s*)?([\w.]+)\s*;/gm)) {
+  for (const m of text.matchAll(/^[^\S\r\n]*(?:global\s+)?using\s+(?!static\b)(?:([A-Za-z_]\w*)\s*=\s*)?([\w.]+)\s*;/gm)) {
     if (m[1]) aliases.set(m[1], m[2]!);
     else usings.add(m[2]!);
   }
@@ -9335,7 +9335,7 @@ function csharpGlobalUsings(dir: string, context: ResolutionContext): Set<string
   const prefix = dir === '.' ? '' : `${dir}/`;
   for (const f of context.getAllFiles()) {
     if (!f.endsWith('.cs') || !f.startsWith(prefix) || (context.fileContains && !context.fileContains(f, 'global using'))) continue;
-    for (const m of (context.readFile(f) ?? '').matchAll(/^\s*global\s+using\s+(?!static\b)([\w.]+)\s*;/gm)) usings.add(m[1]!);
+    for (const m of (context.readFile(f) ?? '').matchAll(/^[^\S\r\n]*global\s+using\s+(?!static\b)([\w.]+)\s*;/gm)) usings.add(m[1]!);
   }
   memo.set(dir, usings);
   return usings;
@@ -10754,10 +10754,10 @@ function kotlinFileScope(file: string, context: ResolutionContext): { pkg: strin
   const hit = memo.get(file);
   if (hit) return hit;
   const text = (context.readFile(file) ?? '').replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/`/g, '');
-  const pkg = /^\s*package\s+([\w.]+)/m.exec(text)?.[1] ?? '';
+  const pkg = /^[^\S\r\n]*package\s+([\w.]+)/m.exec(text)?.[1] ?? '';
   const imports = new Set<string>();
   const stars = new Set<string>();
-  for (const m of text.matchAll(/^\s*import\s+([\w.]+?)(\.\*)?(?:\s+as\s+\w+)?\s*;?\s*(?:\/\/.*)?$/gm)) {
+  for (const m of text.matchAll(/^[^\S\r\n]*import\s+([\w.]+?)(\.\*)?(?:\s+as\s+\w+)?\s*;?\s*(?:\/\/.*)?$/gm)) {
     if (m[2]) stars.add(m[1]!);
     else imports.add(m[1]!);
   }
@@ -11131,16 +11131,16 @@ function phpFileScope(file: string, context: ResolutionContext): { namespace: st
   const hit = memo.get(file);
   if (hit) return hit;
   const text = context.readFile(file) ?? '';
-  const namespace = /^\s*namespace\s+([\w\\]+)\s*[;{]/m.exec(text)?.[1] ?? '';
+  const namespace = /^[^\S\r\n]*namespace\s+([\w\\]+)\s*[;{]/m.exec(text)?.[1] ?? '';
   const uses = new Map<string, string>();
   // File-level imports sit before the first type; a trait `use` inside a class body is not one.
-  const header = text.slice(0, text.search(/^\s*(?:(?:abstract|final|readonly)\s+)*(?:class|trait|interface|enum)\s/m) >>> 0 || text.length);
-  for (const m of header.matchAll(/^\s*use\s+(?:function\s+|const\s+)?([\w\\]+)(?:\s+as\s+(\w+))?\s*;/gm)) {
+  const header = text.slice(0, text.search(/^[^\S\r\n]*(?:(?:abstract|final|readonly)\s+)*(?:class|trait|interface|enum)\s/m) >>> 0 || text.length);
+  for (const m of header.matchAll(/^[^\S\r\n]*use\s+(?:function\s+|const\s+)?([\w\\]+)(?:\s+as\s+(\w+))?\s*;/gm)) {
     const fqn = m[1]!.replace(/^\\/, '');
     uses.set(m[2] ?? fqn.split('\\').pop()!, fqn);
   }
   // `use App\Models\{User, Post as Article};`
-  for (const m of header.matchAll(/^\s*use\s+(?:function\s+|const\s+)?([\w\\]+)\\\{([^}]*)\}\s*;/gm)) {
+  for (const m of header.matchAll(/^[^\S\r\n]*use\s+(?:function\s+|const\s+)?([\w\\]+)\\\{([^}]*)\}\s*;/gm)) {
     for (const item of m[2]!.split(',')) {
       const named = /^\s*([\w\\]+)(?:\s+as\s+(\w+))?\s*$/.exec(item);
       if (named) uses.set(named[2] ?? named[1]!.split('\\').pop()!, `${m[1]!.replace(/^\\/, '')}\\${named[1]}`);
@@ -11188,7 +11188,7 @@ function phpSupertypeQns(decl: Node, context: ResolutionContext): string[] {
   const bodyLines = lines.slice(at + 1, Math.min(decl.endLine, at + 81));
   const firstFunction = bodyLines.findIndex((l) => /\bfunction\b/.test(l));
   const body = bodyLines.slice(0, firstFunction < 0 ? bodyLines.length : firstFunction).join('\n');
-  for (const used of body.matchAll(/^\s*use\s+([\w\\,\s]+?)\s*[;{]/gm)) {
+  for (const used of body.matchAll(/^[^\S\r\n]*use\s+([\w\\,\s]+?)\s*[;{]/gm)) {
     for (const t of used[1]!.split(',')) if (t.trim()) names.push(t.trim());
   }
   const extended = /\bextends\s+([^{]*?)(?:\bimplements\b|\{)/.exec(head)?.[1] ?? '';
@@ -11233,10 +11233,10 @@ function phpImportedAs(name: string, file: string, context: ResolutionContext): 
   if (!imports) {
     imports = new Map();
     const text = context.readFile(file) ?? '';
-    const header = text.slice(0, text.search(/^\s*(?:(?:abstract|final|readonly)\s+)*(?:class|trait|interface|enum)\s/m) >>> 0 || text.length);
+    const header = text.slice(0, text.search(/^[^\S\r\n]*(?:(?:abstract|final|readonly)\s+)*(?:class|trait|interface|enum)\s/m) >>> 0 || text.length);
     const others = new Set<string>();
-    for (const m of header.matchAll(/^\s*use\s+(?:function|const)\s+([\w\\]+)(?:\s+as\s+(\w+))?\s*;/gm)) others.add((m[2] ?? m[1]!.split('\\').pop()!).toLowerCase());
-    for (const m of header.matchAll(/^\s*use\s+(?:function|const)\s+[\w\\]+\\\{([^}]*)\}\s*;/gm)) {
+    for (const m of header.matchAll(/^[^\S\r\n]*use\s+(?:function|const)\s+([\w\\]+)(?:\s+as\s+(\w+))?\s*;/gm)) others.add((m[2] ?? m[1]!.split('\\').pop()!).toLowerCase());
+    for (const m of header.matchAll(/^[^\S\r\n]*use\s+(?:function|const)\s+[\w\\]+\\\{([^}]*)\}\s*;/gm)) {
       for (const item of m[1]!.split(',')) {
         const named = /^\s*([\w\\]+)(?:\s+as\s+(\w+))?\s*$/.exec(item);
         if (named) others.add((named[2] ?? named[1]!.split('\\').pop()!).toLowerCase());
@@ -39019,7 +39019,7 @@ function otherSupertypeNamed(ref: UnresolvedRef, context: ResolutionContext): Re
 /** A declaration's dotted owner path — its file's package clauses, then its enclosing types (`cats.kernel.instances`, `cats.Bifoldable`). */
 function ownerPathOf(n: Node, context: ResolutionContext): string {
   const text = context.readFile(n.filePath) ?? '';
-  const pkg = [...text.matchAll(/^\s*package\s+([\w.]+)\s*;?\s*$/gm)].map((m) => m[1]!).join('.');
+  const pkg = [...text.matchAll(/^[^\S\r\n]*package\s+([\w.]+)\s*;?\s*$/gm)].map((m) => m[1]!).join('.');
   const cut = n.qualifiedName.lastIndexOf('::');
   const owners = cut > 0 ? n.qualifiedName.slice(0, cut).replace(/::/g, '.') : '';
   return [pkg, owners].filter((p) => p !== '' && !(pkg !== '' && p === owners && owners.startsWith(pkg))).join('.');

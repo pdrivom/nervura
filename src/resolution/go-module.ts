@@ -40,7 +40,7 @@ export function loadGoModule(moduleDir: string): GoModule | null {
   // `module <path>` is the first non-comment directive in any valid go.mod.
   // Strip line comments so a `// module foo` doesn't false-match.
   const stripped = content.replace(/\/\/[^\n]*/g, '');
-  const match = stripped.match(/^\s*module\s+(\S+)\s*$/m);
+  const match = stripped.match(/^[^\S\r\n]*module\s+(\S+)\s*$/m);
   if (!match) return null;
   // Strip optional quoting around the module path.
   const modulePath = match[1]!.replace(/^["']|["']$/g, '');

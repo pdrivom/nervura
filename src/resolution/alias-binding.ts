@@ -157,6 +157,6 @@ export function extractLocalExportAliases(content: string): Array<{ exportedName
  * identifier is no binding of the module's.
  */
 export function defaultExportBinding(content: string): string | null {
-  return /(?:^|;)\s*export\s+default\s+([A-Za-z_$][\w$]*)\s*(?:;|$)/m.exec(content)?.[1] ??
+  return /(?:^|;)[^\S\r\n]*export\s+default\s+([A-Za-z_$][\w$]*)\s*(?:;|$)/m.exec(content)?.[1] ??
     extractLocalExportAliases(content).find((a) => a.exportedName === 'default')?.localName ?? null;
 }

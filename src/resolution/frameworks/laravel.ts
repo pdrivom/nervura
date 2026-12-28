@@ -489,10 +489,10 @@ interface PhpRouteScope {
  * class body brings in a trait.
  */
 function phpRouteScope(safe: string): PhpRouteScope {
-  const namespace = /^\s*namespace\s+([\w\\]+)\s*[;{]/m.exec(safe)?.[1] ?? '';
-  const header = safe.slice(0, safe.search(/^\s*(?:(?:abstract|final|readonly)\s+)*(?:class|trait|interface|enum)\s/m) >>> 0 || safe.length);
+  const namespace = /^[^\S\r\n]*namespace\s+([\w\\]+)\s*[;{]/m.exec(safe)?.[1] ?? '';
+  const header = safe.slice(0, safe.search(/^[^\S\r\n]*(?:(?:abstract|final|readonly)\s+)*(?:class|trait|interface|enum)\s/m) >>> 0 || safe.length);
   const uses = new Map<string, string>();
-  for (const m of header.matchAll(/^\s*use\s+(?!function\b|const\b)([^;]+);/gm)) {
+  for (const m of header.matchAll(/^[^\S\r\n]*use\s+(?!function\b|const\b)([^;]+);/gm)) {
     const body = m[1]!.trim();
     const group = /^\\?([\w\\]+?)\\?\s*\{([^}]*)\}$/.exec(body);
     for (const raw of (group ? group[2]! : body).split(',')) {
