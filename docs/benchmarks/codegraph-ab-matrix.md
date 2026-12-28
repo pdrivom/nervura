@@ -14,14 +14,9 @@ current `main` HEAD), so the "with" arm reflects the shipped 0.9.4 resolvers.
 *increased* reads in any cell (0 regressions). The mechanism: a few sub-millisecond codegraph
 calls replace a read-and-grep exploration.
 
-**Cost stays roughly flat — marginally higher on the with-arm here** (summed across the 37
-cells: with `$15.4` vs without `$13.8`). On these short single-flow questions the without-arm
-resolves in <10 calls and never balloons, so it doesn't reach the regime where codegraph's cost
-savings compound, while the with-arm pays fixed MCP overhead (tool definitions in context +
-tool-loading) that short tasks don't amortize. The win is **fewer tool calls (189 vs 321, −41%)
-+ lower wall-clock** (mean **38s vs 48s**), which is the design target. On harder multi-turn
-investigations cost flips to a net saving as the without-arm's accumulated context balloons —
-see `docs/benchmarks/call-sequence-analysis.md`.
+This upstream experiment recorded 189 tool calls with the graph and 321 without.
+Mean wall time was 38 seconds with the graph and 48 seconds without.
+For current Nervura measurements see [local comparisons](side-by-side.md).
 
 The gap widens with repo size and flow complexity: on medium/large repos the without-codegraph
 arm often **thrashes** — many greps/globs, shell `find`/`grep` (Bash), and occasionally spawning
@@ -84,7 +79,7 @@ when the whole flow fits in one or two files) — but reads still drop.
 **Totals (37 cells):** with codegraph **38 reads / 22 greps**, without **159 reads / 72 greps** —
 **76% fewer reads, ~69% fewer greps.** Codegraph never increased reads in any cell, and the
 without-arm additionally ran **52 globs + 37 shell `find`/`grep` (Bash) + 1 sub-agent** that the
-with-arm (**0 Bash, 0 sub-agents**) never needed. (74 agent runs, $29.18 total.)
+with-arm (**0 Bash, 0 sub-agents**) never needed. (74 agent runs.)
 
 ## Observations
 

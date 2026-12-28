@@ -1,5 +1,7 @@
 # Call-sequence analysis — why read savings don't convert to wall-clock
 
+> Upstream engineering experiment. For current Nervura measurements see [local comparisons](side-by-side.md).
+
 **Date:** 2026-05-23 · **Branch:** `architectural-improvements` · **Source data:** the surviving
 stream-json logs from the A/B matrix (`/tmp/ab-matrix/<Cell>/run-headless-{with,without}.jsonl`,
 37 cells × 2 arms). Re-mined — **no re-runs** — with `scripts/agent-eval/seq-matrix.mjs`.
@@ -135,7 +137,7 @@ node scripts/agent-eval/seq-matrix.mjs            # regenerates every table abov
 
 # Ablation experiment — do `context`, `explore`, and `trace` compete? Is `trace` enough?
 
-**Date:** 2026-05-23 · 52 runs, ~$20. Tool surface trimmed **server-side** via the new
+**Date:** 2026-05-23 · 52 runs. Tool surface trimmed **server-side** via the new
 `CODEGRAPH_MCP_TOOLS` allowlist (so an ablated tool is genuinely absent from ListTools, not
 denied-on-call); trace-first steering injected with `--append-system-prompt`. 6 repos (2 S / 2 M /
 2 L) × 2 runs; arm E is a **non-flow** survey question on 2 repos. Driver `arms-matrix.sh`,
@@ -212,13 +214,13 @@ Read fallback. Implemented in `handleTrace` (`sourceRangeAt`, 28 lines / 1200 ch
 `… (+N more lines)` marker). Arm **F** = arm B's surface (all tools + trace-first steering) run on
 the body-inlining build, so **F vs B isolates the enrichment**.
 
-| arm | adoption | reads | cgOut | turns | dur | cost |
-|---|--:|--:|--:|--:|--:|--:|
-| A all/none | 2/12 | 1.25 | 28.8K | 7.6 | 38s | $0.390 |
-| B all/steer (thin trace) | 8/12 | 1.00 | 32.0K | 7.9 | 43s | $0.411 |
-| **F all/steer (body trace)** | 5/12 | **1.17** | **25.1K** | **6.8** | **37s** | **$0.348** |
-| C no-explore | 8/12 | 2.08 | 9.2K | 9.0 | 44s | $0.356 |
-| D trace-centric | 8/12 | 2.00 | 6.6K | 10.5 | 46s | $0.368 |
+| arm | adoption | reads | cgOut | turns | dur |
+|---|--:|--:|--:|--:|--:|
+| A all/none | 2/12 | 1.25 | 28.8K | 7.6 | 38s |
+| B all/steer (thin trace) | 8/12 | 1.00 | 32.0K | 7.9 | 43s |
+| **F all/steer (body trace)** | 5/12 | **1.17** | **25.1K** | **6.8** | **37s** |
+| C no-explore | 8/12 | 2.08 | 9.2K | 9.0 | 44s |
+| D trace-centric | 8/12 | 2.00 | 6.6K | 10.5 | 46s |
 
 **F is the best-balanced arm:** lowest turns (6.8), fastest (37s), cheapest, payload leaner than
 A/B — and it hits the target the ablation set: **C/D-class efficiency without C/D's Read penalty**
@@ -351,14 +353,14 @@ makes the trace OUTPUT complete instead of steering — same invocation as H (or
 2. **The destination's own callees are inlined** — the "last mile" the agent otherwise explores/Reads
    for (excalidraw: `renderStaticScene → _renderStaticScene / renderStaticSceneThrottled`).
 
-| arm | adoption | reads | greps | payload | turns | dur | cost |
-|---|--:|--:|--:|--:|--:|--:|--:|
-| A baseline | 2/12 | 1.25 | 1.17 | 28.8K | 7.6 | 38s | $0.390 |
-| H body-trace alone | 3/12 | 1.50 | 0.42 | 29.7K | 8.0 | 45s | $0.398 |
-| **I body-trace + dest callees** | 2/12 | **1.17** | **0.25** | 27.2K | **7.0** | 39s | **$0.359** |
-| F body-trace + append-steer | 5/12 | 1.17 | 0.17 | 25.1K | 6.8 | 37s | $0.348 |
+| arm | adoption | reads | greps | payload | turns | dur |
+|---|--:|--:|--:|--:|--:|--:|
+| A baseline | 2/12 | 1.25 | 1.17 | 28.8K | 7.6 | 38s |
+| H body-trace alone | 3/12 | 1.50 | 0.42 | 29.7K | 8.0 | 45s |
+| **I body-trace + dest callees** | 2/12 | **1.17** | **0.25** | 27.2K | **7.0** | 39s |
+| F body-trace + append-steer | 5/12 | 1.17 | 0.17 | 25.1K | 6.8 | 37s |
 
-**I ≥ A on every axis** (reads, greps, turns, cost down; wall-clock flat) and **≈ F on outcomes with
+**I ≥ A on every axis** (reads, greps, turns down, wall-clock flat) and **≈ F on outcomes with
 zero steering** — despite *lower* trace adoption (2/12 vs F's 5/12). The destination-callees fix
 turned the body-trace from a net-negative (H, 45s) into a net-positive (I, 39s): one richer trace
 call now displaces the explore+node+Read follow-ups it used to trigger. excalidraw I-r2 was
@@ -389,30 +391,21 @@ node scripts/agent-eval/parse-arms.mjs
 
 ---
 
-# Current-build with/without A/B — the 7 README repos (2026-05-24)
+# Upstream seven-repository A/B experiment
 
-Re-ran the published README benchmark on the **current build** (all 7 repos freshly reindexed),
+Re-indexed all seven repositories for the upstream experiment,
 same queries, **median of 4 runs/arm** (headless: codegraph-only MCP vs empty MCP):
 
-| repo | time with→without | tools w→wo | tokens w→wo (saved) | cost w→wo (saved) |
-|---|---|--:|--:|--:|
-| vscode | 1m10s→2m26s | 8→55 | 601k→2.8M (78%) | $0.60→$0.80 (26%) |
-| excalidraw | 48s→2m58s | 3→79 | 344k→3.5M (90%) | $0.43→$0.90 (52%) |
-| django | 1m19s→1m38s | 9→19 | 739k→1.2M (36%) | $0.59→$0.67 (12%) |
-| tokio | 53s→3m2s | 4→53 | 379k→2.6M (86%) | $0.42→$2.41 (82%) |
-| okhttp | 42s→1m1s | 6→11 | 636k→730k (13%) | $0.47→$0.47 (2%) |
-| gin | 44s→1m0s | 6→10 | 444k→675k (34%) | $0.37→$0.47 (21%) |
-| alamofire | 1m17s→2m27s | 12→69 | 1.0M→2.8M (64%) | $0.61→$1.14 (47%) |
+| repo | time with→without | tools w→wo | tokens w→wo (saved) |
+|---|---|--:|--:|
+| vscode | 1m10s→2m26s | 8→55 | 601k→2.8M (78%) |
+| excalidraw | 48s→2m58s | 3→79 | 344k→3.5M (90%) |
+| django | 1m19s→1m38s | 9→19 | 739k→1.2M (36%) |
+| tokio | 53s→3m2s | 4→53 | 379k→2.6M (86%) |
+| okhttp | 42s→1m1s | 6→11 | 636k→730k (13%) |
+| gin | 44s→1m0s | 6→10 | 444k→675k (34%) |
+| alamofire | 1m17s→2m27s | 12→69 | 1.0M→2.8M (64%) |
 
-**Average saved: 35% cost · 57% tokens · 46% time · 71% tool calls** — reproduces the published
-README headline (35% / 59% / 49% / 70%); the current build holds the benchmark with no regression.
-
-**Cost is lower, not "flat"** (corrects the earlier note). But the **mechanism is volume, not
-cache-ability**: codegraph answers in far fewer turns over a much smaller accumulated context, while
-the without-arm fans out across many more turns (55–79 tool calls on the big repos), each
-re-processing a large, growing context. The without-arm's token volume is *mostly* cheap cache-reads,
-which is why **token-count savings (57%) look bigger than cost savings (35%)**. Per-repo margin tracks
-how hard the without-arm thrashes that run (tokio blew up to $2.41/3m; django thrashed less).
 
 **Measurement gotcha:** `result.usage` in this Claude Code version is the **last turn only**, not
 cumulative — using it under-counts tokens badly (an earlier excalidraw cut reported "−34% tokens"

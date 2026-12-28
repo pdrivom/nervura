@@ -98,7 +98,6 @@ user's platform from the GitHub release `v<version>` and runs it only if its SHA
    names a runtime nobody can download yet. A squash would leave the tag outside `main`.
 
 Never build an archive by hand for a release: it has no provenance, and building again gives a different SHA-256.
-Check one with `gh attestation verify nervura-linux-x64.tar.gz --repo pdrivom/nervura`. Releases up to 0.1.6 were
-built by hand and have none.
+Check one with `gh attestation verify nervura-linux-x64.tar.gz --repo pdrivom/nervura`.
 
 To test an unreleased bundle, set `NERVURA_DOWNLOAD_BASE` to a `file://` URL of the `release` folder.
