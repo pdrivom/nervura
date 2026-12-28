@@ -63,6 +63,15 @@ dest="$(mktemp -d)"
 
 Move the folder to a permanent location before following [Quick start](README.md#quick-start). Its runtime is verified before extraction. No GitHub token or release is needed. The installer reuses a runtime of the same version, so test fresh installs with a clean home directory.
 
+For Antigravity, open a terminal in the permanent folder containing `plugin/` and run
+
+```sh
+agy plugin install ./plugin
+agy plugin list --json
+```
+
+Check that `nervura` is enabled, then [set up the target project](README.md#antigravity) in a new session. The offline archive stays inside `plugin/runtime/`.
+
 ## Release checks
 
 Review [third-party notices](THIRD_PARTY_NOTICES.txt) against the lockfiles and the grammar inventory whenever dependencies change. The build copies the licence from the verified Node archive. Check the four notice files inside every archive, and verify that the two npm fallback grammars are present.

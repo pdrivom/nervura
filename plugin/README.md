@@ -6,8 +6,9 @@ Trace calls and check which code a change affects. Open the project you want to 
 
 - In Claude Code, run `/nervura:setup`.
 - In Codex, select Nervura’s setup skill and ask it to index the current project. Review optional hooks with `/hooks`.
+- In Antigravity, select Nervura’s `setup` skill and ask it to index the current project. To install from a clone or offline package, run `agy plugin install ./plugin` from the directory containing `plugin/`. Check `agy plugin list --json` for an enabled `nervura` entry with both skills and the MCP server. See the [Antigravity quick start](https://github.com/pdrivom/nervura#antigravity).
 
-Check the reported file count, then ask “Use Nervura to show who calls this function” with a function name. If the tool is missing, verify that `nervura@nervura` is enabled and start a new session.
+Check the reported file count, then ask “Use Nervura to show who calls this function” with a function name. If the tool is missing, verify that Nervura is enabled and start a new session.
 
 The graph stays in `~/.nervura`. Tool results and hook context can reach the agent’s model provider. The Codex and Claude Code Stop hooks save redacted conversation excerpts locally. Set `CODEGRAPH_NO_GREP_HOOK=1` before launch to disable all Nervura hooks.
 

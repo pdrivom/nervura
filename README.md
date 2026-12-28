@@ -18,7 +18,7 @@ Nervura indexes a repository into a small SQLite graph of symbols, calls and fil
 
 ## Quick start
 
-Nervura runs locally in **Codex and Claude Code** on macOS and Linux (Apple silicon, ARM64 and x64). The plugin includes its MCP configuration. ChatGPT web and Claude.ai cannot run this local executable directly.
+Nervura runs locally in **Codex, Claude Code and Antigravity** on macOS and Linux (Apple silicon, ARM64 and x64). The plugin includes its MCP configuration. ChatGPT web and Claude.ai cannot run this local executable directly.
 
 ### Install from GitHub
 
@@ -41,11 +41,24 @@ Open your project in a new session. Select Nervura’s setup action or choose th
 
 Open your project in a new session and run `/nervura:setup`. The plugin and MCP server ship the same leaf artwork. Claude Code uses the [plugin icon for Anthropic’s directory](https://code.claude.com/docs/en/plugins/manifest-reference#directory-listing-fields). A local marketplace can show generic symbols for the plugin, skills or server. Check the installed version and enabled status with `claude plugin list`.
 
-**Antigravity** users can run `agy plugin install ./plugin` from a clone.
+#### Antigravity
+
+With the [Antigravity CLI](https://antigravity.google/docs/plugins/?tab=cli) installed, run these commands in a terminal. If you already have a clone, start with the last two commands from its root.
+
+```sh
+git clone --depth 1 https://github.com/pdrivom/nervura.git
+cd nervura
+agy plugin install ./plugin
+agy plugin list --json
+```
+
+Look for an enabled `nervura` entry with the `setup` and `history` skills and the `nervura` MCP server. Antigravity skips the Claude Code hooks in `hooks/hooks.json`. A warning about that file is expected.
+
+Open the project you want to index in a new Antigravity session. Select Nervura’s `setup` skill and ask it to index the project. [Check the result](#check-the-installation) with a function you know.
 
 ### Offline installation
 
-Unpack the [offline marketplace](BUNDLING.md#private-installation) for your platform and keep the folder in place. From the directory containing `plugin/`, run the pair of commands for your client.
+Unpack the [offline marketplace](BUNDLING.md#private-installation) for your platform and keep the folder in place. From the directory containing `plugin/`, run the commands for your client.
 
 ```sh
 # Codex
@@ -55,13 +68,17 @@ codex plugin add nervura@nervura
 # Claude Code
 claude plugin marketplace add "$PWD"
 claude plugin install nervura@nervura
+
+# Antigravity
+agy plugin install ./plugin
+agy plugin list --json
 ```
 
 ### Check the installation
 
 Setup reports the indexed file count and any warnings. Ask “Use Nervura to show which functions call `parseToken`” with a function from your project. The agent should use `nervura_explore` and return file locations.
 
-- **Missing plugin**. Check `codex plugin list` or `claude plugin list` for `nervura@nervura`, then open a new session.
+- **Missing plugin**. In Antigravity, check `agy plugin list --json` for `nervura`. In Codex or Claude Code, check `codex plugin list` or `claude plugin list` for `nervura@nervura`, then open a new session.
 - **No index**. Run setup in the repository root. In a multi-project session, give the agent the absolute project path.
 - **Download or checksum error**. For a private release, check `gh auth status` in the same environment as the client. From a checkout run `./plugin/bin/nervura --version`. Use the complete package for your OS and processor. Never bypass a checksum failure.
 
