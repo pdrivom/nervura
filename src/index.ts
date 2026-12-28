@@ -2821,6 +2821,11 @@ export class CodeGraph {
     return this.queries.getNodesByName(name);
   }
 
+  /** The first `limit` functions, methods and components of a name. */
+  getCallablesNamed(name: string, limit: number): Node[] {
+    return this.queries.getCallablesNamed(name, limit);
+  }
+
   /** Nodes whose name starts with `prefix` (index range scan, capped). */
   getNodesByNamePrefix(prefix: string, limit = 20): Node[] {
     return this.queries.getNodesByNamePrefix(prefix, limit);

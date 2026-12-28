@@ -27,6 +27,11 @@ describe('Claude Code', () => {
     expect(claude('Edit', { old_string: 'old', new_string: '' })).toEqual([{ file: file(), before: null }]);
     expect(claude('Edit', { old_string: 'old $& $1', new_string: 'new\nnew' })).toEqual([{ file: file(), before: 'old $& $1\n' }]);
   });
+  it('an empty text before an Edit is not believed: the edit replaced something', () => {
+    now('x\nnew\n');
+    expect(claude('Edit', { old_string: 'old', new_string: 'new' }, { originalFile: '' })).toEqual([{ file: file(), before: 'x\nold\n' }]);
+    expect(claude('Write', { content: 'x' }, { originalFile: '' })).toEqual([{ file: file(), before: '' }]);
+  });
   it('a new file had none, and a failed or unknown call is no edit', () => {
     now('b');
     expect(claude('Write', { content: 'b' }, { type: 'create', originalFile: null })).toEqual([]);
@@ -42,6 +47,10 @@ describe('a Codex patch', () => {
     now('one\nTWO\nthree\nfour\nadded\nfive\n');
     expect(patch('*** Update File: a.ts', '@@', ' one', '-two', '+TWO', ' three', '@@ four', ' four', '+added', ' five'))
       .toEqual([{ file: file(), before: 'one\ntwo\nthree\nfour\nfive\n' }]);
+  });
+  it('may leave out the @@ of its first piece', () => {
+    now('ONE\ntwo\n');
+    expect(patch('*** Update File: a.ts', '-one', '+ONE', ' two')).toEqual([{ file: file(), before: 'one\ntwo\n' }]);
   });
   it('is not guessed when a piece is there twice, or not at all', () => {
     now('x\nb\nx\nb\n');

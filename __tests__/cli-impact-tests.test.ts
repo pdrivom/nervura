@@ -18,6 +18,9 @@ beforeAll(async () => {
   write('src/cart.ts', "import { price } from './price';\nexport function cart() {\n  return price(1);\n}\n");
   write('src/page.ts', "import { cart } from './cart';\nexport function page() {\n  return cart();\n}\n");
   for (let i = 0; i < 25; i++) write(`src/many${i}.ts`, `import { cart } from './cart';\nexport function many${i}() {\n  return cart();\n}\n`);
+  // The one with the most users of its own, last by path.
+  write('src/zmain.ts', "import { cart } from './cart';\nexport function zmain() {\n  return cart();\n}\n");
+  for (const n of [1, 2]) write(`src/w${n}.ts`, `import { zmain } from './zmain';\nexport function w${n}() {\n  return zmain();\n}\n`);
   write('__tests__/price.test.ts', "import { price } from '../src/price';\nit('a', () => { price(1); });\n");
   for (const n of [1, 2, 3, 4, 5, 6]) write(`__tests__/a${n}.test.ts`, "import { cart } from '../src/cart';\nit('a', () => { cart(); });\n");
   (await CodeGraph.init(dir, { index: true })).close();
@@ -61,8 +64,11 @@ describe('nervura impact', () => {
   });
   it('caps a long list of users and says so', () => {
     const out = run('impact', 'cart');
-    expect(out).toContain('Used directly in 26 places:');
-    expect(out).toContain('+6 more');
+    expect(out).toContain('Used directly in 27 places:');
+    expect(out).toContain('+7 more');
+  });
+  it('puts the users that most code depends on first', () => {
+    expect(run('impact', 'cart')).toMatch(/Used directly in 27 places:\nsrc\/zmain\.ts\n/);
   });
   it('lists everything with --all, and the tests in --json', () => {
     expect(run('impact', 'price', '--all')).toContain('page');

@@ -557,6 +557,7 @@ export class QueryBuilder {
     deleteUnresolvedByNode?: SqliteStatement;
     getUnresolvedByName?: SqliteStatement;
     getNodesByName?: NodeStatement;
+    getCallablesNamed?: NodeStatement;
     getNodesByNamePrefix?: SqliteStatement;
     fileHasExportedNode?: SqliteStatement;
     existingNodeIdsFull?: SqliteStatement;
@@ -1925,6 +1926,15 @@ export class QueryBuilder {
       );
     }
     return this.stmts.getNodesByName.all(name);
+  }
+
+  /** The first `limit` functions, methods and components of a name: whether it is shared, without reading every one. */
+  getCallablesNamed(name: string, limit: number): Node[] {
+    this.stmts.getCallablesNamed ??= prepareNodeStatement(
+      this.db,
+      "SELECT * FROM nodes WHERE name = ? AND kind IN ('function', 'method', 'component') LIMIT ?"
+    );
+    return this.stmts.getCallablesNamed.all(name, limit);
   }
 
   /**

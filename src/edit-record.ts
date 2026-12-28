@@ -48,7 +48,7 @@ export function withEditRecord<T>(session: unknown, use: (record: EditRecord) =>
   const file = path.join(folder(), `${crypto.createHash('sha256').update(session).digest('hex').slice(0, 32)}.json`);
   if (!isPrivateFolder('edits') && !ensurePrivateDir('edits')) return use(blank);
   const lock = new FileLock(`${file}.lock`);
-  const until = Date.now() + 1000;
+  const until = Date.now() + 2000;
   for (;;) {
     try {
       lock.acquire();
@@ -81,9 +81,6 @@ export function withEditRecord<T>(session: unknown, use: (record: EditRecord) =>
     lock.release();
   }
 }
-
-/** Whether some session has a record at all. */
-export const hasEditRecords = (): boolean => isPrivateFolder('edits');
 
 function removeOld(): void {
   for (const name of fs.readdirSync(folder())) {

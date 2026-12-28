@@ -16,7 +16,7 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `nervura history auto status` now shows, for Claude Code and Codex, when a finished turn was last seen and imported, what is still waiting and why. It also answers while history is being indexed. (#19)
 - When an agent opens code, it now hears how many places call the functions shown and which tests are closest, without asking. Set `NERVURA_NO_IMPACT=1` to turn this off.
 - After an edit in Claude Code or Codex, the agent now hears which calls no longer fit a function whose inputs changed, or still use one that was removed or renamed. It is reminded once, at your next message, of calls that still do not fit.
-- `nervura impact` now shows who uses a symbol directly, the five closest tests and a count of the rest. `--all` lists every affected symbol, as before.
+- `nervura impact` now shows who uses a symbol directly, the five closest tests and a count of the rest. In a long list, the users that most other code depends on come first. `--all` lists every affected symbol, as before.
 - `nervura affected` now shows the five closest tests and counts the rest. `--all` lists every one. `--quiet` and `--json` still give all of them, now with the closest first.
 
 ### Fixes
@@ -26,6 +26,7 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Emptying a transcript removes its turns from history at the next finished turn of that session.
 - `nervura_explore` and the list of tools no longer count every connection in the index first, which took longer the larger the project. Answers are the same.
 - The tools and `nervura explore` answer sooner. They used to pause before every answer in case you had just saved a file. Now the answer is built during that pause, and built again if an edit arrives, so it still includes what you just saved.
+- Files in a `__tests__` folder at the top of a project now count as tests whatever their name, as they already did in deeper folders.
 
 ## 0.1.7
 

@@ -2902,8 +2902,15 @@ program
             let moreUsers = 0;
             if (!options.all) {
               const changed = new Set(withMembers(group).map((node) => node.id));
-              const users = [...new Set([...edges.values()].filter((edge) => edge.kind !== 'contains' && changed.has(edge.target) && !changed.has(edge.source)).map((edge) => edge.source))]
-                .flatMap((id) => nodes.get(id) ?? []).filter((node) => node.kind !== 'file' && !isTestPath(node.filePath));
+              const users = [...new Set([...edges.values()].filter((edge) => edge.kind !== 'contains' && changed.has(edge.target) && !changed.has(edge.source)
+                // A file uses it itself with a call outside every function; its import is no use.
+                && (edge.kind !== 'imports' || nodes.get(edge.source)?.kind !== 'file')).map((edge) => edge.source))]
+                .flatMap((id) => nodes.get(id) ?? []).filter((node) => !isTestPath(node.filePath));
+              if (users.length > CLI_IMPACT_USERS_SHOWN) {
+                // A change spreads furthest through the ones that most code depends on.
+                const dependents = cg.getFanIn(users.map((node) => node.id));
+                users.sort((a, b) => (dependents.get(b.id) ?? 0) - (dependents.get(a.id) ?? 0) || (a.filePath < b.filePath ? -1 : a.filePath > b.filePath ? 1 : a.startLine - b.startLine));
+              }
               nodes = new Map(users.slice(0, CLI_IMPACT_USERS_SHOWN).map((node) => [node.id, node]));
               moreUsers = users.length - nodes.size;
               console.log(users.length > 0 ? `\nUsed directly in ${users.length} place${users.length === 1 ? '' : 's'}:` : '\nNo direct use found outside tests.');

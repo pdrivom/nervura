@@ -129,3 +129,14 @@ not slow a sync noticeably; that is measured on a large project.
 Tests first, for each row and rule above. Then the full suite, `npm run gate` alone, and hook times before
 and after. Then a proposed benchmark, with its cost in dollars, for agents editing code with Nervura
 against plain search. No paid run without a yes.
+
+## Changes made while building
+
+- Calls of a function the index no longer has are not kept in it as unmatched calls. They are looked for in the files
+  recorded as callers before, in the files that import the edited one or a file that passes it on, and, in languages that
+  need no import, in the same folder. Those not tied to the edited file by an import are "to check".
+- A function counts as gone only when nothing in the file still gives its name to something: a constant, an export, a
+  class that kept its methods under a new name. While a file does not parse, or cannot be checked, nothing is said.
+- A call is "to check" when a comma in it may belong to a closure, a generator or a quoted text, or when it stands inside
+  a text such as `${sync(1)}`.
+- Calls are read for 1.5 seconds and in 200 files at most. What was not read is counted in the note.

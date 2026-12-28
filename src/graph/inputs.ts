@@ -56,9 +56,53 @@ const MAX_LIST_CHARS = 20_000;
 /** Whether the inputs of a function in this language can be read. */
 export const readsInputs = (language: Language): boolean => JS.has(language) || language === 'go' || language === 'ruby' || TYPE_FIRST.has(language) || NAME_FIRST.has(language);
 
+/** Languages with a quote that runs over lines, or takes no escapes. */
+const LONG_QUOTES: ReadonlySet<Language> = new Set<Language>(['python', 'kotlin', 'java', 'scala', 'swift', 'csharp', 'cpp']);
+
+/** `text` with each such quote as one word of the same length, its lines kept. */
+function withoutLongQuotes(text: string, language: Language): string {
+  if (!/"""|'''|@"|R"/.test(text)) return text;
+  const opener = language === 'python' ? /#|"""|'''|"|'/g : /\/\/|\/\*|"""|@\$?"|\bR"[^()\\\s]{0,16}\(|"|'/g;
+  const parts: string[] = [];
+  let kept = 0;
+  for (let found = opener.exec(text); found; found = opener.exec(text)) {
+    const at = found.index;
+    const [quote] = found;
+    let end: number;
+    let long = false;
+    if (quote === '#' || quote === '//') end = text.indexOf('\n', at);
+    else if (quote === '/*') end = text.indexOf('*/', at + 2) + 1;
+    else if (quote === '"' || quote === "'") {
+      end = at + 1;
+      while (end < text.length && text[end] !== quote && text[end] !== '\n') end += text[end] === '\\' ? 2 : 1;
+      // A quote that is no string: a character's name in Scala, a digit separator in C++.
+      if (text[end] !== quote) end = at;
+    } else {
+      long = true;
+      if (quote[0] === '@') {
+        end = at + quote.length;
+        while (end < text.length && (text[end] !== '"' || text[end + 1] === '"')) end += text[end] === '"' ? 2 : 1;
+      } else {
+        const close = quote[0] === 'R' ? `)${quote.slice(2, -1)}"` : quote;
+        end = text.indexOf(close, at + quote.length);
+        if (end >= 0) end += close.length - 1;
+        while (close === '"""' && end >= 0 && text[end + 1] === '"') end++;
+      }
+    }
+    if (end < at || end >= text.length) break;
+    if (long) {
+      parts.push(text.slice(kept, at), '_', text.slice(at + 1, end + 1).replace(/[^\r\n]/g, ' '));
+      kept = end + 1;
+    }
+    opener.lastIndex = end + 1;
+  }
+  return parts.join('') + text.slice(kept);
+}
+
 /** `text` with its comments, strings and regular expressions as spaces: every offset and line stays. */
-export function maskCode(text: string, language: Language): string {
-  if (language === 'rust') return blankRustCode(text);
+export function maskCode(source: string, language: Language): string {
+  if (language === 'rust') return blankRustCode(source);
+  const text = LONG_QUOTES.has(language) ? withoutLongQuotes(source, language) : source;
   const slashes: number[] = [];
   const masked = blankStringContents(stripCommentsForRegex(text, COMMENTS[language] ?? 'javascript'), JS.has(language) ? slashes : undefined);
   if (slashes.length === 0) return masked;
@@ -289,6 +333,43 @@ export function inputsOf(code: string, language: Language, def: { name: string; 
 
 const BEFORE_CALL = /(?:^|[^\p{L}\p{N}_$])(?:return|new|await|throw|else|yield|case|in|of|not|and|or|do|if|when|unless|while|until|typeof|void|delete|defer|go|try|is|as|then|raise|print|echo|assert|elif|const|co_await|co_return|instanceof)\s+$/u;
 
+/** What stands outside every bracket of a list. */
+function outermost(list: string): string {
+  let depth = 0;
+  let out = '';
+  for (const c of list) {
+    if (CLOSES[c]) depth++;
+    else if (c === ')' || c === ']' || c === '}') depth--;
+    else if (depth === 0) out += c;
+  }
+  return out;
+}
+
+/** Whether a comma in the list may stand inside a value: in a closure, a generator, or a quote that was not read. */
+function unclear(list: string, language: Language): boolean {
+  if (language === 'rust') return /\|[^|]*,[^|]*\|/.test(outermost(list));
+  if (language === 'python') return /\blambda\b[^:]*,|\bfor\b/.test(outermost(list));
+  if (language === 'ruby') return /[/%]/.test(list) || list.includes('<<');
+  return language === 'php' && list.includes('<<<');
+}
+
+/** The lines on which `name(` stands inside a text that can hold code, such as `${sync(1)}`: they are blank in `code`. */
+export function hiddenCalls(text: string, code: string, name: string): number[] {
+  const lines: number[] = [];
+  let line = 1;
+  let counted = 0;
+  for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + name.length)) {
+    for (let next = text.indexOf('\n', counted); next >= 0 && next < at; next = text.indexOf('\n', counted)) {
+      line++;
+      counted = next + 1;
+    }
+    if (code.startsWith(name, at) || WORD.test(text[at - 1] ?? '') || !/^\s{0,20}\(/.test(text.slice(at + name.length, at + name.length + 24))) continue;
+    // An open brace before it, or the value of an attribute in a template.
+    if (/(?:\{[^{}@]*|[@:][\w.:-]+=["'][^"']*)$/.test(text.slice(Math.max(counted, at - 200), at)) && lines.at(-1) !== line) lines.push(line);
+  }
+  return lines;
+}
+
 /** Each place in `code` that names `name`: the calls, and with `args: null` where it is only named. Not its definition or import. */
 export function callsIn(code: string, language: Language, name: string): Array<{ line: number; call: Call }> {
   const found: Array<{ line: number; call: Call }> = [];
@@ -329,7 +410,7 @@ export function callsIn(code: string, language: Language, name: string): Array<{
     found.push({
       line,
       call: {
-        args: spread || several ? null : args,
+        args: spread || several || unclear(list, language) ? null : args,
         ...(paired && paired.length !== plain.length ? { otherCount: paired.length } : TRAILING_BLOCK.has(language) && /^[ \t]*\{/.test(following) ? { otherCount: args.length + 1 } : {}),
         onType: /(?:::|\b\p{Lu}[\p{L}\p{N}_]*\.)\s*$/u.test(lineBefore),
         language,

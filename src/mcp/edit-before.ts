@@ -47,7 +47,8 @@ function editsOfPatch(cwd: string, patch: string): FileEdit[] {
     const current = textOf(moved ? path.resolve(cwd, moved.trim()) : file);
     const ends = current?.includes('\r\n') ? '\r\n' : '\n';
     let text = current === null ? null : `\n${current.replace(/\r\n/g, '\n')}`;
-    const pieces = body.join('\n').split(/^@@.*\n?/m).slice(1).map((piece) => piece.split('\n').filter((line) => /^[ +-]/.test(line)));
+    // The first piece may come without its @@.
+    const pieces = body.join('\n').split(/^@@.*\n?/m).map((piece) => piece.split('\n').filter((line) => /^[ +-]/.test(line)));
     for (const lines of pieces) {
       if (text === null || !lines.some((line) => line[0] !== ' ')) continue;
       const side = (without: string) => lines.filter((line) => line[0] !== without).map((line) => `\n${line.slice(1)}`).join('');
@@ -74,7 +75,7 @@ export function editsIn(input: Record<string, unknown>): FileEdit[] {
   if ((tool !== 'Edit' && tool !== 'Write') || typeof call.file_path !== 'string') return [];
   const file = path.resolve(cwd, call.file_path);
   if (isRecord(response)) {
-    if (typeof response.originalFile === 'string') return [{ file, before: response.originalFile }];
+    if (typeof response.originalFile === 'string' && (tool === 'Write' || response.originalFile !== '')) return [{ file, before: response.originalFile }];
     if (tool === 'Write' && response.type === 'create') return [];
   }
   const text = tool === 'Edit' && call.replace_all !== true && typeof call.old_string === 'string' && typeof call.new_string === 'string' ? textOf(file) : null;
