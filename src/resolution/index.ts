@@ -154,6 +154,17 @@ function resolveCacheLimit(): number {
   return DEFAULT_CACHE_LIMIT;
 }
 
+/**
+ * How much source text, in characters for each entry of the cache limit, the
+ * resolver of a synthesis rebuild keeps: 64 million at the default limit. Its
+ * passes each read the whole project, one after another, so a cache that
+ * counts files read every file from disk again for every pass once a project
+ * had more files than it held. That resolver is dropped after the passes.
+ * Every other one keeps the count alone: an index has one in each worker, and
+ * a server keeps its own for as long as it runs.
+ */
+const SYNTHESIS_TEXT_PER_ENTRY = 12_800;
+
 // Re-export types
 export * from './types';
 
@@ -590,7 +601,7 @@ export class ReferenceResolver {
   // what they say now with what the index was resolved by (#2977).
   private moduleConfigFiles = new Set<string>();
 
-  constructor(projectRoot: string, queries: QueryBuilder) {
+  constructor(projectRoot: string, queries: QueryBuilder, options: { forSynthesis?: boolean } = {}) {
     this.projectRoot = projectRoot;
     this.queries = queries;
 
@@ -599,7 +610,10 @@ export class ReferenceResolver {
     // smaller budget than the metadata caches.
     const contentLimit = Math.max(64, Math.floor(limit / 5));
     this.nodeCache = new LRUCache(limit);
-    this.fileCache = new LRUCache(contentLimit);
+    this.fileCache = new LRUCache(
+      contentLimit,
+      options.forSynthesis ? { budget: limit * SYNTHESIS_TEXT_PER_ENTRY, of: (text) => text?.length ?? 0 } : undefined
+    );
     this.importMappingCache = new LRUCache(limit);
     this.reExportCache = new LRUCache(limit);
     this.nameCache = new LRUCache(limit);
@@ -3521,7 +3535,7 @@ export class ReferenceResolver {
     this.clearCaches();
     const stage = new SynthesisStage(dbPath);
     try {
-      const fresh = new ReferenceResolver(this.projectRoot, stage.queries);
+      const fresh = new ReferenceResolver(this.projectRoot, stage.queries, { forSynthesis: true });
       const count = await synthesizeCallbackEdges(stage.queries, fresh.context, onProgress, null, backpressure);
       await stage.publish(backpressure);
       return count;
