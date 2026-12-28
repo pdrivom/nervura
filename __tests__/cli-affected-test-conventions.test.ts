@@ -47,6 +47,8 @@ describe('nervura affected — test-file conventions (#1507)', () => {
     w('include/llvm/ADT/FoldingSet.h', '#pragma once\n\nint FoldingSetSize();\n');
     w('lib/Support/FoldingSet.cpp', '#include "llvm/ADT/FoldingSet.h"\n\nint FoldingSetSize() { return 0; }\n');
     w('unittests/ADT/FoldingSet.cpp', '#include "llvm/ADT/FoldingSet.h"\n\nvoid SizesTheSet() { FoldingSetSize(); }\n');
+    w('src/price.ts', 'export function price(): number { return 1; }\n');
+    w('__tests__/price.ts', "import { price } from '../src/price';\nexport const checked = price() === 1;\n");
     const cg = CodeGraph.initSync(dir);
     await cg.indexAll();
     cg.close();
@@ -71,6 +73,10 @@ describe('nervura affected — test-file conventions (#1507)', () => {
 
   it("reports a file in LLVM's unittests/ tree, whatever its name", () => {
     expect(affected(dir, ['include/llvm/ADT/FoldingSet.h', 'lib/Support/FoldingSet.cpp'])).toEqual(['unittests/ADT/FoldingSet.cpp']);
+  });
+
+  it('reports a file in a top-level __tests__/ folder, whatever its name', () => {
+    expect(affected(dir, ['src/price.ts'])).toEqual(['__tests__/price.ts']);
   });
 
   it('still honours an explicit --filter glob', () => {

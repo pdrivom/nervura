@@ -21,6 +21,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `nervura history auto off` and `nervura history clear` wait a moment for a running refresh instead of failing.
 - Emptying a transcript removes its turns from history at the next finished turn of that session.
 - `nervura_explore` and the list of tools no longer count every connection in the index first, which took longer the larger the project. Answers are the same.
+- Files in a `__tests__/` folder at the top of a project now count as tests whatever their name, so `nervura affected` and `nervura impact` no longer miss them and your own code is no longer linked to helpers in there.
+- In TypeScript, a call on a value typed through a library import, such as `socket: net.Socket`, is no longer linked to a method of your project that happens to share its name.
 - The tools and `nervura explore` answer sooner. They used to pause before every answer in case you had just saved a file. Now the answer is built during that pause, and built again if an edit arrives, so it still includes what you just saved.
 
 ## 0.1.7
