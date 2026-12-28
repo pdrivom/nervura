@@ -15,6 +15,7 @@
  * `resolveProjectFile`.
  */
 
+import { UNCERTAIN_BELOW } from '../../graph/module-map';
 import type { Edge, EdgeKind, Language, Node, NodeKind } from '../../types';
 import { isTestFile } from '../../search/query-utils';
 
@@ -28,13 +29,6 @@ import { isTestFile } from '../../search/query-utils';
  * uses (design spec §3.2).
  */
 export const HUB_THRESHOLD = 40;
-
-/**
- * Below this resolution confidence an edge is a name-only guess. The viewer
- * folds these away behind "Uncertain · N name-only matches, confidence < 0.6"
- * rather than mixing them into the rails as if they were resolved.
- */
-export const UNCERTAIN_BELOW = 0.6;
 
 /** Caller groups (one per calling symbol) returned for a node. */
 export const MAX_INCOMING_GROUPS = 300;
@@ -348,4 +342,4 @@ export const CALLER_EDGE_KINDS: ReadonlySet<EdgeKind> = new Set<EdgeKind>([
   'navigates',
 ]);
 
-export { rel as toPosixPath };
+export { rel as toPosixPath, UNCERTAIN_BELOW };
