@@ -140,3 +140,17 @@ against plain search. No paid run without a yes.
 - A call is "to check" when a comma in it may belong to a closure, a generator or a quoted text, or when it stands inside
   a text such as `${sync(1)}`.
 - Calls are read for 1.5 seconds and in 200 files at most. What was not read is counted in the note.
+
+## Hook time, measured 28 December 2026
+
+Medians on one Mac (load about 7), this repository, a stand-in for the released program. All three targets were missed.
+
+| Tool call | Before | Now | Target |
+|---|---|---|---|
+| Read with nothing to add | 26 ms | 50 ms | 30 ms |
+| Read of code other files call | 25 ms | 359 ms | 200 ms |
+| Edit of an ordinary file | no hook | 386 ms | 300 ms |
+| Edit of a 279 KB file | no hook | 1,032 ms | none set |
+
+Starting the program takes 213 ms of a read with this feature off. The feature adds about 70 ms, and the launcher 85 ms.
+A read pays the full time again when the session was already told, since only the program knows that.
