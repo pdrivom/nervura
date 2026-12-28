@@ -17,10 +17,7 @@
 </script>
 
 <span
-  class="k"
-  class:filled
-  class:dashed
-  class:wide={letter.length > 1}
+  class={['k', { filled, dashed, wide: letter.length > 1 }]}
   title={titled ? kindWord(kind) : undefined}
   aria-hidden={titled ? undefined : 'true'}
 >{letter}</span>

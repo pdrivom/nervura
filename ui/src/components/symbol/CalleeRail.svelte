@@ -47,13 +47,17 @@
 </div>
 
 {#each model.rows as row, i (row.relation.node.id)}
-  {@const node = row.relation.node}
+  {const node = $derived(row.relation.node)}
   <div
-    class="rrow"
-    class:origin={node.id === originId}
-    class:hot={hot.is(node.id)}
-    class:sel={railFocus.at('right', i)}
-    class:unplaced={!placed}
+    class={[
+      'rrow',
+      {
+        origin: node.id === originId,
+        hot: hot.is(node.id),
+        sel: railFocus.at('right', i),
+        unplaced: !placed,
+      },
+    ]}
     style:top={`${tops[i] ?? 0}px`}
     data-target={node.id}
     role="button"
@@ -90,7 +94,7 @@
 {/each}
 
 {#if model.uncertain.length > 0}
-  <details class="rfold" class:unplaced={!placed} data-rail-fold style:top={`${foldTop}px`}>
+  <details class={['rfold', { unplaced: !placed }]} data-rail-fold style:top={`${foldTop}px`}>
     <summary>
       Uncertain <span class="dim"
         >· {model.uncertain.length} name-only match{model.uncertain.length === 1 ? '' : 'es'},
@@ -99,10 +103,9 @@
     </summary>
     <div class="fold-body">
       {#each model.uncertain as row (row.relation.node.id)}
-        {@const node = row.relation.node}
+        {const node = $derived(row.relation.node)}
         <div
-          class="rrow static uncertain"
-          class:hot={hot.is(node.id)}
+          class={['rrow static uncertain', { hot: hot.is(node.id) }]}
           data-target={node.id}
           role="button"
           tabindex="0"
@@ -134,7 +137,7 @@
 {#if model.rows.length === 0 && model.uncertain.length === 0}
   <div class="rnote" style:top="60px">{emptyReason}</div>
 {:else if model.outsideCalls > 0 || model.outsideTypeRefs > 0 || model.hiddenGroups > 0}
-  <div class="rnote" class:unplaced={!placed} style:top={`${noteTop}px`}>
+  <div class={['rnote', { unplaced: !placed }]} style:top={`${noteTop}px`}>
     {#if model.outsideCalls > 0}
       +{plural(model.outsideCalls, 'more call')} into symbols outside the index{#if model.outsideTypeRefs > 0}{' '}·
         {plural(model.outsideTypeRefs, 'type reference')}{/if}.

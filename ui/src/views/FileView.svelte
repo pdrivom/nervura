@@ -277,7 +277,7 @@
       <div class="card-h">
         <KindGlyph kind="file" />
         <!-- Generated code recedes wherever it appears (design spec §2.6). -->
-        <h1 class:gen={payload.file.generated}>{basename(payload.file.path)}</h1>
+        <h1 class={{ gen: payload.file.generated }}>{basename(payload.file.path)}</h1>
         <span class="kindword">{fileMetaLine(payload)}</span>
         <span class="loc">{payload.file.path}</span>
         <div class="spacer"></div>

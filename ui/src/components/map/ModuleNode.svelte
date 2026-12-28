@@ -42,11 +42,7 @@
 {/each}
 
 <button
-  class="mnode"
-  class:sel={node.selected}
-  class:dimmed={node.dimmed}
-  class:test={module.test}
-  class:gen={layout.generated}
+  class={['mnode', { sel: node.selected, dimmed: node.dimmed, test: module.test, gen: layout.generated }]}
   style={`width:${layout.width}px;height:${layout.height}px`}
   onclick={() => node.onSelect(layout.id)}
   aria-pressed={node.selected}
@@ -63,7 +59,7 @@
   <!-- The label elides a folder chain nothing forks in; the title keeps the full path. -->
   <span class="name">{module.label || module.id}</span>
   <!-- The same string nodeWidth() sized the box for; they must not drift. -->
-  <span class="count" class:island={layout.island}
+  <span class={['count', { island: layout.island }]}
     >{moduleMetaLabel(module, layout.island)}</span
   >
   <!-- How much leans on this box, as a share of the heaviest one drawn. Inside

@@ -49,7 +49,7 @@
   setNavigationDriver(untrack(() => nav));
 </script>
 
-<div class="nervura-ui" class:fill data-theme={theme === 'auto' ? undefined : theme}>
+<div class={['nervura-ui', { fill }]} data-theme={theme === 'auto' ? undefined : theme}>
   {@render children?.()}
 </div>
 

@@ -20,14 +20,12 @@
 
 <nav class="modes" aria-label="File view mode">
   <a
-    class="mode"
-    class:on={!source}
+    class={['mode', { on: !source }]}
     href={fileHref(path, line ? { line } : {})}
     aria-current={!source ? 'page' : undefined}>Outline</a
   >
   <a
-    class="mode"
-    class:on={source}
+    class={['mode', { on: source }]}
     href={fileHref(path, { source: true, ...(line ? { line } : {}) })}
     aria-current={source ? 'page' : undefined}>Source</a
   >

@@ -65,7 +65,7 @@
     onmousemove={(event) => d.onHover(d.edge, event)}
     onmouseleave={() => d.onHover(null, null)}
   >
-    <span class="spill" class:hot={d.hot} class:focus={d.focus} class:full={d.full !== null}>
+    <span class={['spill', { hot: d.hot, focus: d.focus, full: d.full !== null }]}>
       {d.full ?? d.pill.text}
     </span>
   </EdgeLabel>

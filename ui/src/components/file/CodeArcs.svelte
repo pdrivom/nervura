@@ -56,10 +56,7 @@
 >
   {#each arcs as arc (arc.key)}
     <path
-      class="arc"
-      class:lit={isLit(arc)}
-      class:uncertain={arc.uncertain}
-      class:heur={arc.synthesized}
+      class={['arc', { lit: isLit(arc), uncertain: arc.uncertain, heur: arc.synthesized }]}
       d={arc.d}
     />
     <!-- Not in the tab order, and the SVG is aria-hidden: every arc's callee is

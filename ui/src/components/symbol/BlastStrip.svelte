@@ -66,7 +66,7 @@
       <div class="body">
         {#each blast.topFiles as entry (entry.file)}
           <div class="fp">
-            <a href={fileHref(entry.file)} class:test={entry.test}>{entry.file}</a>
+            <a href={fileHref(entry.file)} class={{ test: entry.test }}>{entry.file}</a>
             <b>{entry.symbols}</b>
           </div>
         {/each}

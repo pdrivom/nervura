@@ -81,8 +81,7 @@
     {#each view.connectors as c, i (i)}
       <path
         d={connectorPath(c)}
-        class:dashed={c.relation === 'implements'}
-        class:synth={c.synthesized}
+        class={{ dashed: c.relation === 'implements', synth: c.synthesized }}
       />
     {/each}
   </svg>

@@ -48,12 +48,16 @@
 {/each}
 
 <button
-  class="snode"
-  class:sel={node.selected}
-  class:dimmed={node.dimmed}
-  class:origin={info.origin}
-  class:entry={info.entry}
-  class:unreached={info.unreached}
+  class={[
+    'snode',
+    {
+      sel: node.selected,
+      dimmed: node.dimmed,
+      origin: info.origin,
+      entry: info.entry,
+      unreached: info.unreached,
+    },
+  ]}
   style={`width:${layout.width}px;height:${layout.height}px`}
   onclick={() => node.onSelect(info.id)}
   ondblclickcapture={(e) => {
