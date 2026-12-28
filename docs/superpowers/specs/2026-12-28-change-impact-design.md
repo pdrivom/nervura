@@ -154,3 +154,22 @@ Medians on one Mac (load about 7), this repository, a stand-in for the released 
 
 Starting the program takes 213 ms of a read with this feature off. The feature adds about 70 ms, and the launcher 85 ms.
 A read pays the full time again when the session was already told, since only the program knows that.
+
+## Pilot benchmark, 28 December 2026
+
+Twelve runs of Claude Sonnet 5.5, one at a time, $0.93 in all. Two tasks, each changing the inputs of one function and every
+call to it: `make_hashable` in Django and `lookupCommand` in Redis. A script checked each result.
+
+| Setup | Correct | Average cost, as billed | Average cost, caching evened out |
+|---|---|---|---|
+| Plain search | 4 of 4 | $0.066 | $0.063 |
+| Nervura, change impact off | 4 of 4 | $0.086 | $0.083 |
+| Nervura, change impact on | 4 of 4 | $0.082 | $0.071 |
+
+- **No saving was shown.** With the notes on, a run cost 23% more than plain search as billed, and 14% more with caching evened out.
+- **There was no mistake to prevent.** Every agent searched for the callers before its first edit, and the task told it to update them.
+- `nervura_explore` was called in none of the eight runs that had it.
+- Two runs a setup are too few to rank the setups. The gap between notes on and off is mostly one run in which a command was refused.
+- "Evened out" prices the fixed start of a session as read from the cache, as `docs/benchmarks/side-by-side.md` does.
+
+The notes are therefore unproven. The case still to test is a task that does not mention the callers.
