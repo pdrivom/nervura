@@ -44,4 +44,17 @@ and the rule are as they were.
 
 A second pilot of twelve runs, on gin and ripgrep, cost $0.61 and is left out too. The setup had turned off the background
 server that Nervura's sessions share, so two runs on one project competed for its index and the server failed in 4 of 8 runs.
-It is now on, as in the plugin, and each build has its own home folder. The two pilots' $1.41 counts toward the $20.
+It is now on, as in the plugin, and each build has its own home folder.
+
+A first round of 30 runs cost $1.69 and is left out as well. The two builds' servers met on one socket in the shared temporary
+folder, so either could have answered for the other. Each build now has its own temporary folder. The $3.10 spent on
+everything left out counts toward the $20.
+
+## A second test, added before the runs that count
+
+In that round no agent asked Nervura a broad question: with the map there, 4 of 10 agents used Nervura, always with the names
+of functions, and none saw the map. The runs above can then only show that the map goes unused. Two setups are added to learn
+whether it helps an agent that does ask: Nervura before the map and with it, where the question ends with "Begin by asking
+nervura_explore for an overview of the project." Four runs each, mixed in with the others. **They do not count for the rule**,
+because nobody using Nervura writes that sentence. If agents do not see the map in the first test, a lower cost there is not
+the map's doing and does not pass the rule.
