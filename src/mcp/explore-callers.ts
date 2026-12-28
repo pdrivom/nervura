@@ -100,9 +100,9 @@ function receiverOf(written: unknown): string | null {
   return word === undefined || /^(this|self|super|cls|parent|static)$/.test(word) ? null : word;
 }
 
-const confidenceOf = (edge: Edge | undefined): number | undefined =>
+export const confidenceOf = (edge: Edge | undefined): number | undefined =>
   typeof edge?.metadata?.confidence === 'number' ? edge.metadata.confidence : undefined;
-const isGuess = (edge: Edge | undefined): boolean => edge?.provenance === 'heuristic' || (confidenceOf(edge) ?? 1) < CERTAIN;
+export const isGuess = (edge: Edge | undefined): boolean => edge?.provenance === 'heuristic' || (confidenceOf(edge) ?? 1) < CERTAIN;
 const receiversOf = (edges: readonly Edge[]): Set<string> =>
   new Set(edges.filter((edge) => !isGuess(edge)).map((edge) => receiverOf(edge.metadata?.refName)).filter((r) => r !== null));
 

@@ -43,7 +43,7 @@ const MAX_ROW_CHARS = 2_000;
  * The resolver's score from which a call of a shared name is surely one definition's: its type, its import or its
  * own class says so. Below it the match rests on words (`form.save()` and a class named `ModelForm`).
  */
-const CERTAIN_AMONG_SEVERAL = 0.85;
+export const CERTAIN_AMONG_SEVERAL = 0.85;
 const MAX_CLASS_METHODS = 25;
 /** Calls that no printed line shows are listed up to here, and counted past it. */
 const MAX_UNPRINTED = 40;
@@ -287,7 +287,7 @@ export function readOutput(search: Search, root: string, cg: CodeGraph, readFile
 /* ---------------------------------------------------------------- the note */
 
 /** Text of the repository as part of one line: no character in it can end the line or reorder it. */
-const clean = (text: string) => text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
+export const clean = (text: string) => text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
 const some = (items: Iterable<string>) => {
   const all = [...items].map((item) => (item.length > 150 ? `${item.slice(0, 149)}…` : item));
   return `${all.slice(0, MAX_NAMED).join(', ')}${all.length > MAX_NAMED ? ` +${all.length - MAX_NAMED}` : ''}`;
@@ -534,11 +534,12 @@ function answerPrompt(input: Record<string, unknown>): string | null {
 
 function answerCall(input: Record<string, unknown>, program?: string): string | null {
   const search = searchIn(input, program);
-  // Without a notes folder nothing below is loaded, and a file read opens no index.
-  const notes = isPrivateFolder('notes') ? require('./note-hook') as typeof import('./note-hook') : null;
-  const read = notes?.readIn(input, program) ?? null;
+  const hook = require('./note-hook') as typeof import('./note-hook');
+  const notes = isPrivateFolder('notes') ? hook : null;
+  const impact = process.env.NERVURA_NO_IMPACT === '1' ? null : require('./impact-hook') as typeof import('./impact-hook');
+  const read = notes || impact ? hook.readIn(input, program) : null;
   const root = (search?.bases ?? read?.files.map((file) => path.dirname(file)) ?? []).map(findNearestCodeGraphRoot).find((found) => found !== null);
-  if (!root || (!search && (require('../notes') as typeof import('../notes')).storedNotes(root).length === 0)) return null;
+  if (!root || (!search && !impact && (require('../notes') as typeof import('../notes')).storedNotes(root).length === 0)) return null;
   return withIndex(root, (cg) => {
     const limit = (search?.names.length ?? 0) > 1 ? MAX_NOTES_CHARS : MAX_NOTE_CHARS;
     const listed = new Map<string, string>();
@@ -547,10 +548,13 @@ function answerCall(input: Record<string, unknown>, program?: string): string | 
     try {
       written = notes && notes.notesOnCall(cg, root, input, search, listed, read);
     } catch { /* what the index says stands without them */ }
-    if (!written || !calls) return written ?? calls;
-    const room = limit - written.length - 2;
-    const rest = calls.length <= room ? calls : noteFor(cg, root, search!, room, listed);
-    return rest ? `${written}\n\n${rest}` : written;
+    let affects: string | null = null;
+    try {
+      affects = impact && read && impact.impactOfRead(cg, root, input, read);
+    } catch { /* the rest stands without it */ }
+    const room = limit - (written?.length ?? 0) - 2;
+    const rest = !written || !calls || calls.length <= room ? calls : noteFor(cg, root, search!, room, listed);
+    return [written, rest, affects].filter(Boolean).join('\n\n') || null;
   });
 }
 /* eslint-enable @typescript-eslint/no-require-imports */
