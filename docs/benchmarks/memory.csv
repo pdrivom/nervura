@@ -1,0 +1,241 @@
+tool,style,query,policy,found,distinct_policy_ids,tokens
+Nervura,prompt,Please review the avocado supply logic.,P10020,1,18,548
+Nervura,prompt,Please review the celery courier logic.,P10062,1,18,548
+Nervura,prompt,Please review the endive storage logic.,P10104,1,19,548
+Nervura,prompt,Please review the fennel supply logic.,P10145,1,18,549
+Nervura,prompt,Please review the honey courier logic.,P10187,1,18,548
+Nervura,prompt,Please review the jackfruit storage logic.,P10229,1,19,548
+Nervura,prompt,Please review the kiwi supply logic.,P10270,1,18,548
+Nervura,prompt,Please review the mango courier logic.,P10312,1,18,548
+Nervura,prompt,Please review the olive storage logic.,P10354,1,19,547
+Nervura,prompt,Please review the pepper supply logic.,P10395,1,18,548
+Nervura,prompt,Please review the radish courier logic.,P10437,1,18,548
+Nervura,prompt,Please review the thyme storage logic.,P10479,1,19,548
+agentmemory 0.9.40,prompt,Please review the avocado supply logic.,P10020,0,0,61
+agentmemory 0.9.40,prompt,Please review the celery courier logic.,P10062,0,0,61
+agentmemory 0.9.40,prompt,Please review the endive storage logic.,P10104,0,0,61
+agentmemory 0.9.40,prompt,Please review the fennel supply logic.,P10145,0,0,61
+agentmemory 0.9.40,prompt,Please review the honey courier logic.,P10187,0,0,61
+agentmemory 0.9.40,prompt,Please review the jackfruit storage logic.,P10229,0,0,61
+agentmemory 0.9.40,prompt,Please review the kiwi supply logic.,P10270,0,0,61
+agentmemory 0.9.40,prompt,Please review the mango courier logic.,P10312,0,0,61
+agentmemory 0.9.40,prompt,Please review the olive storage logic.,P10354,0,0,61
+agentmemory 0.9.40,prompt,Please review the pepper supply logic.,P10395,0,0,61
+agentmemory 0.9.40,prompt,Please review the radish courier logic.,P10437,0,0,61
+agentmemory 0.9.40,prompt,Please review the thyme storage logic.,P10479,0,0,61
+ai-memory 3.8.2,prompt,Please review the avocado supply logic.,P10020,1,10,1012
+ai-memory 3.8.2,prompt,Please review the celery courier logic.,P10062,1,10,1007
+ai-memory 3.8.2,prompt,Please review the endive storage logic.,P10104,1,10,1002
+ai-memory 3.8.2,prompt,Please review the fennel supply logic.,P10145,1,10,1012
+ai-memory 3.8.2,prompt,Please review the honey courier logic.,P10187,1,10,1007
+ai-memory 3.8.2,prompt,Please review the jackfruit storage logic.,P10229,1,10,1003
+ai-memory 3.8.2,prompt,Please review the kiwi supply logic.,P10270,1,10,1013
+ai-memory 3.8.2,prompt,Please review the mango courier logic.,P10312,1,10,1013
+ai-memory 3.8.2,prompt,Please review the olive storage logic.,P10354,1,10,998
+ai-memory 3.8.2,prompt,Please review the pepper supply logic.,P10395,1,10,1015
+ai-memory 3.8.2,prompt,Please review the radish courier logic.,P10437,1,10,1011
+ai-memory 3.8.2,prompt,Please review the thyme storage logic.,P10479,1,10,999
+MemPalace 3.12.0,prompt,Please review the avocado supply logic.,P10020,1,5,1318
+MemPalace 3.12.0,prompt,Please review the celery courier logic.,P10062,1,5,1315
+MemPalace 3.12.0,prompt,Please review the endive storage logic.,P10104,1,5,1329
+MemPalace 3.12.0,prompt,Please review the fennel supply logic.,P10145,1,5,1323
+MemPalace 3.12.0,prompt,Please review the honey courier logic.,P10187,1,5,1312
+MemPalace 3.12.0,prompt,Please review the jackfruit storage logic.,P10229,1,5,1316
+MemPalace 3.12.0,prompt,Please review the kiwi supply logic.,P10270,1,5,1310
+MemPalace 3.12.0,prompt,Please review the mango courier logic.,P10312,1,5,1321
+MemPalace 3.12.0,prompt,Please review the olive storage logic.,P10354,1,5,1316
+MemPalace 3.12.0,prompt,Please review the pepper supply logic.,P10395,1,5,1322
+MemPalace 3.12.0,prompt,Please review the radish courier logic.,P10437,1,5,1319
+MemPalace 3.12.0,prompt,Please review the thyme storage logic.,P10479,1,5,1324
+claude-mem 17.20.0,prompt,Please review the avocado supply logic.,P10020,1,5,1694
+claude-mem 17.20.0,prompt,Please review the celery courier logic.,P10062,1,5,1701
+claude-mem 17.20.0,prompt,Please review the endive storage logic.,P10104,1,5,1710
+claude-mem 17.20.0,prompt,Please review the fennel supply logic.,P10145,1,5,1710
+claude-mem 17.20.0,prompt,Please review the honey courier logic.,P10187,1,5,1715
+claude-mem 17.20.0,prompt,Please review the jackfruit storage logic.,P10229,1,5,1725
+claude-mem 17.20.0,prompt,Please review the kiwi supply logic.,P10270,1,5,1712
+claude-mem 17.20.0,prompt,Please review the mango courier logic.,P10312,1,5,1718
+claude-mem 17.20.0,prompt,Please review the olive storage logic.,P10354,1,5,1721
+claude-mem 17.20.0,prompt,Please review the pepper supply logic.,P10395,1,5,1714
+claude-mem 17.20.0,prompt,Please review the radish courier logic.,P10437,1,5,1724
+claude-mem 17.20.0,prompt,Please review the thyme storage logic.,P10479,1,5,1728
+ECX 435a4ed,prompt,Please review the avocado supply logic.,P10020,0,0,3
+ECX 435a4ed,prompt,Please review the celery courier logic.,P10062,0,0,3
+ECX 435a4ed,prompt,Please review the endive storage logic.,P10104,0,0,3
+ECX 435a4ed,prompt,Please review the fennel supply logic.,P10145,0,0,3
+ECX 435a4ed,prompt,Please review the honey courier logic.,P10187,0,0,3
+ECX 435a4ed,prompt,Please review the jackfruit storage logic.,P10229,0,0,3
+ECX 435a4ed,prompt,Please review the kiwi supply logic.,P10270,0,0,3
+ECX 435a4ed,prompt,Please review the mango courier logic.,P10312,0,0,3
+ECX 435a4ed,prompt,Please review the olive storage logic.,P10354,0,0,3
+ECX 435a4ed,prompt,Please review the pepper supply logic.,P10395,0,0,3
+ECX 435a4ed,prompt,Please review the radish courier logic.,P10437,0,0,3
+ECX 435a4ed,prompt,Please review the thyme storage logic.,P10479,0,0,3
+beads 1.4.2,prompt,Please review the avocado supply logic.,P10020,0,0,11
+beads 1.4.2,prompt,Please review the celery courier logic.,P10062,0,0,11
+beads 1.4.2,prompt,Please review the endive storage logic.,P10104,0,0,12
+beads 1.4.2,prompt,Please review the fennel supply logic.,P10145,0,0,12
+beads 1.4.2,prompt,Please review the honey courier logic.,P10187,0,0,11
+beads 1.4.2,prompt,Please review the jackfruit storage logic.,P10229,0,0,12
+beads 1.4.2,prompt,Please review the kiwi supply logic.,P10270,0,0,11
+beads 1.4.2,prompt,Please review the mango courier logic.,P10312,0,0,11
+beads 1.4.2,prompt,Please review the olive storage logic.,P10354,0,0,11
+beads 1.4.2,prompt,Please review the pepper supply logic.,P10395,0,0,11
+beads 1.4.2,prompt,Please review the radish courier logic.,P10437,0,0,12
+beads 1.4.2,prompt,Please review the thyme storage logic.,P10479,0,0,11
+Gortex 0.64.14,prompt,Please review the avocado supply logic.,P10020,0,0,15
+Gortex 0.64.14,prompt,Please review the celery courier logic.,P10062,0,0,15
+Gortex 0.64.14,prompt,Please review the endive storage logic.,P10104,0,0,15
+Gortex 0.64.14,prompt,Please review the fennel supply logic.,P10145,0,0,15
+Gortex 0.64.14,prompt,Please review the honey courier logic.,P10187,0,0,15
+Gortex 0.64.14,prompt,Please review the jackfruit storage logic.,P10229,0,0,15
+Gortex 0.64.14,prompt,Please review the kiwi supply logic.,P10270,0,0,15
+Gortex 0.64.14,prompt,Please review the mango courier logic.,P10312,0,0,15
+Gortex 0.64.14,prompt,Please review the olive storage logic.,P10354,0,0,15
+Gortex 0.64.14,prompt,Please review the pepper supply logic.,P10395,0,0,15
+Gortex 0.64.14,prompt,Please review the radish courier logic.,P10437,0,0,15
+Gortex 0.64.14,prompt,Please review the thyme storage logic.,P10479,0,0,15
+basic-memory 1.1.0,prompt,Please review the avocado supply logic.,P10020,1,5,461
+basic-memory 1.1.0,prompt,Please review the celery courier logic.,P10062,1,5,425
+basic-memory 1.1.0,prompt,Please review the endive storage logic.,P10104,1,5,427
+basic-memory 1.1.0,prompt,Please review the fennel supply logic.,P10145,1,5,428
+basic-memory 1.1.0,prompt,Please review the honey courier logic.,P10187,1,5,425
+basic-memory 1.1.0,prompt,Please review the jackfruit storage logic.,P10229,1,5,427
+basic-memory 1.1.0,prompt,Please review the kiwi supply logic.,P10270,1,5,425
+basic-memory 1.1.0,prompt,Please review the mango courier logic.,P10312,1,5,425
+basic-memory 1.1.0,prompt,Please review the olive storage logic.,P10354,1,5,424
+basic-memory 1.1.0,prompt,Please review the pepper supply logic.,P10395,1,5,425
+basic-memory 1.1.0,prompt,Please review the radish courier logic.,P10437,1,5,427
+basic-memory 1.1.0,prompt,Please review the thyme storage logic.,P10479,1,5,425
+Nervura,key,avocado supply,P10020,1,18,548
+Nervura,key,celery courier,P10062,1,18,548
+Nervura,key,endive storage,P10104,1,19,548
+Nervura,key,fennel supply,P10145,1,18,549
+Nervura,key,honey courier,P10187,1,18,548
+Nervura,key,jackfruit storage,P10229,1,19,548
+Nervura,key,kiwi supply,P10270,1,18,548
+Nervura,key,mango courier,P10312,1,18,548
+Nervura,key,olive storage,P10354,1,19,547
+Nervura,key,pepper supply,P10395,1,18,548
+Nervura,key,radish courier,P10437,1,18,548
+Nervura,key,thyme storage,P10479,1,19,548
+agentmemory 0.9.40,key,avocado supply,P10020,1,1,245
+agentmemory 0.9.40,key,celery courier,P10062,1,1,246
+agentmemory 0.9.40,key,endive storage,P10104,1,1,247
+agentmemory 0.9.40,key,fennel supply,P10145,1,1,249
+agentmemory 0.9.40,key,honey courier,P10187,1,1,246
+agentmemory 0.9.40,key,jackfruit storage,P10229,1,1,244
+agentmemory 0.9.40,key,kiwi supply,P10270,1,1,246
+agentmemory 0.9.40,key,mango courier,P10312,1,1,245
+agentmemory 0.9.40,key,olive storage,P10354,1,1,241
+agentmemory 0.9.40,key,pepper supply,P10395,1,1,245
+agentmemory 0.9.40,key,radish courier,P10437,1,1,248
+agentmemory 0.9.40,key,thyme storage,P10479,1,1,245
+ai-memory 3.8.2,key,avocado supply,P10020,1,10,1012
+ai-memory 3.8.2,key,celery courier,P10062,1,10,1007
+ai-memory 3.8.2,key,endive storage,P10104,1,10,1002
+ai-memory 3.8.2,key,fennel supply,P10145,1,10,1012
+ai-memory 3.8.2,key,honey courier,P10187,1,10,1007
+ai-memory 3.8.2,key,jackfruit storage,P10229,1,10,1003
+ai-memory 3.8.2,key,kiwi supply,P10270,1,10,1013
+ai-memory 3.8.2,key,mango courier,P10312,1,10,1013
+ai-memory 3.8.2,key,olive storage,P10354,1,10,998
+ai-memory 3.8.2,key,pepper supply,P10395,1,10,1015
+ai-memory 3.8.2,key,radish courier,P10437,1,10,1011
+ai-memory 3.8.2,key,thyme storage,P10479,1,10,999
+MemPalace 3.12.0,key,avocado supply,P10020,1,5,1315
+MemPalace 3.12.0,key,celery courier,P10062,1,5,1309
+MemPalace 3.12.0,key,endive storage,P10104,1,5,1319
+MemPalace 3.12.0,key,fennel supply,P10145,1,5,1324
+MemPalace 3.12.0,key,honey courier,P10187,1,5,1310
+MemPalace 3.12.0,key,jackfruit storage,P10229,1,5,1312
+MemPalace 3.12.0,key,kiwi supply,P10270,1,5,1304
+MemPalace 3.12.0,key,mango courier,P10312,1,5,1319
+MemPalace 3.12.0,key,olive storage,P10354,1,5,1314
+MemPalace 3.12.0,key,pepper supply,P10395,1,5,1317
+MemPalace 3.12.0,key,radish courier,P10437,1,5,1316
+MemPalace 3.12.0,key,thyme storage,P10479,1,5,1320
+claude-mem 17.20.0,key,avocado supply,P10020,1,1,356
+claude-mem 17.20.0,key,celery courier,P10062,1,1,358
+claude-mem 17.20.0,key,endive storage,P10104,1,1,360
+claude-mem 17.20.0,key,fennel supply,P10145,1,1,357
+claude-mem 17.20.0,key,honey courier,P10187,1,1,358
+claude-mem 17.20.0,key,jackfruit storage,P10229,1,1,359
+claude-mem 17.20.0,key,kiwi supply,P10270,1,1,359
+claude-mem 17.20.0,key,mango courier,P10312,1,1,361
+claude-mem 17.20.0,key,olive storage,P10354,1,1,355
+claude-mem 17.20.0,key,pepper supply,P10395,1,1,361
+claude-mem 17.20.0,key,radish courier,P10437,1,1,366
+claude-mem 17.20.0,key,thyme storage,P10479,1,1,363
+ECX 435a4ed,key,avocado supply,P10020,1,1,20
+ECX 435a4ed,key,celery courier,P10062,1,1,20
+ECX 435a4ed,key,endive storage,P10104,1,1,21
+ECX 435a4ed,key,fennel supply,P10145,1,1,21
+ECX 435a4ed,key,honey courier,P10187,1,1,20
+ECX 435a4ed,key,jackfruit storage,P10229,1,1,21
+ECX 435a4ed,key,kiwi supply,P10270,1,1,20
+ECX 435a4ed,key,mango courier,P10312,1,1,20
+ECX 435a4ed,key,olive storage,P10354,1,1,20
+ECX 435a4ed,key,pepper supply,P10395,1,1,20
+ECX 435a4ed,key,radish courier,P10437,1,1,21
+ECX 435a4ed,key,thyme storage,P10479,1,1,20
+beads 1.4.2,key,avocado supply,P10020,1,1,27
+beads 1.4.2,key,celery courier,P10062,1,1,27
+beads 1.4.2,key,endive storage,P10104,1,1,28
+beads 1.4.2,key,fennel supply,P10145,1,1,29
+beads 1.4.2,key,honey courier,P10187,1,1,27
+beads 1.4.2,key,jackfruit storage,P10229,1,1,28
+beads 1.4.2,key,kiwi supply,P10270,1,1,27
+beads 1.4.2,key,mango courier,P10312,1,1,27
+beads 1.4.2,key,olive storage,P10354,1,1,26
+beads 1.4.2,key,pepper supply,P10395,1,1,27
+beads 1.4.2,key,radish courier,P10437,1,1,28
+beads 1.4.2,key,thyme storage,P10479,1,1,27
+Gortex 0.64.14,key,avocado supply,P10020,1,1,163
+Gortex 0.64.14,key,celery courier,P10062,1,1,164
+Gortex 0.64.14,key,endive storage,P10104,1,1,163
+Gortex 0.64.14,key,fennel supply,P10145,1,1,167
+Gortex 0.64.14,key,honey courier,P10187,1,1,167
+Gortex 0.64.14,key,jackfruit storage,P10229,1,1,165
+Gortex 0.64.14,key,kiwi supply,P10270,1,1,163
+Gortex 0.64.14,key,mango courier,P10312,1,1,167
+Gortex 0.64.14,key,olive storage,P10354,1,1,163
+Gortex 0.64.14,key,pepper supply,P10395,1,1,166
+Gortex 0.64.14,key,radish courier,P10437,1,1,166
+Gortex 0.64.14,key,thyme storage,P10479,1,1,162
+basic-memory 1.1.0,key,avocado supply,P10020,1,1,69
+basic-memory 1.1.0,key,celery courier,P10062,1,1,69
+basic-memory 1.1.0,key,endive storage,P10104,1,1,69
+basic-memory 1.1.0,key,fennel supply,P10145,1,1,71
+basic-memory 1.1.0,key,honey courier,P10187,1,1,69
+basic-memory 1.1.0,key,jackfruit storage,P10229,1,1,69
+basic-memory 1.1.0,key,kiwi supply,P10270,1,1,69
+basic-memory 1.1.0,key,mango courier,P10312,1,1,69
+basic-memory 1.1.0,key,olive storage,P10354,1,1,67
+basic-memory 1.1.0,key,pepper supply,P10395,1,1,69
+basic-memory 1.1.0,key,radish courier,P10437,1,1,69
+basic-memory 1.1.0,key,thyme storage,P10479,1,1,69
+Nervura,synonym,Please review the avocado procurement logic.,P10020,1,19,549
+Nervura,synonym,Please review the celery messenger logic.,P10062,0,19,549
+Nervura,synonym,Please review the endive warehousing logic.,P10104,0,19,549
+Nervura,synonym,Please review the fennel procurement logic.,P10145,1,19,554
+Nervura,synonym,Please review the honey messenger logic.,P10187,0,19,549
+Nervura,synonym,Please review the jackfruit warehousing logic.,P10229,0,19,549
+Nervura,synonym,Please review the kiwi procurement logic.,P10270,1,19,549
+Nervura,synonym,Please review the mango messenger logic.,P10312,0,19,549
+Nervura,synonym,Please review the olive warehousing logic.,P10354,0,19,544
+Nervura,synonym,Please review the pepper procurement logic.,P10395,1,19,549
+Nervura,synonym,Please review the radish messenger logic.,P10437,0,19,549
+Nervura,synonym,Please review the thyme warehousing logic.,P10479,0,14,549
+ripgrep 16,key,avocado supply,P10020,1,1,15
+ripgrep 16,key,celery courier,P10062,1,1,15
+ripgrep 16,key,endive storage,P10104,1,1,15
+ripgrep 16,key,fennel supply,P10145,1,1,16
+ripgrep 16,key,honey courier,P10187,1,1,15
+ripgrep 16,key,jackfruit storage,P10229,1,1,15
+ripgrep 16,key,kiwi supply,P10270,1,1,15
+ripgrep 16,key,mango courier,P10312,1,1,15
+ripgrep 16,key,olive storage,P10354,1,1,14
+ripgrep 16,key,pepper supply,P10395,1,1,15
+ripgrep 16,key,radish courier,P10437,1,1,15
+ripgrep 16,key,thyme storage,P10479,1,1,15

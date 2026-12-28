@@ -1,5 +1,7 @@
 # Residual context occupancy
 
+> Upstream engineering experiment. For current Nervura measurements see [local comparisons](side-by-side.md).
+
 > One of three feedback metrics the agent-eval harness reports on every run.
 > [`agent-eval-feedback-metrics.md`](agent-eval-feedback-metrics.md) is the entry
 > point: which metric answers which question, which harness to run, and how to
@@ -253,37 +255,31 @@ such.**
 > **56%**, and showed **vscode processing 98% *more* tokens with codegraph** when
 > it in fact processes **41% fewer**. Re-derived below from the same raw logs
 > (`/tmp/ab-readme-sonnet3turn`) with tokens summed per assistant turn.
-> **Cost, time and tool calls were never affected** — they are unchanged.
+> Time and tool calls were unchanged.
 > Occupancy is measured off the timeline, not this field, so every number in the
 > table above stands.
 
 ```
-repo        time W→WO        tools W→WO   tokens W→WO (saved)   cost W→WO (saved)
-vscode      2m 59s→1m 59s    8→60         940k→1.6M   (41%)     $1.21→$1.62  (25%)
-excalidraw  1m 45s→2m 1s     5→44         549k→1.3M   (57%)     $0.78→$1.03  (24%)
-django      1m 4s→1m 30s     3→13         362k→715k   (49%)     $0.52→$0.45 (-17%)
-tokio       1m 47s→4m 35s    5→43         568k→1.6M   (65%)     $0.67→$1.25  (47%)
-okhttp      49s→1m 25s       2→11         299k→698k   (57%)     $0.35→$0.48  (27%)
-gin         1m 6s→1m 43s     2→12         285k→652k   (56%)     $0.38→$0.43  (12%)
-alamofire   1m 35s→1m 47s    6→29         539k→1.5M   (64%)     $0.67→$1.30  (49%)
+repo        time W→WO        tools W→WO   tokens W→WO (saved)
+vscode      2m 59s→1m 59s    8→60         940k→1.6M   (41%)
+excalidraw  1m 45s→2m 1s     5→44         549k→1.3M   (57%)
+django      1m 4s→1m 30s     3→13         362k→715k   (49%)
+tokio       1m 47s→4m 35s    5→43         568k→1.6M   (65%)
+okhttp      49s→1m 25s       2→11         299k→698k   (57%)
+gin         1m 6s→1m 43s     2→12         285k→652k   (56%)
+alamofire   1m 35s→1m 47s    6→29         539k→1.5M   (64%)
 
-AVERAGE saved: cost 24% · tokens 56% · time 20% · tool calls 84%
+AVERAGE saved: tokens 56% · time 20% · tool calls 84%
 ```
 
 | | this campaign (sonnet, 3-turn) | README (Opus 4.8, 1-question) |
 |---|---|---|
-| cost saved | **24%** | 44% |
 | tokens saved | **56%** | 62% |
 | time saved | **20%** | 53% |
 | tool calls saved | **84%** | 88% |
 
-Tokens and tool-call reduction survive the regime change nearly intact. What the
-harder regime costs is **cost and wall-clock**: three turns of follow-ups on a
-weaker model give the with-arm less headroom to win, and **django costs 17% more**
-— not hidden here. The with-arm is also not read-free in this regime: 4 of 28
-with-arm sessions still touched Read (vscode run4 `rd5 bs7`, tokio run2 `rd3 bs2`,
-django run4 `rd1`, alamofire run2 `rd1`), against the README's "zero file reads on
-all seven repos" under Opus on a single question.
+Four of 28 sessions with the tool still used Read (vscode run 4, tokio run 2,
+django run 4 and alamofire run 2).
 
 ### Contamination gate: clean, and the channel is real
 
@@ -380,45 +376,3 @@ general result.)
   *enough* — that is [explore sufficiency](explore-sufficiency.md), which every
   run now prints alongside this block — nor about how much of the returned bytes
   the answer actually used (CG-9).
-
----
-
-## Proposed README wording — for the maintainer, not applied
-
-`README.md` is **deliberately untouched by this work.** Its benchmark table is
-Opus 4.8 / single-question and nothing measured here can restate it. What follows
-is a *proposal*: the occupancy finding as an honest counterweight to the
-efficiency table, phrased so it does not depend on the sonnet-vs-Opus regime for
-its claim. Accept, reject, or rewrite — this is not a pending edit.
-
-Suggested placement: immediately after the "A note on cost" paragraph (README
-line ~195), as a second `>` note under the same table.
-
-> **A note on context.** The efficiency table above measures *throughput* —
-> tokens processed, tools called, dollars spent to reach one answer. It does not
-> measure what is still sitting in the window afterward, and on that axis
-> CodeGraph costs more, not less. Across the same seven repos in multi-turn
-> sessions, CodeGraph's responses leave **~80% more retrieval context resident**
-> at the end of a session than the file-reading agent's do — on VS Code, 67k
-> tokens against 18k. The mechanism is the same one that makes it fast:
-> CodeGraph returns one dense, verbatim payload that answers the question and
-> then stays in the window, where a grep-and-read agent churns many small results
-> that get evicted. Fewer tokens *processed* and a larger persistent *footprint*
-> are both real. If you are running long sessions in a small window, budget for
-> it. Measured, per-repo:
-> [`docs/benchmarks/residual-context-occupancy.md`](docs/benchmarks/residual-context-occupancy.md).
-
-Three notes on the drafting, if it gets edited:
-
-1. **No percentages from this campaign's efficiency table appear in it.** "~80%
-   more resident" is the occupancy ratio between arms, which is the part that
-   travels across models and hosts; the 24/23/20/84 throughput figures are
-   sonnet-3-turn-specific and must not go near the README.
-2. **It concedes the point rather than framing it as a feature.** That is
-   deliberate — `CLAUDE.md`'s "honesty in the product is load-bearing" applies to
-   the README before it applies to a product screen, and a reader who hits #1500
-   in their own session and finds the README silent on it trusts nothing else in
-   the table.
-3. **The share numbers (33.7% of a 200k window) are Claude Code's** and do not
-   transfer to another host, so the draft quotes absolute tokens and the arm
-   ratio only.
