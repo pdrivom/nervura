@@ -192,6 +192,29 @@ describe.runIf(process.platform !== 'win32')('nervura uninstall', () => {
     expect(tree(home)).toEqual([]);
   });
 
+  it('is not undone by a command that was starting when the folder went', () => {
+    const store = path.join(home, '.nervura');
+    const cache = path.join(store, 'compile-cache');
+    // The folder goes right after the command has seen it.
+    const preload = path.join(base, 'preload.js');
+    fs.writeFileSync(preload, `
+      const fs = require('fs');
+      const exists = fs.existsSync;
+      fs.existsSync = (file) => {
+        const found = exists(file);
+        if (file === ${JSON.stringify(store)} && found && process.env.GOES) fs.renameSync(file, ${JSON.stringify(path.join(base, 'gone'))});
+        return found;
+      };
+    `);
+    const version = (extra: NodeJS.ProcessEnv) => spawnSync(process.execPath, [BIN, 'version'], { env: { ...env, NODE_OPTIONS: `--require ${preload}`, ...extra }, encoding: 'utf8' });
+    run('init', '--yes', project);
+    expect(version({}).status).toBe(0);
+    expect(fs.readdirSync(cache)).not.toEqual([]); // the cache still works
+    expect(version({ GOES: '1' }).status).toBe(0);
+    expect(fs.existsSync(path.join(base, 'gone', 'indexes'))).toBe(true);
+    expect(tree(home)).toEqual([]);
+  });
+
   it.each([true, false])('removes what an uninstall cut off during the delete left (set up again since: %s)', (again) => {
     run('init', '--yes', project);
     fs.renameSync(path.join(home, '.nervura'), path.join(home, '.nervura-removing'));
