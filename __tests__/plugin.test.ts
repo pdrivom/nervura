@@ -66,12 +66,16 @@ describe('plugin manifests', () => {
       ['Bash', 'Bash(tail *)', 'grep-hook', 'tail'],
       ['Grep', undefined, 'grep-hook'],
       ['Read', undefined, 'grep-hook', 'read'],
+      ['Edit|Write', undefined, 'grep-hook', 'edit'],
       ['startup|resume|clear|compact', undefined, 'grep-hook', 'session'],
       [undefined, undefined, 'grep-hook', 'prompt'],
       [undefined, undefined, 'grep-hook', 'stop'],
     ]);
     for (const hook of handlers) expect(hook).toMatchObject({ type: 'command', command: '${CLAUDE_PLUGIN_ROOT}/bin/nervura', timeout: 5 });
-    expect(codex.PostToolUse).toEqual([{ matcher: '^Bash$', hooks: [{ type: 'command', command: '"${PLUGIN_ROOT}/bin/nervura" grep-hook', timeout: 5 }] }]);
+    expect(codex.PostToolUse).toEqual([
+      { matcher: '^Bash$', hooks: [{ type: 'command', command: '"${PLUGIN_ROOT}/bin/nervura" grep-hook', timeout: 5 }] },
+      { matcher: '^apply_patch$', hooks: [{ type: 'command', command: '"${PLUGIN_ROOT}/bin/nervura" grep-hook edit', timeout: 5 }] },
+    ]);
     // Codex puts no plugin on the PATH, so the text names the program by its place.
     expect(codex.SessionStart).toEqual([{ matcher: 'startup|resume|clear|compact', hooks: [{ type: 'command', command: '"${PLUGIN_ROOT}/bin/nervura" grep-hook session "${PLUGIN_ROOT}/bin/nervura"', timeout: 5 }] }]);
     expect(codex.UserPromptSubmit).toEqual([{ hooks: [{ type: 'command', command: '"${PLUGIN_ROOT}/bin/nervura" grep-hook prompt', timeout: 5 }] }]);
@@ -142,6 +146,43 @@ cp "$HOME/../release/${name}.tar.gz" "$9"
     expect(spawnSync(launcher(), ['status'], { env, encoding: 'utf8' }).stderr).toContain('does not match');
     pin(sha);
     expect(execFileSync(launcher(), ['status'], { env, encoding: 'utf8' })).toBe('ran status\n');
+  });
+
+  it('starts for a file read or edited only when other files call into it', () => {
+    pin(realSha());
+    spawnSync(launcher(), ['serve'], { env });
+    const hook = (input: object, program?: string, extra: NodeJS.ProcessEnv = {}) =>
+      spawnSync(launcher(), ['grep-hook', ...(program ? [program] : [])], { env: { ...env, ...extra }, encoding: 'utf8', input: JSON.stringify(input) }).stdout.trim();
+    const read = (file: string, content = '') => ({ cwd: '/work/shop', tool_name: 'Read', tool_input: { file_path: file }, tool_response: { file: { content } } });
+    const patch = { cwd: '/work/shop', tool_name: 'apply_patch', tool_input: { command: '*** Begin Patch\n*** Update File: src/a.ts\n' } };
+    expect(hook(read('/work/shop/src/a.ts'), 'read')).toBe('');
+    const index = path.join(env.HOME!, '.nervura', 'indexes', 'shop-1');
+    fs.mkdirSync(index, { recursive: true });
+    fs.writeFileSync(path.join(index, 'project'), '/work/shop');
+    expect(hook(read('/work/shop/src/a.ts'), 'read')).toBe('');
+    fs.writeFileSync(path.join(index, 'called-files'), 'a.ts\n[id].tsx\n');
+    expect(hook(read('/work/shop/src/a.ts'), 'read')).toBe('ran grep-hook read');
+    expect(hook(read('/work/shop/src/[id].tsx'), 'read')).toBe('ran grep-hook read');
+    expect(hook(patch, 'edit')).toBe('ran grep-hook edit');
+    const shell = (command: string) => ({ cwd: '/work/shop', tool_name: 'Bash', tool_input: { command }, tool_response: 'x' });
+    expect(hook(shell('sed -n 1,9p src/a.ts'), 'sed')).toBe('ran grep-hook sed');
+    expect(hook(shell('sed -n 1,9p src/a.ts'))).toBe('ran grep-hook');
+    expect(hook(shell('npm test src/a.ts'))).toBe('');
+    // Another file, one only named in what was printed, another project, and the switch.
+    expect(hook(read('/work/shop/src/data.ts'), 'read')).toBe('');
+    expect(hook(read('/work/shop/src/b.ts', 'see a.ts'), 'read')).toBe('');
+    expect(hook({ ...read('/work/other/src/a.ts'), cwd: '/work/other' }, 'read')).toBe('');
+    expect(hook(read('/work/shop/src/a.ts'), 'read', { NERVURA_NO_IMPACT: '1' })).toBe('');
+    expect(hook(patch, 'edit', { NERVURA_NO_IMPACT: '1' })).toBe('');
+    // A list that is a link, or in a folder others can write to, is not read.
+    fs.renameSync(path.join(index, 'called-files'), path.join(temp, 'list'));
+    fs.symlinkSync(path.join(temp, 'list'), path.join(index, 'called-files'));
+    expect(hook(patch, 'edit')).toBe('');
+    fs.unlinkSync(path.join(index, 'called-files'));
+    fs.renameSync(path.join(temp, 'list'), path.join(index, 'called-files'));
+    expect(hook(patch, 'edit')).toBe('ran grep-hook edit');
+    fs.chmodSync(path.join(env.HOME!, '.nervura', 'indexes'), 0o777);
+    expect(hook(patch, 'edit')).toBe('');
   });
 
   it('never downloads for the hook, and says nothing', () => {

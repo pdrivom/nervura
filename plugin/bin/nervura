@@ -12,6 +12,8 @@ hook=
 nervura_home="${HOME:-}/.nervura"
 notes="$nervura_home/notes"
 sessions="$nervura_home/sessions"
+indexes="$nervura_home/indexes"
+edits="$nervura_home/edits"
 # Whoever can write to these folders chooses what this script runs or reads. If
 # another account could, refuse them (the runtime store is rebuilt below; notes
 # and sessions are never deleted). A link is checked as well as what it points
@@ -29,6 +31,25 @@ noted() {
   names="$(find "$notes" -maxdepth 1 -type f -name '*.jsonl' -user "$me" ! -perm -020 ! -perm -002 -exec sed -n -e h -e 's/.*,"name":"\([^"]*\)".*/\1/p' -e g -e 's/.*"file":"\([^"]*\)".*/\1/p' {} + 2>/dev/null | sed 's|.*/||' | sort -u)"
   [ -n "$names" ] && printf '%s' "$call" | LC_ALL=C sed 's/"[A-Za-z_]*"://g' | LC_ALL=C grep -qF -- "$names"
 }
+# Whether the call names a file that code of another file calls into. Indexing
+# leaves the list. Only the part before the answer counts: that is what was
+# opened or changed. A name too many costs one start for nothing.
+called() {
+  [ "${NERVURA_NO_IMPACT:-}" != 1 ] && [ -d "$indexes" ] && [ ! -L "$indexes" ] && [ -z "$(foreign "$indexes")" ] || return 1
+  asked="$(printf '%s' "$call" | LC_ALL=C sed 's/"tool_response":.*//')"
+  for list in "$indexes"/*/called-files; do
+    [ -f "$list" ] && [ ! -L "$list" ] && [ -f "${list%/*}/project" ] || continue
+    project=
+    IFS= read -r project <"${list%/*}/project" || :
+    case "$call" in *"/${project##*/}"[/\"]*) ;; *) continue ;; esac
+    if [ -s "$list" ] && printf '%s' "$asked" | LC_ALL=C grep -qwF -f "$list"; then return 0; fi
+  done
+  return 1
+}
+# Codex sends every shell command: only one that prints a file can lead to a note of its own.
+prints() {
+  case "$call" in *cat\ * | *nl\ * | *sed\ * | *head\ * | *tail\ *) ;; *) return 1 ;; esac
+}
 if [ "${1:-}" = grep-hook ]; then
   hook=1
   exec 2>/dev/null
@@ -42,21 +63,24 @@ if [ "${1:-}" = grep-hook ]; then
   case "${2:-}" in
     stop) [ ! -L "$sessions" ] && [ -z "$(foreign "$sessions")" ] || exit 0 ;;
     session | prompt)
-      [ ! -L "$notes" ] && [ ! -L "$sessions" ] || exit 0
-      [ -z "$(foreign "$notes" "$sessions")" ] || exit 0 ;;
+      [ ! -L "$notes" ] && [ ! -L "$sessions" ] && [ ! -L "$edits" ] || exit 0
+      [ -z "$(foreign "$notes" "$sessions" "$edits")" ] || exit 0 ;;
+    edit) [ ! -L "$edits" ] && [ -z "$(foreign "$edits")" ] || exit 0 ;;
     *) [ ! -L "$notes" ] && [ -z "$(foreign "$notes")" ] || exit 0 ;;
   esac
   case "${2:-}" in
     stop) [ -d "$nervura_home/history" ] || [ -d "$notes" ] || [ -d "$nervura_home/indexes" ] || [ -d "$sessions" ] || exit 0 ;;
     session) [ -d "$notes" ] || [ -d "$nervura_home/indexes" ] || [ -d "$sessions" ] || [ -d "$nervura_home/history" ] || exit 0 ;;
-    prompt) [ -d "$notes" ] || [ -d "$sessions" ] || [ -d "$nervura_home/history" ] || exit 0 ;;
-    read | cat | nl | sed | head | tail) [ -d "$notes" ] || exit 0 ;;
+    prompt) [ -d "$notes" ] || [ -d "$sessions" ] || [ -d "$nervura_home/history" ] || [ -d "$edits" ] || exit 0 ;;
+    read | cat | nl | sed | head | tail) [ -d "$notes" ] || [ -d "$indexes" ] || exit 0 ;;
+    edit) [ -d "$indexes" ] || exit 0 ;;
   esac
   call="$(cat)"
   case "${2:-}" in
     session | prompt | stop) ;;
-    read | cat | nl | sed | head | tail) noted || exit 0 ;;
-    *) case "$call" in *[gG]rep* | *"rg "*) ;; *) noted || exit 0 ;; esac ;;
+    read | cat | nl | sed | head | tail) noted || called || exit 0 ;;
+    edit) called || exit 0 ;;
+    *) case "$call" in *[gG]rep* | *"rg "*) ;; *) noted || { prints && called; } || exit 0 ;; esac ;;
   esac
 fi
 

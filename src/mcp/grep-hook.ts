@@ -17,7 +17,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Worker, isMainThread, parentPort, workerData } from 'worker_threads';
 import type CodeGraph from '../index';
-import { findNearestCodeGraphRoot, isPrivateFolder } from '../directory';
+import { findNearestCodeGraphRoot, isAgentMessage, isCrossSessionMessage, isPrivateFolder, isTaskNotification } from '../directory';
 import type { Language, Node } from '../types';
 import { plainName, plainPath } from '../utils';
 import type { Site } from './explore-callers';
@@ -465,6 +465,13 @@ function noteOn(cg: CodeGraph, root: string, search: Search, name: string, readF
 
 /* ------------------------------------------------------------- the process */
 
+// Above the thread's entry, which runs while this file is still loading.
+/** The tools that change a file: Claude Code's, and Codex's. */
+const EDITS = new Set(['Edit', 'Write', 'apply_patch']);
+
+/** A message the user typed, not one a program sent in their place. */
+const isFromUser = (prompt: unknown): boolean => typeof prompt === 'string' && !isTaskNotification(prompt) && !isAgentMessage(prompt) && !isCrossSessionMessage(prompt);
+
 if (!isMainThread && isRecord(workerData) && workerData.grepHook) {
   const { raw, program, command } = workerData.grepHook as { raw: string; program?: string; command?: string };
   const input = JSON.parse(raw) as unknown;
@@ -498,7 +505,7 @@ async function answer(input: unknown, program?: string, command?: string): Promi
   const isStart = input.hook_event_name === 'SessionStart';
   const isPrompt = input.hook_event_name === 'UserPromptSubmit' || program === 'prompt';
   const event = isStart ? 'SessionStart' : isPrompt ? 'UserPromptSubmit' : 'PostToolUse';
-  const text = isStart ? answerStart(input, command) : isPrompt ? answerPrompt(input) : answerCall(input, program);
+  const text = isStart ? answerStart(input, command) : isPrompt ? await answerPrompt(input) : EDITS.has(String(input.tool_name)) ? await answerEdit(input) : answerCall(input, program);
   return text === null ? null : { hookSpecificOutput: { hookEventName: event, additionalContext: text } };
 }
 
@@ -527,9 +534,25 @@ function withIndex(root: string | null, use: (cg: CodeGraph, root: string) => st
   try { return use(cg, root); } finally { cg.close(); }
 }
 
-function answerPrompt(input: Record<string, unknown>): string | null {
+async function answerPrompt(input: Record<string, unknown>): Promise<string | null> {
   if (typeof input.cwd !== 'string' || !path.isAbsolute(input.cwd)) return null;
-  return (require('./note-hook') as typeof import('./note-hook')).notesForPrompt(input.cwd, input, withIndex);
+  const notes = (require('./note-hook') as typeof import('./note-hook')).notesForPrompt(input.cwd, input, withIndex);
+  let left: string | null = null;
+  try {
+    if (process.env.NERVURA_NO_IMPACT !== '1' && isPrivateFolder('edits') && isFromUser(input.prompt)) {
+      const impact = require('./impact-hook') as typeof import('./impact-hook');
+      if (await impact.editsToRecall(input)) left = withIndex(findNearestCodeGraphRoot(input.cwd), (cg, root) => impact.impactReminder(cg, root, input));
+    }
+  } catch { /* the notes stand without it */ }
+  return [left, notes].filter(Boolean).join('\n\n') || null;
+}
+
+async function answerEdit(input: Record<string, unknown>): Promise<string | null> {
+  if (process.env.NERVURA_NO_IMPACT === '1') return null;
+  const impact = require('./impact-hook') as typeof import('./impact-hook');
+  const edits = await impact.editToCheck(input);
+  const root = edits?.map(({ file }) => findNearestCodeGraphRoot(path.dirname(file))).find((found) => found !== null);
+  return root ? withIndex(root, (cg) => impact.impactOfEdit(cg, root, input, edits!)) : null;
 }
 
 function answerCall(input: Record<string, unknown>, program?: string): string | null {
@@ -573,7 +596,7 @@ function readStdin(): Promise<string | null> {
 /** Run the hook, for one `program` when the host runs it once for each; `command` is how the agent starts Nervura. A note on stdout as the hosts' JSON, or nothing. Never fails, and ends the process. */
 export async function runGrepHook(program?: string, command?: string): Promise<void> {
   // Killed, not ended: an exit waits for the thread, which can be stuck reading a file.
-  const limit = program === 'session' || program === 'prompt' || program === 'stop' || isPrivateFolder('notes') ? NOTES_TIME_LIMIT_MS : TIME_LIMIT_MS;
+  const limit = program === 'session' || program === 'prompt' || program === 'stop' || program === 'edit' || isPrivateFolder('notes') ? NOTES_TIME_LIMIT_MS : TIME_LIMIT_MS;
   setTimeout(() => process.kill(process.pid, 'SIGKILL'), Math.max(1, limit - process.uptime() * 1000));
   try {
     const answered = process.env.CODEGRAPH_NO_GREP_HOOK === '1' || process.stdin.isTTY ? null : await answerInTime(program, command);
