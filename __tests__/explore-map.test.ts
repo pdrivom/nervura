@@ -236,6 +236,14 @@ describe('projects of other shapes', () => {
     expect(lineOf(map, 'tests:')).toBe('tests: tests/ (3)');
   });
 
+  it("says that a folder's number leaves out the tests inside it", async () => {
+    await index({ ...SHOP, 'src/orders/test/orders.test.ts': "import { placeOrder } from '../index';\nplaceOrder(4);\n" });
+    const map = await explore();
+    const files = Object.keys(SHOP).filter((file) => /^src\/orders\/.*\.ts$/.test(file)).length;
+    expect(lineOf(map, 'src/orders/')).toContain(`src/orders/ (${files})`);
+    expect(map).toContain("A folder's number counts its indexed code files without the tests inside it, so the folder can hold more.");
+  });
+
   it('names a neighbour the short way', async () => {
     await index({
       'Cargo.toml': '[workspace]\nmembers = ["crates/a", "crates/b"]\n',

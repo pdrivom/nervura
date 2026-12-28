@@ -156,4 +156,5 @@ which is no measurable difference, and no run got the map. $1.17 with the runs l
 - Four answers with the map were read and compared with the source. Two had a slip: one gave the map's count for a VS Code
   folder (about 4,300) as its size, though the map counts only indexed files that are not tests (git tracks 7,151); one said a controller has
   most of Petclinic's 17 routes, and it has 7. The rest were scored by the list alone.
+  After the retest the map's first line was changed to say that its counts leave out tests. The runs did not have that line.
 - A command was refused in 17 plain runs, 10 without the map and 11 with it. That may favour Nervura a little.

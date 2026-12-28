@@ -34,7 +34,7 @@ const allFolders = (folders: readonly MapFolder[]): MapFolder[] => folders.flatM
 
 function write(map: ProjectMap, keep: ReadonlySet<MapFolder>, sentence: number): string {
   const lines = [
-    `Map of this project: ${plural(map.files, 'indexed file')}. Text after a dash is quoted from the file in brackets. "uses" lists up to 3 folders by resolved imports, most first, without tests; one can be missing.`,
+    `Map of this project: ${plural(map.files, 'indexed file')}. A folder's number counts its indexed code files without the tests inside it, so the folder can hold more. Text after a dash is quoted from the file in brackets. "uses" lists up to 3 folders by resolved imports, most first, without tests; one can be missing.`,
   ];
   if (map.about) lines.push(`About: ${map.about.text} [${map.about.source}]`);
   lines.push('', ...map.folders.flatMap((folder) => folderLines(folder, '', '', keep, sentence)));
