@@ -118,8 +118,24 @@ async function removeAll(projects: Project[]): Promise<UninstallResult> {
   // The list of projects goes only now, so an interrupted uninstall can be run
   // again. The program itself can be in here too.
   const linkedTo = link?.isSymbolicLink() ? path.resolve(path.dirname(home), fs.readlinkSync(home)) : null;
+  // What an uninstall that was cut off during the delete left.
+  const aside = `${home}-removing`;
+  if (fs.lstatSync(aside, { throwIfNoEntry: false })) {
+    fs.rmSync(aside, { recursive: true, force: true });
+    removed.push(aside);
+  }
   if (link) {
-    fs.rmSync(home, { recursive: true, force: true });
+    // Out of the way in one step first. The locks that keep an open session from
+    // starting a server are in here: deleted in place, they can go before the
+    // folder does, and a server that starts in between brings the folder back.
+    let doomed = home;
+    if (!link.isSymbolicLink()) {
+      try {
+        fs.renameSync(home, aside);
+        doomed = aside;
+      } catch { /* Windows, with a file in it open: delete it where it is */ }
+    }
+    fs.rmSync(doomed, { recursive: true, force: true });
     removed.push(home);
   }
   return { removed, running, linkedTo, hooksUnknown, hooksLeft };

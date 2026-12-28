@@ -146,6 +146,62 @@ describe.runIf(process.platform !== 'win32')('nervura uninstall', () => {
     expect(tree(home)).toEqual([]);
   });
 
+  it('lets no server start while it deletes the index', async () => {
+    run('init', '--yes', project);
+    const index = path.join(home, '.nervura', 'indexes', fs.readdirSync(path.join(home, '.nervura', 'indexes'))[0]!);
+    // Enough files that the delete takes a while, wherever in it the lock goes.
+    for (let i = 0; i < 5000; i++) fs.writeFileSync(path.join(index, `filler-${i}`), '');
+    // Git is asked for the hooks after the servers are stopped, right before the delete.
+    const bin = path.join(base, 'bin');
+    const reached = path.join(base, 'reached');
+    fs.mkdirSync(bin);
+    const git = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
+    fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\ntouch ${reached}\nsleep 1\nexec ${git} "$@"\n`, { mode: 0o755 });
+    // What the server a session launches does, over and over until the index is gone.
+    const starter = spawn(process.execPath, ['-e', `
+      const fs = require('fs');
+      const [dist, project, index, reached] = process.argv.slice(1);
+      const { Daemon, tryAcquireDaemonLock } = require(dist + '/mcp/daemon.js');
+      (async () => {
+        while (!fs.existsSync(reached)) await new Promise((resolve) => setTimeout(resolve, 5));
+        let refused = 0;
+        while (fs.existsSync(index)) {
+          try {
+            if (tryAcquireDaemonLock(project).kind !== 'acquired') continue;
+            await new Daemon(project).start();
+            console.log('started');
+            return;
+          } catch {
+            refused++;
+            fs.rmSync(index + '/daemon.pid', { force: true });
+          }
+        }
+        console.log(refused > 0 ? 'refused' : 'never tried');
+        process.exit(0);
+      })();
+    `, path.dirname(path.dirname(BIN)), project, index, reached], { env, stdio: ['ignore', 'pipe', 'ignore'] });
+    sessions.push(starter);
+    let outcome = '';
+    starter.stdout!.on('data', (chunk) => { outcome += chunk; });
+    const done = spawn(process.execPath, [BIN, 'uninstall', '--yes'], { env: { ...env, PATH: `${bin}:${env.PATH}` }, stdio: ['ignore', 'ignore', 'pipe'] });
+    let errors = '';
+    done.stderr!.on('data', (chunk) => { errors += chunk; });
+    const status = await new Promise((resolve) => done.on('close', resolve));
+    for (let i = 0; i < 100 && !outcome; i++) await new Promise((resolve) => setTimeout(resolve, 100));
+    expect({ status, errors, outcome }).toEqual({ status: 0, errors: '', outcome: 'refused\n' });
+    expect(tree(home)).toEqual([]);
+  });
+
+  it.each([true, false])('removes what an uninstall cut off during the delete left (set up again since: %s)', (again) => {
+    run('init', '--yes', project);
+    fs.renameSync(path.join(home, '.nervura'), path.join(home, '.nervura-removing'));
+    if (again) run('init', '--yes', project);
+    const done = run('uninstall', '--yes');
+    expect(done.status, done.stderr).toBe(0);
+    expect(done.stdout).toContain('Nervura is removed.');
+    expect(tree(home)).toEqual([]);
+  });
+
   it('finishes when it is run again after an interruption', async () => {
     run('init', '--yes', project);
     installGitSyncHook(project);
