@@ -91,8 +91,9 @@ As billed, the map's setup cost 5.5% more than plain search (-8.4 to +16.8).
 
 ### Limits
 
-- One model, five projects, four runs for each cell. The facts were easy: nearly every answer had them all. Five answers were read and
-  no wrong statement was found in the parts checked. The rest were scored by the list alone.
+- One model, five projects, four runs for each cell. The facts were easy: nearly every answer had them all. Four answers, all from the
+  last setup, were read. The line numbers they gave were right, and one gave a wrong reason for a true link between two Django
+  folders. The rest were scored by the list alone.
 - A command was refused in 9 plain, 7 and 11 unprompted Nervura, 9 told-to-ask runs before the map and none with it. That favours
   the last row a little.
 - The Mac was busy, so times are not compared. A question naming `main.ts` took Nervura over a minute on VS Code, in both builds.
