@@ -10,7 +10,7 @@ import { referenceNameTail, MEMBER_TAIL_SQL, MODULE_PARKED_SQL } from './referen
 /**
  * Current schema version
  */
-export const CURRENT_SCHEMA_VERSION = 18;
+export const CURRENT_SCHEMA_VERSION = 19;
 
 /**
  * Migration definition
@@ -512,6 +512,19 @@ const migrations: Migration[] = [
       for (const { sql } of triggers) db.exec(sql);
       // The planner's statistics went with the old tables.
       db.exec('PRAGMA analysis_limit = 1000; ANALYZE;');
+    },
+  },
+  {
+    version: 19,
+    description: 'Keep what the linking passes found a file does not hold, so a sync does not search it again',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS synthesis_scans (
+          file_path TEXT PRIMARY KEY REFERENCES files(path) ON DELETE CASCADE,
+          text_key TEXT NOT NULL,
+          known INTEGER NOT NULL
+        );
+      `);
     },
   },
 ];

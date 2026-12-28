@@ -3,6 +3,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { CodeGraph } from '../src';
+import { SYNTH_PASSES } from '../src/resolution/callback-synthesizer';
+import type { ResolutionContext } from '../src/resolution/types';
 
 /**
  * End-to-end synthesizer test: write a fixture project with a native ObjC
@@ -307,5 +309,26 @@ emitter.addListener('downloadDone', onDone);
     } finally {
       cg.close();
     }
+  });
+});
+
+describe('RN event channel in a project where nothing native sends an event', () => {
+  const run = async (files: Record<string, string>): Promise<string[]> => {
+    const read: string[] = [];
+    const context = {
+      getAllFiles: () => Object.keys(files),
+      readFile: (file: string) => (read.push(file), files[file] ?? null),
+      getNodesInFile: () => [],
+      getNodesByName: () => [],
+    } as unknown as ResolutionContext;
+    const pass = SYNTH_PASSES.find((p) => p.name === 'rnEventEdgesList')!;
+    expect(await pass.run(undefined as never, context, async () => {})).toEqual([]);
+    return read;
+  };
+
+  it('reads no JavaScript or TypeScript file', async () => {
+    const listener = "emitter.addListener('x', onX);";
+    expect(await run({ 'a.ts': listener, 'b.js': listener })).toEqual([]);
+    expect(await run({ 'a.ts': listener, 'Main.java': 'class Main {}', 'b.js': listener })).toEqual(['Main.java']);
   });
 });
