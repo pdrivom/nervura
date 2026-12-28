@@ -22,6 +22,9 @@ const DEFAULT_OPTIONS: Required<TraversalOptions> = {
 /** Neighbours a breadth-first step fetches at a time (traverseBFS). */
 const NEIGHBOR_BATCH = 256;
 
+/** Subtypes read at a time by a hierarchy walk that may stop (getTypeHierarchy). */
+const SUBTYPE_BATCH = 64;
+
 export const DEFAULT_IMPACT_MAX_NODES = 10_000;
 export const DEFAULT_IMPACT_MAX_EDGES = 50_000;
 
@@ -518,10 +521,16 @@ export class GraphTraverser {
   /**
    * Get the type hierarchy for a class/interface
    *
+   * With `keeping`, for a caller that adds up to `room` types to the ones it
+   * holds: once that many new types are found, only the types above one of
+   * those are walked, since no other edge can join two of them. What the caller
+   * keeps is what the full walk gives, in the same order. A base class of
+   * thousands is otherwise a query for each of its descendants.
+   *
    * @param nodeId - ID of the class/interface node
    * @returns Subgraph containing the type hierarchy
    */
-  getTypeHierarchy(nodeId: string): Subgraph {
+  getTypeHierarchy(nodeId: string, keeping?: { held: { has(id: string): boolean; keys(): Iterable<string> }; room: number }): Subgraph {
     const focalNode = this.queries.getNodeById(nodeId);
     if (!focalNode) {
       return { nodes: new Map(), edges: [], roots: [] };
@@ -541,13 +550,34 @@ export class GraphTraverser {
     this.getTypeAncestors(nodeId, nodes, edges, new Set<string>());
 
     // Get descendants (what extends/implements this)
-    this.getTypeDescendants(nodeId, nodes, edges, new Set<string>());
+    let above: Set<string> | undefined;
+    const leadsToKept = keeping && ((): Set<string> | undefined => {
+      if (!above && [...nodes.keys()].filter((id) => !keeping.held.has(id)).length >= keeping.room) {
+        above = this.withSupertypes([...keeping.held.keys(), ...nodes.keys()]);
+      }
+      return above;
+    });
+    this.getTypeDescendants(nodeId, nodes, edges, new Set<string>(), leadsToKept);
 
     return {
       nodes,
       edges,
       roots: [nodeId],
     };
+  }
+
+  /** These nodes and every type above one of them. */
+  private withSupertypes(ids: string[]): Set<string> {
+    const all = new Set(ids);
+    for (let level = [...all]; level.length > 0;) {
+      const next = new Set<string>();
+      for (const edge of this.queries.getOutgoingEdgesFrom(level, ['extends', 'implements'])) {
+        if (!all.has(edge.target)) next.add(edge.target);
+      }
+      for (const id of next) all.add(id);
+      level = [...next];
+    }
+    return all;
   }
 
   private getTypeAncestors(
@@ -579,7 +609,9 @@ export class GraphTraverser {
     nodeId: string,
     nodes: Map<string, Node>,
     edges: Edge[],
-    visited: Set<string>
+    visited: Set<string>,
+    /** The only types still worth walking, once there are such. */
+    only?: () => Set<string> | undefined
   ): void {
     if (visited.has(nodeId)) {
       return;
@@ -587,15 +619,21 @@ export class GraphTraverser {
     visited.add(nodeId);
 
     const incomingEdges = this.queries.getIncomingEdges(nodeId, ['extends', 'implements']);
-    if (incomingEdges.length === 0) return;
-    const children = this.queries.getNodesByIds(incomingEdges.map((e) => e.source));
+    // A walk that may stop reads a wide class's subtypes a few at a time.
+    const batchSize = only ? SUBTYPE_BATCH : Math.max(1, incomingEdges.length);
+    for (let start = 0; start < incomingEdges.length; start += batchSize) {
+      const wanted = only?.();
+      const batch = incomingEdges.slice(start, start + batchSize).filter((e) => !wanted || wanted.has(e.source));
+      if (batch.length === 0) continue;
+      const children = this.queries.getNodesByIds(batch.map((e) => e.source));
 
-    for (const edge of incomingEdges) {
-      const childNode = children.get(edge.source);
-      if (childNode && !nodes.has(childNode.id)) {
-        nodes.set(childNode.id, childNode);
-        edges.push(edge);
-        this.getTypeDescendants(childNode.id, nodes, edges, visited);
+      for (const edge of batch) {
+        const childNode = children.get(edge.source);
+        if (childNode && !nodes.has(childNode.id) && only?.()?.has(childNode.id) !== false) {
+          nodes.set(childNode.id, childNode);
+          edges.push(edge);
+          this.getTypeDescendants(childNode.id, nodes, edges, visited, only);
+        }
       }
     }
   }

@@ -1372,7 +1372,7 @@ export class ContextBuilder {
     for (const result of filteredResults) {
       if (hierarchyNodesAdded >= maxHierarchyNodes) break;
       if (typeHierarchyKinds.has(result.node.kind)) {
-        const hierarchy = this.traverser.getTypeHierarchy(result.node.id);
+        const hierarchy = this.traverser.getTypeHierarchy(result.node.id, { held: nodes, room: maxHierarchyNodes - hierarchyNodesAdded });
         // The budget holds per node: a widely implemented interface brings
         // its whole descendant tree (IDisposable: hundreds of types).
         for (const [id, node] of hierarchy.nodes) {
@@ -1401,7 +1401,7 @@ export class ContextBuilder {
       );
       for (const candidate of pass2Candidates) {
         if (hierarchyNodesAdded >= maxHierarchyNodes) break;
-        const siblingHierarchy = this.traverser.getTypeHierarchy(candidate.id);
+        const siblingHierarchy = this.traverser.getTypeHierarchy(candidate.id, { held: nodes, room: maxHierarchyNodes - hierarchyNodesAdded });
         for (const [id, node] of siblingHierarchy.nodes) {
           if (!nodes.has(id) && hierarchyNodesAdded < maxHierarchyNodes) {
             nodes.set(id, node);
