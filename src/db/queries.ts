@@ -446,14 +446,16 @@ function rowToFileRecord(row: FileRow): FileRecord {
 
 /**
  * Files ranked by edges between two of their own symbols — the input to
- * `getDominantFile`. CROSS JOIN pins the loop order to edges first, then a
- * lookup by id for each end: one pass over the edges whatever the statistics
- * say. With a plain JOIN the planner may start from nodes and, for each node,
- * walk every node in its file and probe edges by (source, target) — quadratic
- * in nodes per file. Sampled stats (`analysis_limit` + `PRAGMA optimize`) can
- * under-count nodes per file and pick that plan, and a few huge files (a
- * generated R.java) then cost ~100 s (#2571). Ties go to the path, so the
- * plan never decides between equal counts.
+ * `getDominantFile`. It reads `edge_rows`: the view `edges` finds both ends of
+ * an edge once to give their ids, and joining nodes to those finds them again.
+ * CROSS JOIN pins the loop order to edges first, then a lookup by number for
+ * each end: one pass over the edges whatever the statistics say. With a plain
+ * JOIN the planner may start from nodes and, for each node, walk every node in
+ * its file and probe edges by (source, target) — quadratic in nodes per file.
+ * Sampled stats (`analysis_limit` + `PRAGMA optimize`) can under-count nodes
+ * per file and pick that plan, and a few huge files (a generated R.java) then
+ * cost ~100 s (#2571). Ties go to the path, so the plan never decides between
+ * equal counts.
  *
  * Every file, not a top-N window: the test and generated files the caller
  * drops can fill any window, and then the real dominant file, or its
@@ -463,9 +465,9 @@ function rowToFileRecord(row: FileRow): FileRecord {
  */
 export const DOMINANT_FILE_SQL = `
   SELECT n.file_path AS file_path, COUNT(*) AS edge_count
-  FROM edges e
-  CROSS JOIN nodes n ON e.source = n.id
-  CROSS JOIN nodes m ON e.target = m.id
+  FROM edge_rows e
+  CROSS JOIN nodes n ON n.pk = e.source
+  CROSS JOIN nodes m ON m.pk = e.target
   WHERE n.file_path = m.file_path
   GROUP BY n.file_path
   ORDER BY edge_count DESC, n.file_path

@@ -280,8 +280,7 @@
       {#if files.length > 0}
         {#each files as file (file)}
           <a
-            class="filerow"
-            class:gen={generatedFiles.has(file)}
+            class={['filerow', { gen: generatedFiles.has(file) }]}
             href={fileHref(file)}
             title={generatedFiles.has(file) ? `${file} — tool-generated` : file}>{file}</a
           >

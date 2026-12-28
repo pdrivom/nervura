@@ -438,7 +438,7 @@
     <div class="emptystate"><p class="dim">Loading…</p></div>
   </div>
 {:else}
-  <div class="codeview" class:wide={outlineRows.length > 0}>
+  <div class={['codeview', { wide: outlineRows.length > 0 }]}>
     {#if outlineRows.length > 0}
       <aside class="nav">
         <FileCodeOutline
@@ -471,7 +471,7 @@
           <FileModeTabs path={payload.file.path} {line} source={true} />
         </div>
 
-        <div class="toolbar" class:hidden={driftMode}>
+        <div class={['toolbar', { hidden: driftMode }]}>
           <span class="arcnote">
             {arcSummary(payload.intraFileCalls)}{#if crowded}{' '}<span class="dim"
                 >— showing the ones the symbol under the pointer takes part in</span

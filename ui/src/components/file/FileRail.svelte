@@ -53,7 +53,7 @@
   }
 </script>
 
-<div class="rail" class:right={side === 'right'} aria-label={title}>
+<div class={['rail', { right: side === 'right' }]} aria-label={title}>
   <div class="rail-h">
     <span>{title} <span class="n">{model.total}</span></span>
   </div>
@@ -64,9 +64,7 @@
 
   {#each model.rows as row, index (row.path)}
     <a
-      class="filerow"
-      class:test={row.test}
-      class:sel={index === selected}
+      class={['filerow', { test: row.test, sel: index === selected }]}
       href={fileHref(row.path)}
       title={rowTitle(row)}
       onmouseenter={() => onhover?.(index)}

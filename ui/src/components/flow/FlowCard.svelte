@@ -84,9 +84,7 @@
 </script>
 
 <div
-  class="card"
-  class:cur={data.current}
-  class:dim={data.dimmed}
+  class={['card', { cur: data.current, dim: data.dimmed }]}
   style={`width:${card.width}px;height:${card.height}px`}
 >
   <Handle type="target" position={Position.Left} id="in" isConnectable={false} />
@@ -101,7 +99,7 @@
   {#if rows.length > 0}
     <div class="code">
       {#each rows as row (row.n)}
-        <div class="ln" class:call={row.call}>
+        <div class={['ln', { call: row.call }]}>
           <span class="no">{row.n}</span>
           <span class="tx"
             >{#each row.parts as part, i (i)}{#if part.ref}<button

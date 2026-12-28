@@ -103,8 +103,7 @@
 <div class="code">
   {#each lines as line (line.n)}
     <div
-      class="ln"
-      class:hot={isHot(line)}
+      class={['ln', { hot: isHot(line) }]}
       style:top={`${line.top}px`}
       data-line={line.n}
       onmouseenter={() => onhoverline(line.n)}
@@ -112,11 +111,9 @@
     >
       <span class="no">{line.n}</span>
       <span class="tx"
-        >{#if line.parts}{#each line.parts as part, i (i)}{#if part.ref && !part.ref.outside}{@const ref =
-              part.ref}<span
-              class="ref"
-              class:uncertain={ref.uncertain}
-              class:hot={hot.is(ref.targetId)}
+        >{#if line.parts}{#each line.parts as part, i (i)}{#if part.ref && !part.ref.outside}{const ref =
+              $derived(part.ref)}<span
+              class={['ref', { uncertain: ref.uncertain, hot: hot.is(ref.targetId) }]}
               role="link"
               tabindex="0"
               title={ref.title}
@@ -135,7 +132,7 @@
             >{:else}{part.text}{/if}{/each}{:else}<span class="pending"></span>{/if}</span
       >
       <span class="port">
-        {#if line.port}<i class:sure={line.port === 'sure'}></i>{/if}
+        {#if line.port}<i class={{ sure: line.port === 'sure' }}></i>{/if}
       </span>
     </div>
   {/each}

@@ -111,7 +111,7 @@
       hub · {plural(payload.counts.callers, 'caller')}
     </span>
   {/if}
-  <span class="badge" class:warn={testBadge.warn} title={testBadge.title}>
+  <span class={['badge', { warn: testBadge.warn }]} title={testBadge.title}>
     <span class="sw"></span>{testBadge.text}
   </span>
 </div>

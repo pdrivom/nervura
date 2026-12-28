@@ -71,12 +71,10 @@
       <b>{group.rows.length}</b>
     </div>
     {#each group.rows as row, rowIndex (row.relation.node.id)}
-      {@const node = row.relation.node}
-      {@const isOrigin = node.id === originId}
+      {const node = $derived(row.relation.node)}
+      {const isOrigin = $derived(node.id === originId)}
       <div
-        class="row"
-        class:origin={isOrigin}
-        class:sel={railFocus.at('left', indexOf(groupIndex, rowIndex))}
+        class={['row', { origin: isOrigin, sel: railFocus.at('left', indexOf(groupIndex, rowIndex)) }]}
         data-target={node.id}
         role="button"
         tabindex="0"
@@ -128,7 +126,7 @@
     </summary>
     <div class="body">
       {#each model.tests.rows as row (row.relation.node.id)}
-        {@const node = row.relation.node}
+        {const node = $derived(row.relation.node)}
         <div
           class="row"
           role="button"
@@ -165,7 +163,7 @@
     </summary>
     <div class="body">
       {#each model.uncertain as row (row.relation.node.id)}
-        {@const node = row.relation.node}
+        {const node = $derived(row.relation.node)}
         <div
           class="row uncertain"
           role="button"

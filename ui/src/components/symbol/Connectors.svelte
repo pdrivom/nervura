@@ -34,10 +34,12 @@
   {#each connectors as connector, i (`${connector.targetId}:${i}`)}
     <path
       d={connector.d}
-      class:uncertain={connector.uncertain}
-      class:heur={connector.heuristic}
-      class:origin={connector.origin}
-      class:hot={hot.is(connector.targetId)}
+      class={{
+        uncertain: connector.uncertain,
+        heur: connector.heuristic,
+        origin: connector.origin,
+        hot: hot.is(connector.targetId),
+      }}
     />
   {/each}
 </svg>

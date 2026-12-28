@@ -56,6 +56,23 @@ describe('isTestFile', () => {
     expect(isTestFile('project/tests/foo.rb')).toBe(true);
   });
 
+  it('flags a __tests__/ folder at the top of a project', () => {
+    for (const file of ['__tests__/foo.ts', '__tests__/helpers/server.js', 'src/__tests__/foo.ts']) {
+      expect(isTestPath(file), file).toBe(true);
+      expect(isTestFile(file), file).toBe(true);
+    }
+    expect(isTestPath('my__tests__/foo.ts')).toBe(false);
+  });
+
+  it('does NOT flag a top-level testing/ folder, which often ships with the product', () => {
+    // A library's public test helpers, or a test harness that is the project
+    // itself. A suite in there is told by its own file name.
+    expect(isTestPath('testing/harness.go')).toBe(false);
+    expect(isTestPath('testing/render.ts')).toBe(false);
+    expect(isTestPath('testing/test_config.py')).toBe(true);
+    expect(isTestPath('testing/harness_test.go')).toBe(true);
+  });
+
   it("flags Google's unittest-named files as tests", () => {
     // protobuf's 62 and Chromium's: `wire_format_unittest.cc` is a suite, not
     // the code it tests, even with no `test/` directory above it.

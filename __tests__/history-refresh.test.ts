@@ -157,7 +157,9 @@ describe.runIf(process.platform !== 'win32')('a finished turn reaches the other 
         const answer = await repeat(() => ask(other(agent), to, term), (out) => out.includes(EXCERPTS));
         expect(answer).toContain(EXCERPTS);
         expect(answer).toContain(`${agent} ${shortHash(id)}#${agent === 'codex' ? 2 : 1} user`);
-        expect(pendingIn(to)).toEqual([]);
+        // The other agent's turn here may be on its way in at this moment, so only this one's is asked about.
+        const own = `pending-${shortHash(`${agent}:${path.relative(home, file)}`)}-`;
+        expect(pendingIn(to).filter((one) => path.basename(one).startsWith(own))).toEqual([]);
       }
     }));
     for (const { to, term } of cases) {

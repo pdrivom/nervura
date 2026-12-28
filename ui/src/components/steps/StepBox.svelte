@@ -55,11 +55,7 @@
 </script>
 
 <button
-  class={`snode k-${step.kind}`}
-  class:sel={selected}
-  class:dimmed
-  class:anchor={step.anchor}
-  class:rail={size === null}
+  class={[`snode k-${step.kind}`, { sel: selected, dimmed, anchor: step.anchor, rail: size === null }]}
   style={size === null ? undefined : `width:${size.width}px;height:${size.height}px`}
   onclick={() => onSelect(info.id)}
   ondblclickcapture={(e) => {

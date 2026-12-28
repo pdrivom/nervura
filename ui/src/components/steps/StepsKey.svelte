@@ -25,7 +25,7 @@
   let { project, order, regions = false, flow, open, onToggle }: Props = $props();
 </script>
 
-<div class="legend" class:open class:flow>
+<div class={['legend', { open, flow }]}>
   <button class="legend-h" onclick={() => onToggle(!open)} aria-expanded={open}>
     Key <span class="dim">{open ? '▾' : '▸'}</span>
   </button>

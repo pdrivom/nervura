@@ -46,7 +46,7 @@
         <b>{group.rows.length}</b>
       </div>
       {#each group.rows as row (row.id)}
-        <div class="row" class:armed={armed === row.id} class:stub={!row.target}>
+        <div class={['row', { armed: armed === row.id, stub: !row.target }]}>
           <KindGlyph kind={row.kind} />
           <div class="body">
             <div class="line">
@@ -66,8 +66,8 @@
                 </span>
               {/if}
               {#if row.flowFrom}
-                {@const label =
-                  armed === null ? 'Flow ›' : armed === row.id ? 'Cancel' : '→ here'}
+                {const label =
+                  $derived(armed === null ? 'Flow ›' : armed === row.id ? 'Cancel' : '→ here')}
                 <button
                   type="button"
                   class="chip"

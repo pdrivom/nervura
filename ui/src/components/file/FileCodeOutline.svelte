@@ -90,9 +90,7 @@
       {#each rows.slice(window_.start, window_.end) as row (row.entry.id)}
         <button
           type="button"
-          class="nrow"
-          class:dimmed={row.dimmed}
-          class:current={row.entry.id === currentId}
+          class={['nrow', { dimmed: row.dimmed, current: row.entry.id === currentId }]}
           style:padding-left={`${6 + row.indent * 14}px`}
           title={`${row.entry.qualifiedName} — line ${row.entry.line}`}
           onclick={() => ongo(row.entry.line, row.entry.id)}

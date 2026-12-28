@@ -21,7 +21,7 @@
   const plain = $derived(tokens.length === 0 || joinTokens(tokens) !== caption.label.replace(/\?$/, ''));
 </script>
 
-<div class="dcap" class:dimmed={caption.dimmed} style={`width:${caption.width}px`} title={caption.label}>
+<div class={['dcap', { dimmed: caption.dimmed }]} style={`width:${caption.width}px`} title={caption.label}>
   {#if plain}{caption.label}{:else}{#each tokens as t, i (i)}{#if i > 0}{' '}{/if}{#if t.kw}<b class="kw">{t.text}</b
       >{:else}{t.text}{/if}{/each}?{/if}
 </div>
