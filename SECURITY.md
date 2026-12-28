@@ -28,6 +28,8 @@ Additional hook events stay local and make no model calls:
 
 An answer contains source code from the repository. Text in that code can try to instruct your agent, as it can when the agent opens the file.
 
+The answer to a broad question also quotes one sentence from the opening comment of a folder's main file or from its README, on one line, with the file named. It reads only indexed files that have not changed since and READMEs inside the project, never a README that is a link, and never a settings file or manifest.
+
 ## Dependencies
 
 Review the dependency scan and test results for the exact revision being released. A queued, skipped or unavailable check provides no evidence of a pass. Review dependency updates before merging and record any checks you could not run.

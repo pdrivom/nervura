@@ -21,6 +21,8 @@ export const SERVER_INSTRUCTIONS = `# Nervura: an index of this project's symbol
 
 Use \`nervura_explore\` when the question is how code connects: a flow from X to Y, who calls X, what a change to X affects, or where a feature lives. Name the symbols you know; name both ends of a flow. One call usually answers it. Use grep for one literal string, config or docs.
 
+When asked how the project is organised, or where to start, ask it \`project architecture overview\` before you list files: one call returns a map of the main folders, what each does and the files to start from.
+
 - The source it returns is the current file with line numbers. Edit from it; do not read or grep the same lines again.
 - "Not shown above" or a gap marker means the text was cut to save space. Ask again with those names.
 - If the answer says a file changed after indexing, read that file.

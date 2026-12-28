@@ -2494,6 +2494,11 @@ export class CodeGraph {
     return this.queries.getIndexSize();
   }
 
+  /** A value that differs whenever the index may have changed since the last call. */
+  getChangeStamp(): string {
+    return this.queries.getChangeStamp();
+  }
+
   /**
    * Get statistics about the knowledge graph. Counts every node and edge: for a
    * report, not for answering a question.
@@ -2699,6 +2704,16 @@ export class CodeGraph {
     limit: number
   ): Array<{ nodeId: string; filePath: string; calls: number; reaches: number; score: number }> {
     return this.queries.getTopCallingFiles(limit);
+  }
+
+  /** Links between files, counted per pair. See {@link QueryBuilder.getFileLinks}. */
+  getFileLinks(...args: Parameters<QueryBuilder['getFileLinks']>): ReturnType<QueryBuilder['getFileLinks']> {
+    return this.queries.getFileLinks(...args);
+  }
+
+  /** The nodes used most, counting every use, most used first. */
+  getMostUsedNodeIds(limit: number): string[] {
+    return this.queries.getMostUsedNodeIds(limit);
   }
 
   /**
