@@ -403,7 +403,7 @@ export async function goFuncFieldEdges(
     const f = maskedFile(file);
     if (!f) continue;
     const dir = pkgDir(file);
-    const pkg = /^\s*package\s+([A-Za-z_]\w*)/m.exec(f.text)?.[1] ?? dir.slice(dir.lastIndexOf('/') + 1);
+    const pkg = /^[^\S\r\n]*package\s+([A-Za-z_]\w*)/m.exec(f.text)?.[1] ?? dir.slice(dir.lastIndexOf('/') + 1);
     // The packages the types written here come through, looked up while the
     // file's imports are at hand rather than after it has left every cache.
     const qualifiers = (type: string | null | undefined): void => {

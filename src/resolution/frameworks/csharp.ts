@@ -306,7 +306,7 @@ export const aspnetResolver: FrameworkResolver = {
           if (handler) references.push({ fromNodeId: id, referenceName: handler, referenceKind: 'references', line, column: 0, filePath, language: 'csharp' });
         }
         // A second verb call (`Get(...); Post(...)`) is a second route; stop at Configure's end.
-        if (/\n\s*\}\s*\n/.test(body.slice(configure.index, verb.index))) break;
+        if (/\n[^\S\n]*\}\s*\n/.test(body.slice(configure.index, verb.index))) break;
       }
     }
 

@@ -131,7 +131,7 @@ export const rustResolver: FrameworkResolver = {
       nodes.push(routeNode);
 
       const tail = safe.slice(match.index + match[0].length);
-      const fnMatch = tail.match(/\n\s*(?:pub\s+)?(?:async\s+)?fn\s+(\w+)/);
+      const fnMatch = tail.match(/\n[^\S\n]*(?:pub\s+)?(?:async\s+)?fn\s+(\w+)/);
       if (fnMatch) {
         references.push({
           fromNodeId: routeNode.id,

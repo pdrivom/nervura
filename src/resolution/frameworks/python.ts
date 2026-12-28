@@ -476,7 +476,7 @@ function extractDecoratorRoutes(filePath: string, content: string, opts: Decorat
       handlerName = match[opts.handlerGroup];
     } else if (opts.findHandler) {
       const tail = content.slice(match.index + match[0].length);
-      const defMatch = tail.match(/\n\s*(?:async\s+)?def\s+(\w+)/);
+      const defMatch = tail.match(/\n[^\S\n]*(?:async\s+)?def\s+(\w+)/);
       if (defMatch) handlerName = defMatch[1];
     }
     if (handlerName) {
