@@ -828,19 +828,19 @@ function declaredPythonRoots(read: (name: string) => string | null, service: str
   if (toml) {
     for (const [table, body] of iniTables(toml)) {
       if (table === 'tool.setuptools.packages.find') {
-        const m = body.match(/^\s*where\s*=\s*\[([^\]]*)\]/m);
+        const m = body.match(/^[^\S\r\n]*where\s*=\s*\[([^\]]*)\]/m);
         if (m) for (const item of m[1]!.split(',')) add(item);
       } else if (table === 'tool.setuptools.package-dir') {
-        const m = body.match(/^\s*["']{2}\s*=\s*["']([^"']+)["']/m);
+        const m = body.match(/^[^\S\r\n]*["']{2}\s*=\s*["']([^"']+)["']/m);
         if (m) add(m[1]!);
       } else if (table === 'tool.setuptools') {
         const m = body.match(/package-dir\s*=\s*\{[^}]*?["']{2}\s*=\s*["']([^"']+)["']/);
         if (m) add(m[1]!);
       } else if (table === 'tool.poetry') {
-        const pkgs = body.match(/^\s*packages\s*=\s*\[([\s\S]*?)\]\s*$/m);
+        const pkgs = body.match(/^[^\S\r\n]*packages\s*=\s*\[([\s\S]*?)\]\s*$/m);
         if (pkgs) for (const m of pkgs[1]!.matchAll(/\bfrom\s*=\s*["']([^"']+)["']/g)) add(m[1]!);
       } else if (table === 'tool.hatch.build.targets.wheel') {
-        const pkgs = body.match(/^\s*packages\s*=\s*\[([^\]]*)\]/m);
+        const pkgs = body.match(/^[^\S\r\n]*packages\s*=\s*\[([^\]]*)\]/m);
         if (pkgs) {
           for (const item of pkgs[1]!.split(',')) {
             const p = item.trim().replace(/^["']|["']$/g, '');
@@ -854,10 +854,10 @@ function declaredPythonRoots(read: (name: string) => string | null, service: str
   if (cfg) {
     for (const [table, body] of iniTables(cfg)) {
       if (table === 'options') {
-        const m = body.match(/^\s*package_dir\s*=\s*(?:\n\s+)?=\s*(\S+)\s*$/m);
+        const m = body.match(/^[^\S\r\n]*package_dir\s*=\s*(?:\n\s+)?=\s*(\S+)\s*$/m);
         if (m) add(m[1]!);
       } else if (table === 'options.packages.find') {
-        const m = body.match(/^\s*where\s*=\s*(\S+)\s*$/m);
+        const m = body.match(/^[^\S\r\n]*where\s*=\s*(\S+)\s*$/m);
         if (m) add(m[1]!);
       }
     }
@@ -2758,7 +2758,7 @@ function extractJavaImports(content: string): ImportMapping[] {
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/\/\/[^\n]*/g, '');
   // `import [static] <fqn>[.*];` — and Kotlin's `import <fqn> [as Alias]`, with no `;`.
-  const re = /^\s*import\s+(static\s+)?([\w.]+(?:\.\*)?)(?:\s+as\s+([\w]+))?\s*(?:;|$)/gm;
+  const re = /^[^\S\r\n]*import\s+(static\s+)?([\w.]+(?:\.\*)?)(?:\s+as\s+([\w]+))?\s*(?:;|$)/gm;
   let match: RegExpExecArray | null;
   while ((match = re.exec(stripped)) !== null) {
     const fqn = match[2]!;
@@ -2818,7 +2818,7 @@ function extractCppImports(content: string): ImportMapping[] {
   const mappings: ImportMapping[] = [];
 
   // Match both #include <...> and #include "..."
-  const includeRegex = /^\s*#\s*include\s+[<"]([^>"]+)[>"]/gm;
+  const includeRegex = /^[^\S\r\n]*#\s*include\s+[<"]([^>"]+)[>"]/gm;
   let match;
 
   while ((match = includeRegex.exec(content)) !== null) {
