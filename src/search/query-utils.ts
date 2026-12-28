@@ -494,7 +494,9 @@ function readsAsTestPath(filePath: string): boolean {
     lower.includes('/testing/') || lower.includes('/e2e/') ||
     lower.startsWith('test/') || lower.startsWith('tests/') ||
     lower.startsWith('spec/') || lower.startsWith('specs/') ||
-    lower.startsWith('e2e/') ||
+    lower.startsWith('e2e/') || lower.startsWith('__tests__/') ||
+    // (Not a top-level `testing/`: often test helpers or a harness the project
+    // ships, and a suite in one is told by its own file name.)
     // CamelCase test source-set dirs (Kotlin Multiplatform / Gradle / Xcode):
     // jvmTest/, commonTest/, androidTest/, iosTest/, integrationTest/. Capital-led
     // so "latest/" / "manifest/" are not matched.

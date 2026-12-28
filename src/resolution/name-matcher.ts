@@ -29095,6 +29095,27 @@ function jsOutsideValueBinding(name: string, ref: UnresolvedRef, context: Resolu
     ? { line: jsLineOf(file, site.at), ...(walk.from ? { from: walk.from } : {}) } : null;
 }
 
+/** `net.Socket` after a binding's name, alone or beside `null` / `undefined`. */
+const JS_MODULE_TYPE_ANNOTATION =
+  /(?:(?:const|let|var)\s+)?[\w$]+\s*[?!]?\s*:\s*([a-z_$][\w$]*\.(?:[\w$]+\.)*([A-Z][\w$]*))\s*(?:\|\s*(?:null|undefined)\s*)*(?=[,)=;\r\n])/y;
+
+/**
+ * Whether the binding a JS/TS receiver has at the call is written with a type
+ * of a module from outside the project, through the name the file imports the
+ * module under: `socket: net.Socket` with `import * as net from 'net'`. False
+ * when a project file declares that module with the type in it.
+ */
+function jsWrittenWithOutsideType(name: string, ref: UnresolvedRef, context: ResolutionContext): boolean {
+  if (!ESM_FAMILY.has(ref.language) || !isLocallyBoundJsName(name, ref.filePath, context)) return false;
+  const file = jsScopeFile(ref.filePath, context);
+  if (!file) return false;
+  const site = jsBindingAt(name, file, (file.lineStarts[ref.line - 1] ?? file.code.length) + ref.column);
+  if (!site || (site.kind !== 'parameter' && site.kind !== 'declaration')) return false;
+  JS_MODULE_TYPE_ANNOTATION.lastIndex = site.at;
+  const written = JS_MODULE_TYPE_ANNOTATION.exec(file.code);
+  return written !== null && tsOutsideTypeDeclaration(written[1]!, written[2]!, ref, context) === null;
+}
+
 /**
  * The type a declaration's whole value is cast to on its line, `= fn as
  * Matcher;` (`rest` starting at the `=`), as the checker reads it (#3035): a
@@ -29999,6 +30020,9 @@ function matchMethodCallOn(
         decl.raw = cast.raw;
         decl.line = cast.line;
       }
+      // One written with an outside module's type, `socket: net.Socket`, has
+      // none of the project's methods, as one written `socket: Socket` hasn't.
+      if (!inferredType && jsWrittenWithOutsideType(objectOrClass!, ref, context)) return null;
     }
     const awaited = !inferredType && ESM_FAMILY.has(ref.language)
       ? inferEsmAwaitedCallType(objectOrClass!, ref, context) : null;
@@ -30804,8 +30828,16 @@ function matchMethodCallOn(
     }
     // Production code never calls into a test suite: a guess from
     // rest_framework/renderers.py's `view.reverse_action(…)` is not a test's
-    // `DummyView`. The test's methods were never in the running.
-    if (!isTestPath(ref.filePath)) targetMethods = targetMethods.filter((m) => !isTestPath(m.filePath));
+    // `DummyView`. The test's methods were never in the running. In JS and TS
+    // the one method that leaves is a guess by the receiver's name (the
+    // scoring below), never the only method of the name: `waiter.resolve()`
+    // on a promise's own resolver went to the one interface with a `resolve`.
+    let testsLeftOut = false;
+    if (!isTestPath(ref.filePath)) {
+      const kept = targetMethods.filter((m) => !isTestPath(m.filePath));
+      testsLeftOut = JS_FAMILY.has(ref.language) && kept.length !== targetMethods.length;
+      targetMethods = kept;
+    }
     // Nor a Ruby test another suite's: its classes exist only in that suite's
     // runs (isRubyDeclarationVisible). The ones left are scored as they were
     // with it among them, never taken as the one method of the name:
@@ -30883,7 +30915,7 @@ function matchMethodCallOn(
     // (`web_push_request.legacy_encrypt` → WebPushRequest). rubocop's
     // `node.loc` on a rubocop-ast node went to the one `loc` in the project
     // 1,201 times; lobsters' `value.to_s` to a short-id class's.
-    if (targetMethods.length === 1 && !narrowed && !rubySuiteNarrowed && !scopedOut && !pythonChain && targetMethods[0]!.language === ref.language &&
+    if (targetMethods.length === 1 && !narrowed && !rubySuiteNarrowed && !testsLeftOut && !scopedOut && !pythonChain && targetMethods[0]!.language === ref.language &&
         !(JS_FAMILY.has(ref.language) && targetMethods[0]!.filePath !== ref.filePath && jsFileAssignsMember(ref.filePath, methodName!, context)) &&
         // A JS constructor function's method (`Ctor.prototype.m = function`,
         // `Ctor.m = …`, #2966) is the one of that name only for a receiver
@@ -30929,7 +30961,7 @@ function matchMethodCallOn(
     // (`MarshalWithFallback.dumped?`) still names its owner.
     const rubyBangOrPredicate = ref.language === 'ruby' && /[!?]$/.test(methodName!) && /^[a-z_]/.test(receiverLink(objectOrClass!));
     if (!rubyBangOrPredicate && !pythonDefReceiver &&
-        (targetMethods.length > 1 || (targetMethods.length === 1 && (scopedOut || pythonChain || rubySuiteNarrowed) && !narrowed))) {
+        (targetMethods.length > 1 || (targetMethods.length === 1 && (scopedOut || pythonChain || rubySuiteNarrowed || testsLeftOut) && !narrowed))) {
       // What the receiver is named after is its last link: `builder.tokeniser`
       // is a Tokeniser, `table.Columns` no kind of table. In a python chain the
       // last link as written: Django's `request.META` and `request.GET` are
