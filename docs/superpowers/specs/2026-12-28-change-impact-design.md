@@ -1,0 +1,131 @@
+# Change impact: design
+
+Status: waiting for approval. Nothing is built.
+
+## Goal
+
+An agent learns what a change affects before it edits, without asking, and hears about the callers it
+missed afterwards. It must cost less than the searching it replaces. That is unproven until measured
+against plain search, and the feature ships only if it wins.
+
+Not goals: blocking or rewriting a tool call, model calls, a shared server, `nervura_explore`'s answers,
+return type changes, and Antigravity (its hook can only replace a tool's output).
+
+## 1. When code is read
+
+After a file read, or a shell `cat`, `nl`, `sed`, `head` or `tail`:
+
+    Nervura: `sync`: called from 4 places in 2 files. Tests: sync.test.ts.
+
+- Only for a function on the lines shown that is called from **another file**. Otherwise silent.
+- At most three functions, the most called first, then `+5 more are called from other files`. At most 400
+  characters in all.
+- Once per function in a session. After a compaction it may be said again, as notes are today.
+- Test calls are not counted as places. Where the index is guessing, the count has a `~`. With no test
+  found it says `Tests: none found`. If the file changed since it was indexed, the hook says nothing.
+
+**Deciding cheaply.** Indexing writes a small list beside the index: the names of files that hold a
+function called from another file. `bin/nervura` looks for those names in the tool call, as it already
+does for notes, and starts the program only on a match. In this repository that is 416 of 1,711 files.
+
+## 2. After an edit
+
+A new hook on `Edit` and `Write` (Claude Code) and `apply_patch` (Codex):
+
+    Nervura: `sync(root)` is now `sync(root, force)`. 2 of 4 calls do not fit it yet:
+    src/a.ts:12 (run), src/b.ts:40 (start). Tests: sync.test.ts.
+
+| The edit | What the agent hears |
+|---|---|
+| Removed or renamed a function | Calls that still use the old name |
+| Added a required input, or removed one | Calls whose number of arguments no longer fits |
+| Changed the type or order of inputs | The calls, marked "to check": the count cannot settle it |
+| Added an optional input, or changed only the body | Nothing |
+
+Up to five calls are listed and the rest counted. A call it cannot read, such as `sync(...args)`, is
+"to check", never "wrong". Calls are read from disk at that moment, so one already updated is left out.
+
+**How the old signature is known.** From the edit itself, not from the index, which the background process
+may already have updated:
+
+1. Claude Code sends the file's earlier text with the result (`originalFile`). This is in the installed
+   version, 2.1.303, but not in the documentation I read, and it can be empty.
+2. Without it, or in Codex, the edit is undone in memory: old text for new, or the patch in reverse.
+3. If the undo is not certain, for example because the text occurs twice, the index is used only if it
+   still holds the earlier version. Otherwise the hook is silent.
+
+Both versions are parsed with the parser the index uses, and their functions compared. If the background
+process has already dropped the callers of an old name, they are found among the index's unmatched calls.
+
+**Edits made in several steps.** A small file per session remembers each changed function's name, its
+inputs before the session's first change, and what was already said.
+
+- While the file does not parse, the hook waits and compares with the remembered version later.
+- Each change is reported once. Updating the callers one by one brings no more messages.
+- Changing it back clears the entry. A further change of the same function is reported again.
+- If calls still do not fit when the user sends the next message, one reminder lists them. This is what
+  catches the caller the agent forgot.
+- Moving a function in two edits can bring one early message. It is worded as a fact ("no longer in
+  src/a.ts; 4 calls still use it"), and importers usually do need the change.
+
+The file is `~/.nervura/edits/<session>.json`: names and inputs, no function bodies, private to the
+account, checked for foreign owners and links like the other stores, deleted after seven days and by
+`nervura uninstall`. `SECURITY.md` will describe it.
+
+## 3. Which tests to run
+
+One ranking, in `src/graph/`, used by both hooks, `impact` and `affected`:
+
+1. fewest calls between the test and the changed code
+2. then a test file named after the source file
+3. then the most calls, then the path
+
+Hooks name up to three. A trial on the index gave `numbered-rows`, `large-corpus-regressions` and
+`refs-by-files-spread` for `getUnresolvedReferencesByFiles`, all calling it directly. A test that starts
+the program instead of calling the function is not seen: `runGrepHook` finds none, though it has tests.
+
+- `nervura impact`: direct callers, the five closest tests, and a count of the rest. `--all` prints
+  today's full list.
+- `nervura affected`: the five closest tests and `+946 more`. `--all` prints every one.
+- `--json` and `affected --quiet` stay complete, because scripts read them. Tests come closest first.
+
+## Speed
+
+Measured here on a busy Mac (load about 10), 20 runs each. To be repeated before and after on a quiet one.
+
+| | Median |
+|---|---|
+| Read hook today, no notes | 18 ms |
+| Read hook today, with an empty notes folder | 23 ms |
+| Program started, with nothing to say | 167 ms |
+| Parsing the 279 KB `queries.ts` once | 219 ms |
+
+Limits for this work: 30 ms for a read with nothing to add, 200 ms for one with a note, 300 ms for an
+edit of an ordinary file. Past its time limit the hook says nothing. The list written while indexing must
+not slow a sync noticeably; that is measured on a large project.
+
+`CODEGRAPH_NO_GREP_HOOK=1` still turns everything off. `NERVURA_NO_IMPACT=1` turns off only this.
+
+## Approaches considered
+
+- **Warn on the read, check after the edit (chosen, approved).** Arrives in time and never blocks.
+- **Warn just before the edit.** The text reaches the agent after the edit, so it is too late.
+- **Remind when the agent stops.** In Claude Code that text makes the agent carry on working, which is
+  close to blocking. In Codex it is not documented. The next user message is used instead.
+- **Run the hook in the background.** No delay, but the note comes a turn late, possibly after the edit.
+- **Old signature from the index or a hook before every edit.** The index may already be updated, and a
+  second hook doubles the cost of each edit.
+
+## Known limits
+
+- Files changed by shell commands (`sed -i`, scripts) are not checked.
+- Calls the index cannot see (reflection, other projects) are not counted.
+- Where a language's parser gives no reliable list of inputs, only removals and renames are checked. The
+  build will test each language and the documentation will say which is which.
+- Codex's hook is built from its documentation and tested with sample input, not in a signed-in session.
+
+## Proof
+
+Tests first, for each row and rule above. Then the full suite, `npm run gate` alone, and hook times before
+and after. Then a proposed benchmark, with its cost in dollars, for agents editing code with Nervura
+against plain search. No paid run without a yes.
