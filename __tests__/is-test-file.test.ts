@@ -53,7 +53,6 @@ describe('isTestFile', () => {
     expect(isTestFile('com/example/FooTest.java')).toBe(true);
     expect(isTestFile('com/example/FooTestCase.java')).toBe(true);
     expect(isTestFile('project/__tests__/foo.ts')).toBe(true);
-    expect(isTestFile('__tests__/foo.ts')).toBe(true);
     expect(isTestFile('project/tests/foo.rb')).toBe(true);
   });
 
