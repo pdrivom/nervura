@@ -70,13 +70,13 @@
   </a>
 
   <nav class="views" aria-label="Views">
-    {#if showScreens}<a href={screensHref()} class:active={view === 'screens' || view === 'home'}>Screens</a>{/if}
-    <a href={stepsHref()} class:active={view === 'steps'}>Steps</a>
-    <a href={entryHref()} class:active={view === 'entry'}>Entry points</a>
-    <a href={mapHref()} class:active={view === 'map'}>Map</a>
-    <a href={symbolTabHref} class:active={view === 'symbol' || (view === 'home' && !showScreens)}>Symbol</a>
-    <a href={flowHref()} class:active={view === 'flow'}>Flow</a>
-    <a href={deadHref()} class:active={view === 'dead'}>Dead code</a>
+    {#if showScreens}<a href={screensHref()} class={{ active: view === 'screens' || view === 'home' }}>Screens</a>{/if}
+    <a href={stepsHref()} class={{ active: view === 'steps' }}>Steps</a>
+    <a href={entryHref()} class={{ active: view === 'entry' }}>Entry points</a>
+    <a href={mapHref()} class={{ active: view === 'map' }}>Map</a>
+    <a href={symbolTabHref} class={{ active: view === 'symbol' || (view === 'home' && !showScreens) }}>Symbol</a>
+    <a href={flowHref()} class={{ active: view === 'flow' }}>Flow</a>
+    <a href={deadHref()} class={{ active: view === 'dead' }}>Dead code</a>
   </nav>
 
   <SearchPalette bind:this={search} />

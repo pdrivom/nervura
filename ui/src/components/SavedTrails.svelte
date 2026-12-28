@@ -115,9 +115,9 @@
     {:else}
       <div class="rows">
         {#each list as saved (saved.id)}
-          {@const decay = trailDecay(saved)}
-          {@const opens = trailOpens(saved)}
-          <div class="row" class:dead={!isOpenable(saved)}>
+          {const decay = $derived(trailDecay(saved))}
+          {const opens = $derived(trailOpens(saved))}
+          <div class={['row', { dead: !isOpenable(saved) }]}>
             <button
               type="button"
               class="pick"
@@ -138,8 +138,7 @@
               {#if trails.canSave}
                 <button
                   type="button"
-                  class="act"
-                  class:armed={confirming === saved.id}
+                  class={['act', { armed: confirming === saved.id }]}
                   disabled={trails.busy}
                   onclick={() => remove(saved)}
                   onblur={() => (confirming = confirming === saved.id ? null : confirming)}
@@ -152,7 +151,7 @@
             <!-- The honesty line. A saved trail is a claim about code that has
                  since moved; this is where the graph gets to say so. -->
             {#if decay || opens}
-              <p class="decay" class:warn={decay?.tone === 'warn'}>
+              <p class={['decay', { warn: decay?.tone === 'warn' }]}>
                 {[decay?.text, opens].filter(Boolean).join(' ')}
               </p>
             {/if}

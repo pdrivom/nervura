@@ -37,8 +37,7 @@
 </script>
 
 <div
-  class="endcap"
-  class:dim={data.dimmed}
+  class={['endcap', { dim: data.dimmed }]}
   style={`width:${cap.width}px;min-height:${cap.height}px`}
 >
   <Handle type="target" position={Position.Left} id="in" isConnectable={false} />

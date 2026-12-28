@@ -31,7 +31,7 @@
   );
 </script>
 
-<div class="stubs" class:dimmed style={`width:${width}px`} aria-hidden="true">
+<div class={['stubs', { dimmed }]} style={`width:${width}px`} aria-hidden="true">
   {#each shown as stub (stub.edge + stub.dir)}
     <span class="stub" title={`${stub.dir === 'out' ? 'Leads to' : 'Arrives from'} ${stub.label} — too far across the picture to draw as a line. Click the box to draw it.`}>
       <span class="arrow">{stub.dir === 'out' ? '→' : '←'}</span>{stub.label}

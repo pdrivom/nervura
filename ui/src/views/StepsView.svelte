@@ -708,11 +708,10 @@
           <p class="dim">{selectedInfo.step.anchor ? 'The anchor — the picture starts here.' : 'Nothing in the picture leads here.'}</p>
         {/if}
         {#each lists.arrivesFrom as link (link.id)}
-            {@const sc = scenarios(link.sites)}
-            {@const fallback = payload.steps.find((s) => s.id === link.from)?.node?.id ?? null}
+            {const sc = $derived(scenarios(link.sites))}
+            {const fallback = $derived(payload.steps.find((s) => s.id === link.from)?.node?.id ?? null)}
           <div
-            class="row"
-            class:hot={rowHot(link)}
+            class={['row', { hot: rowHot(link) }]}
             role="presentation"
             onmouseenter={() => onRowHover(link)}
             onmouseleave={() => onRowHover(null)}
@@ -727,8 +726,8 @@
             {#if link.label}<div class="via dim">{link.label}</div>{/if}
             {#if sc.rows.length > 1}<div class="ways dim">{sc.rows.length} ways</div>{/if}
             {#each sc.rows as row (row.site.file + row.site.line)}
-              {@const href = siteHref(link, row.site, fallback)}
-              <div class="scenario" class:many={sc.rows.length > 1}>
+              {const href = $derived(siteHref(link, row.site, fallback))}
+              <div class={['scenario', { many: sc.rows.length > 1 }]}>
                 {#if row.site.trigger && triggerWords(row.site.trigger) !== (link.trigger ? triggerWords(link.trigger) : '')}
                   <div class="fires"><b class="kw">FIRES FROM</b> {triggerWords(row.site.trigger)}</div>
                 {/if}
@@ -755,11 +754,10 @@
           </p>
         {/if}
         {#each lists.leadsTo as link (link.id)}
-            {@const sc = scenarios(link.sites)}
-            {@const fallback = selectedInfo.step.screen?.component?.id ?? selectedInfo.step.node?.id ?? null}
+            {const sc = $derived(scenarios(link.sites))}
+            {const fallback = $derived(selectedInfo.step.screen?.component?.id ?? selectedInfo.step.node?.id ?? null)}
           <div
-            class="row"
-            class:hot={rowHot(link)}
+            class={['row', { hot: rowHot(link) }]}
             role="presentation"
             onmouseenter={() => onRowHover(link)}
             onmouseleave={() => onRowHover(null)}
@@ -774,8 +772,8 @@
             {#if link.label}<div class="via dim">{link.label}</div>{/if}
             {#if sc.rows.length > 1}<div class="ways dim">{sc.rows.length} ways</div>{/if}
             {#each sc.rows as row (row.site.file + row.site.line)}
-              {@const href = siteHref(link, row.site, fallback)}
-              <div class="scenario" class:many={sc.rows.length > 1}>
+              {const href = $derived(siteHref(link, row.site, fallback))}
+              <div class={['scenario', { many: sc.rows.length > 1 }]}>
                 {#if row.site.trigger && triggerWords(row.site.trigger) !== (link.trigger ? triggerWords(link.trigger) : '')}
                   <div class="fires"><b class="kw">FIRES FROM</b> {triggerWords(row.site.trigger)}</div>
                 {/if}
@@ -812,8 +810,8 @@
         {/if}
         <p class="reading">
           Read as:
-          <a class="tab" class:on={readAs === 'order'} href={rewrite({ view: 'order' })}>in order</a>
-          <a class="tab" class:on={readAs === 'tree'} href={rewrite({ view: 'tree' })}>what it sets in motion</a>
+          <a class={['tab', { on: readAs === 'order' }]} href={rewrite({ view: 'order' })}>in order</a>
+          <a class={['tab', { on: readAs === 'tree' }]} href={rewrite({ view: 'tree' })}>what it sets in motion</a>
         </p>
         <p>
           <b>{payload.steps.length}</b> steps · <b>{payload.links.length}</b> links · depth
@@ -838,7 +836,7 @@
         <p class="counts">
           {#each ['screen', 'trigger', 'bridge', 'event', 'store', 'effect'] as const as kind (kind)}
             {#if model.counts[kind] > 0}
-              {@const words = kindWords(kind, payload.project)}
+              {const words = $derived(kindWords(kind, payload.project))}
               <span><b>{model.counts[kind]}</b> {model.counts[kind] === 1 ? words[0] : words[1]}</span>
             {/if}
           {/each}

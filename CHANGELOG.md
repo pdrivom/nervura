@@ -22,8 +22,10 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - With `nervura history auto on`, a finished turn is no longer lost when history is busy, the hook is stopped, or the agent writes its last message late. It is imported at the next finished turn or session start, from either agent. (#19)
 - `nervura history auto off` and `nervura history clear` wait a moment for a running refresh instead of failing.
 - Emptying a transcript removes its turns from history at the next finished turn of that session.
+- `nervura uninstall` no longer fails with "Directory not empty", or leaves a server running, when an open agent session starts Nervura again while its folder is being deleted.
 - `nervura_explore` and the list of tools no longer count every connection in the index first, which took longer the larger the project. Answers are the same.
 - The tools and `nervura explore` answer sooner. They used to pause before every answer in case you had just saved a file. Now the answer is built during that pause, and built again if an edit arrives, so it still includes what you just saved.
+- The first question after an edit is answered sooner, most of all in a large project: finding the project's central file no longer looks up every connection twice. Answers are the same.
 
 ## 0.1.7
 

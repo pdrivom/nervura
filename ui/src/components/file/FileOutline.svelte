@@ -108,12 +108,10 @@
 <div class="outline" bind:this={listEl}>
   {#if window_.before > 0}<div style:height={`${window_.before}px`}></div>{/if}
   {#each rows.slice(window_.start, window_.end) as row, offset (row.entry.id)}
-    {@const index = window_.start + offset}
+    {const index = $derived(window_.start + offset)}
     <button
       type="button"
-      class="orow"
-      class:dimmed={row.dimmed}
-      class:sel={index === selected}
+      class={['orow', { dimmed: row.dimmed, sel: index === selected }]}
       style:padding-left={`${4 + row.indent * 22}px`}
       onclick={() => onopen(row.entry)}
       onmouseenter={() => onhover?.(index)}

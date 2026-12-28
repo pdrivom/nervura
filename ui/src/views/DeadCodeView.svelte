@@ -87,8 +87,7 @@
   <div class="bar">
     <p class="caveat">{DEAD_CODE_CAVEAT}</p>
     <a
-      class="toggle"
-      class:on={exported}
+      class={['toggle', { on: exported }]}
       href={deadHref({ exported: !exported })}
       title={exported
         ? 'Back to symbols nothing outside this repository could import either'
@@ -119,7 +118,7 @@
       <p class="headline">{headline}</p>
       <div class="groups">
         {#each payload.groups as group (group.file)}
-          <div class="filegroup" class:gen={group.generated}>
+          <div class={['filegroup', { gen: group.generated }]}>
             <div class="fpath">
               <a href={fileHref(group.file)} title={group.file}>{group.file}</a>
               <b>{groupMeta(group)}</b>

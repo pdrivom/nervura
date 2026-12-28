@@ -23,7 +23,7 @@
   let { minWeight, thinCount, declaredBasis, open, onToggle }: Props = $props();
 </script>
 
-<div class="legend" class:open>
+<div class={['legend', { open }]}>
   <button class="legend-h" onclick={() => onToggle(!open)} aria-expanded={open}>
     Key <span class="dim">{open ? '▾' : '▸'}</span>
   </button>
