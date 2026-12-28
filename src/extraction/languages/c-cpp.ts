@@ -1736,7 +1736,7 @@ function normalizeCppComInterfaces(source: string): string {
   let code = maskCppCommentsAndLiterals(source);
   const hasAlias = /^[ \t]*#[ \t]*define[ \t]+interface[ \t]+struct\b/m.test(code);
   code = code.replace(/^[ \t]*#(?:\\\r?\n|[^\r\n])*/gm, (m) => m.replace(/[^\r\n]/g, '\0'));
-  const declaration = /(^|[;{}])\s*\binterface\s+[A-Za-z_]\w*\s*(:[^;{}]+)?\{/gm;
+  const declaration = /(^|[;{}])[^\S\r\n]*\binterface\s+[A-Za-z_]\w*\s*(:[^;{}]+)?\{/gm;
   const offsets: number[] = [];
   let match: RegExpExecArray | null;
   while ((match = declaration.exec(code)) !== null) {

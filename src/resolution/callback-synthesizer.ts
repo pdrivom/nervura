@@ -4765,7 +4765,7 @@ const ERLANG_EXT = /\.(?:erl|hrl)$/;
 // open-paren. The leading char class rejects `?MODULE:fn(` (macro), `a:b(`
 // (static remote call, already linked), and mid-word matches.
 const ERLANG_DISPATCH_RE = /(^|[^?\w@'])([A-Z][A-Za-z0-9_@]*):([a-z][A-Za-z0-9_@]*)\(/g;
-const ERLANG_CALLBACK_DECL_RE = /(^|\n)\s*-callback\s+('[^'\n]+'|[a-z][A-Za-z0-9_@]*)\s*\(/g;
+const ERLANG_CALLBACK_DECL_RE = /(^|\n)[^\S\n]*-callback\s+('[^'\n]+'|[a-z][A-Za-z0-9_@]*)\s*\(/g;
 const ERLANG_BEHAVIOUR_FANOUT_CAP = 24;
 
 /**

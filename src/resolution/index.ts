@@ -4221,7 +4221,7 @@ export class ReferenceResolver {
     const usings = new Set<string>();
     const addFrom = (src: string | null): void => {
       if (!src) return;
-      for (const m of src.matchAll(/^\s*@using\s+(?:static\s+)?([A-Za-z_][\w.]*)/gm)) usings.add(m[1]!);
+      for (const m of src.matchAll(/^[^\S\r\n]*@using\s+(?:static\s+)?([A-Za-z_][\w.]*)/gm)) usings.add(m[1]!);
     };
     addFrom(this.context.readFile(filePath));
     let dir = filePath.includes('/') ? filePath.slice(0, filePath.lastIndexOf('/')) : '';
