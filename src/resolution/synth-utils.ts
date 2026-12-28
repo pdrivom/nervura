@@ -270,3 +270,60 @@ export function firstIndexOfEach(text: string, names: Iterable<string>): Map<str
   for (const [name, end] of ends) found.set(name, reached[end] === NEVER ? -1 : reached[end]! - name.length + 1);
   return found;
 }
+
+/** One pattern, searched for by the rare part of its matches. */
+export interface AnchoredScan {
+  /** The whole pattern, sticky. */
+  readonly pattern: RegExp;
+  /** The first match at or after `from`: what a `g` search for the pattern starting there finds. */
+  next(src: string, from: number): RegExpExecArray | null;
+}
+
+const isChainChar = (src: string, i: number): boolean => {
+  const c = src.charCodeAt(i);
+  // a-z, A-Z, 0-9, `.`, `_`, `$`, and the ASCII blanks; anything past ASCII is asked of the engine.
+  if (c > 127) return /\s/.test(src[i]!);
+  return (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c === 46 || c === 95 || c === 36 || c === 32 || (c >= 9 && c <= 13);
+};
+const isNameStart = (src: string, i: number): boolean => {
+  const c = src.charCodeAt(i);
+  return (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || c === 95 || c === 36;
+};
+
+/**
+ * A search for `pattern` that looks for `anchor` first. A pattern that opens
+ * with a name (`a.b.add('x')`) is otherwise tried at every name of the file,
+ * and nearly none is followed by the rest.
+ *
+ * It finds the same matches as long as every match of `pattern`:
+ * - opens with an ASCII letter, `_` or `$`;
+ * - holds a match of `anchor`, with only name characters, dots and blanks
+ *   before it;
+ * and no match of `anchor` can start inside another one.
+ * A match then lies in the unbroken run of such characters that ends at its
+ * anchor, so only the names of that run are tried, first to last. No place is
+ * tried twice, so a long run with many anchors is read once.
+ */
+export function anchoredScan(pattern: RegExp, anchor: RegExp): AnchoredScan {
+  const whole = new RegExp(pattern.source, 'y');
+  const rare = new RegExp(anchor.source, 'g');
+  return {
+    pattern: whole,
+    next(src, from) {
+      let untried = from;
+      rare.lastIndex = from;
+      for (let hit = rare.exec(src); hit; hit = rare.exec(src)) {
+        let start = hit.index;
+        while (start > untried && isChainChar(src, start - 1)) start--;
+        for (; start < hit.index; start++) {
+          if (!isNameStart(src, start)) continue;
+          whole.lastIndex = start;
+          const match = whole.exec(src);
+          if (match) return match;
+        }
+        untried = hit.index;
+      }
+      return null;
+    },
+  };
+}
