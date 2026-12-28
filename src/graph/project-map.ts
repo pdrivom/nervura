@@ -50,8 +50,11 @@ const START_STEMS: ReadonlySet<string> = new Set(['main', '__main__', 'cli', 'ma
 const PYTHON_RUNS = /^if\s+__name__\s*==/m;
 /** Files named like a start, and users of one, looked at in a very large project. */
 const NAMED_STARTS_READ = 400;
-/** Above this many files, finding every file that runs code takes seconds: names and `main` functions only. */
-const SCANNED_FOR_STARTS = 5000;
+/**
+ * Above this many files two scans take seconds each. Starts are then found by
+ * name and `main` function alone, and "most used" counts uses, not users.
+ */
+const LARGE_PROJECT_FILES = 5000;
 const TEST_USERS_READ = 20;
 const TEST_FOLDER = /test|spec|e2e|bench/i;
 const NAMED_KINDS: ReadonlySet<NodeKind> = new Set<NodeKind>([
@@ -212,11 +215,14 @@ class Descriptions {
   }
 }
 
-/** The language most of the folder's code is in; TypeScript and JavaScript are one here. */
+/** TypeScript and JavaScript import each other, so they count as one language here. */
+const family = (language: Language): string => (/^(?:tsx|javascript|jsx)$/.test(language) ? 'typescript' : language);
+
+/** The language most of the folder's code is in. */
 function mainLanguage(files: readonly MappedFile[]): string {
   const counts = new Map<string, number>();
   for (const file of files) {
-    const language = /^(?:tsx|javascript|jsx)$/.test(file.language) ? 'typescript' : file.language;
+    const language = family(file.language);
     counts.set(language, (counts.get(language) ?? 0) + file.symbols);
   }
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
@@ -238,10 +244,8 @@ function linksBetween(cg: CodeGraph, files: readonly MappedFile[], folders: read
     const [source, target] = [folderOf.get(link.source), folderOf.get(link.target)];
     return source !== undefined && target !== undefined && source !== target ? { source, target } : null;
   };
-  const importing = new Set(imports.flatMap((link) => {
-    const ends = link.declared > 0 ? between(link) : null;
-    return ends ? [language.get(ends.source)] : [];
-  }));
+  const languageOf = new Map(files.map((file) => [file.path, family(file.language)]));
+  const importing = new Set(imports.filter((link) => link.declared > 0).map((link) => languageOf.get(link.source)));
   const importless = [...folderOf].filter(([, folder]) => !importing.has(language.get(folder))).map(([file]) => file);
   const others = importless.length > 0 ? cg.getFileLinks({ files: importless, kinds: MAP_EDGE_KINDS }, UNCERTAIN_BELOW) : [];
 
@@ -272,13 +276,13 @@ function linksBetween(cg: CodeGraph, files: readonly MappedFile[], folders: read
 }
 
 /** Files the program starts from: a `main` function's, and those that run and that nothing else uses. */
-function startsOf(cg: CodeGraph, ours: ReadonlyMap<string, MappedFile>, descriptions: Descriptions): MapStart[] {
+function startsOf(cg: CodeGraph, large: boolean, ours: ReadonlyMap<string, MappedFile>, descriptions: Descriptions): MapStart[] {
   const withMain = cg.getNodesByName('main')
     .filter((node) => (node.kind === 'function' || node.kind === 'method') && MAIN_FUNCTION.has(node.language))
     .map((node) => node.filePath);
   const named = (file: string) => START_STEMS.has(stemOf(file).toLowerCase());
   const running = [...new Set([
-    ...(ours.size > SCANNED_FOR_STARTS ? [] : filesThatRun(cg, (file) => descriptions.text(file)).map((row) => row.filePath)),
+    ...(large ? [] : filesThatRun(cg, (file) => descriptions.text(file)).map((row) => row.filePath)),
     ...[...ours.keys()].filter(named).slice(0, NAMED_STARTS_READ),
   ])].filter((file) => ours.has(file));
   const dependents = cg.getFileDependentCounts(running);
@@ -336,7 +340,9 @@ export function buildProjectMap(cg: CodeGraph): ProjectMap {
   const shown = flatten(folders);
   const { uses, linked, uncertain } = linksBetween(cg, files, shown);
 
-  const hubs = cg.getMostUsedNodeIds(HUBS_READ).flatMap((nodeId) => {
+  const large = files.length > LARGE_PROJECT_FILES;
+  const used = large ? cg.getMostUsedNodeIds(HUBS_READ) : cg.getTopDependedOn(HUBS_READ).map((row) => row.nodeId);
+  const hubs = used.flatMap((nodeId) => {
     const node = cg.getNode(nodeId);
     const file = node && ours.get(node.filePath);
     return node && file && !file.generated && NAMED_KINDS.has(node.kind) && !CONFIG_LEAF_LANGUAGES.has(node.language) && node.name.length > 2 ? [node] : [];
@@ -385,7 +391,7 @@ export function buildProjectMap(cg: CodeGraph): ProjectMap {
     folders: folders.map(describe),
     loose: looseOf(loose),
     tests: ranked(testCounts).map(([folder, count]) => ({ path: folder, files: count })),
-    starts: startsOf(cg, ours, descriptions),
+    starts: startsOf(cg, large, ours, descriptions),
     // A handful among thousands of files are samples, not what the project is.
     routes: { count: routeCount >= code.length * ROUTES_SHARE ? routeCount : 0, files: ranked(routeFiles).slice(0, ROUTE_FILES_SHOWN).map(([file]) => file) },
     mostUsed: hubs.filter((node) => !seen.has(node.name) && seen.add(node.name)).slice(0, LOOSE_SHOWN)

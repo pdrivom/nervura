@@ -260,6 +260,15 @@ describe('projects of other shapes', () => {
     expect(lineOf(map, 'app/')).toMatch(/uses base$/);
   });
 
+  it('claims no link from a shared name when the only imports stay inside a folder', async () => {
+    await index({
+      'cli/src/main.rs': 'mod util;\nuse crate::util::help;\nuse outside::Args;\nfn main() { help(); let a = Args::new(); }\n',
+      'cli/src/util.rs': 'pub fn help() -> i32 { 1 }\n',
+      'shim/src/app.rs': 'pub struct Args { n: i32 }\nimpl Args { pub fn new() -> Args { Args { n: 1 } } }\n',
+    });
+    expect(lineOf(await explore(), 'cli/src/')).toMatch(/no links to other folders found$/);
+  });
+
   it('starts at a program only its own tests import, and not at a build script', async () => {
     await index({
       'cli.ts': "/** Runs the shop from a terminal. */\nimport { a } from './lib/a';\nexport function run() { return a(); }\nrun();\n",
