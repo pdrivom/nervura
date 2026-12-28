@@ -11,6 +11,15 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.1.8
+
+### Highlights
+
+- Ask for a project overview or where to start to see the main folders, their connections and the source of each description.
+- Use `nervura impact` and `nervura affected` to see the closest tests first. Pass `--all` for the full list.
+- Large projects do less work when answering a question or updating the index after an edit.
+- The [installation guide](README.md#antigravity) covers the Antigravity desktop app and CLI.
+
 ### New Features
 
 - `nervura history auto status` now shows, for Claude Code and Codex, when a finished turn was last seen and imported, what is still waiting and why. It also answers while history is being indexed. (#19)
