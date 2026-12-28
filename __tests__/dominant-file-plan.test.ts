@@ -76,10 +76,14 @@ describe('dominant file query plan (#2571)', () => {
     expect(prepared).toContain(DOMINANT_FILE_SQL);
 
     const fixed = plan(DOMINANT_FILE_SQL);
-    // `s` and `t` are the ends of an edge in the view `edges`: from either one,
-    // as from `e`, each edge is read once. No node is looked up by its file.
-    expect(fixed[0]).toMatch(/^SCAN [est]\b/);
-    expect(fixed.join(' | ')).not.toMatch(/idx_nodes_file_line/);
+    // Each edge is read once, and its two ends are found by number. Through the
+    // view `edges` they were found by number and then again by their long id,
+    // which was most of the time. No node is looked up by its file.
+    expect(fixed.filter((step) => !/TEMP B-TREE/.test(step))).toEqual([
+      expect.stringMatching(/^SCAN e\b/),
+      'SEARCH n USING INTEGER PRIMARY KEY (rowid=?)',
+      'SEARCH m USING INTEGER PRIMARY KEY (rowid=?)',
+    ]);
 
     // Control: on SQLite 3.51 a plain join takes the quadratic plan under these
     // statistics, which is what makes the assertions above discriminate. A
