@@ -101,3 +101,12 @@ describe('a call after a change', () => {
     expect(rule('python', '@task(bind=True)\ndef sync(a):', '@task(bind=True)\ndef sync(ctx, a):', 'sync(1)')).toEqual(['unsure']);
   });
 });
+
+it('reads each function of a large file without going over the file again', () => {
+  const text = Array.from({ length: 20_000 }, (_, i) => `def f${i}(a, b=1):\n    return f${i}(a)\n`).join('');
+  const code = maskCode(text, 'python');
+  const started = performance.now();
+  for (let i = 0; i < 20_000; i++) expect(inputsOf(code, 'python', { name: `f${i}`, startLine: 2 * i + 1, startColumn: 0, isMethod: false })!.params.length).toBe(2);
+  // About 0.2 s; going over the file for each took minutes.
+  expect(performance.now() - started).toBeLessThan(5000);
+});

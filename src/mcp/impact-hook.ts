@@ -7,6 +7,7 @@
  */
 import * as path from 'path';
 import { withEditRecord, type Before, type EditRecord } from '../edit-record';
+import { extractFromSource } from '../extraction/tree-sitter';
 import { detectLanguage, getParser, initGrammars, loadGrammarsForLanguages } from '../extraction/grammars';
 import type CodeGraph from '../index';
 import { closestTests } from '../graph/closest-tests';
@@ -152,12 +153,12 @@ async function prepare(files: readonly string[]): Promise<void> {
 }
 
 /** The functions of a file with this text. `broken`: it does not parse, as in the middle of a change. */
-function functionsIn(cg: CodeGraph, filePath: string, text: string): Functions {
+function functionsIn(filePath: string, text: string): Functions {
   const found = new Map<string, Function>();
   if (text === '') return { found, broken: false };
   const language = detectLanguage(filePath, text);
   const code = maskCode(text, language);
-  for (const node of cg.extractFromSource(filePath, text).nodes) {
+  for (const node of extractFromSource(filePath, text, language).nodes) {
     if (!CALLABLE_KINDS.has(node.kind)) continue;
     const inputs = node.language === language ? inputsOf(code, language, { name: node.name, startLine: node.startLine, startColumn: node.startColumn, isMethod: node.kind === 'method' }) : null;
     const known = found.get(node.qualifiedName);
@@ -333,9 +334,9 @@ export function impactOfEdit(cg: CodeGraph, root: string, input: Record<string, 
     const filePath = inProject(root, file);
     if (filePath === null || !cg.getFile(filePath)) return [];
     const place = path.join(root, filePath);
-    const after = functionsIn(cg, filePath, textOf(file) ?? '');
+    const after = functionsIn(filePath, textOf(file) ?? '');
     const waiting = record[place];
-    const earlier = before === null ? null : functionsIn(cg, filePath, before);
+    const earlier = before === null ? null : functionsIn(filePath, before);
     const was = new Map<string, Before>([...(earlier?.found ?? indexedFunctions(cg, filePath) ?? new Map<string, Function>()), ...Object.entries(waiting ?? {})]);
     if (after.broken && (waiting || earlier?.broken === false)) {
       record[place] = Object.fromEntries(was);
@@ -372,7 +373,7 @@ export function impactReminder(cg: CodeGraph, root: string, input: Record<string
   return withEditRecord(input.session_id, (record: EditRecord) => editNote(' calls left behind by earlier edits in this session.', Object.entries(record).flatMap(([place, functions]) => {
     const filePath = inProject(root, place);
     if (filePath === null || !cg.getFile(filePath)) return [];
-    const now = functionsIn(cg, filePath, textOf(place) ?? '');
+    const now = functionsIn(filePath, textOf(place) ?? '');
     if (now.broken && Object.values(functions).some((function_) => function_.said === undefined)) return [];
     delete record[place];
     return Object.entries(functions).flatMap(([key, function_]) => {

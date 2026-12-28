@@ -227,19 +227,28 @@ function openingOf(code: string, start: number, language: Language, name: string
   return null;
 }
 
+/** Where each line starts, kept for the last text: a file is asked about once for each of its functions. */
+let lastStarts: { code: string; starts: number[] } | null = null;
+function lineStarts(code: string): number[] {
+  if (lastStarts?.code !== code) {
+    const starts = [0];
+    for (let at = code.indexOf('\n'); at >= 0; at = code.indexOf('\n', at + 1)) starts.push(at + 1);
+    lastStarts = { code, starts };
+  }
+  return lastStarts!.starts;
+}
+
 /** What the function defined at `startLine` takes, or null when that cannot be read. `code` is {@link maskCode}'s. */
 export function inputsOf(code: string, language: Language, def: { name: string; startLine: number; startColumn: number; isMethod: boolean }): Inputs | null {
   if (!readsInputs(language)) return null;
-  let start = 0;
-  for (let line = 1; line < def.startLine; line++) {
-    start = code.indexOf('\n', start) + 1;
-    if (start === 0) return null;
-  }
-  const above = language === 'python' ? code.slice(0, start).split('\n').slice(-8, -1).reverse() : [];
+  const starts = lineStarts(code);
+  const start = starts[def.startLine - 1];
+  if (start === undefined) return null;
   let loose = language === 'cpp';
-  for (const line of above) {
-    if (!line.trim().startsWith('@')) break;
-    if (!PLAIN_DECORATOR.test(line.trim())) loose = true;
+  for (let above = def.startLine - 2; language === 'python' && above >= 0; above--) {
+    const line = code.slice(starts[above]!, starts[above + 1]!).trim();
+    if (!line.startsWith('@')) break;
+    if (!PLAIN_DECORATOR.test(line)) loose = true;
   }
   const opening = openingOf(code, start + def.startColumn, language, def.name);
   if (!opening) return null;

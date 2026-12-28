@@ -35,14 +35,16 @@ noted() {
 # leaves the list. Only the part before the answer counts: that is what was
 # opened or changed. A name too many costs one start for nothing.
 called() {
-  [ "${NERVURA_NO_IMPACT:-}" != 1 ] && [ -d "$indexes" ] && [ ! -L "$indexes" ] && [ -z "$(foreign "$indexes")" ] || return 1
-  asked="$(printf '%s' "$call" | LC_ALL=C sed 's/"tool_response":.*//')"
+  [ "${NERVURA_NO_IMPACT:-}" != 1 ] && [ -d "$indexes" ] && [ ! -L "$indexes" ] || return 1
   for list in "$indexes"/*/called-files; do
     [ -f "$list" ] && [ ! -L "$list" ] && [ -f "${list%/*}/project" ] || continue
     project=
     IFS= read -r project <"${list%/*}/project" || :
     case "$call" in *"/${project##*/}"[/\"]*) ;; *) continue ;; esac
-    if [ -s "$list" ] && printf '%s' "$asked" | LC_ALL=C grep -qwF -f "$list"; then return 0; fi
+    [ -s "$list" ] && printf '%s' "$call" | LC_ALL=C sed 's/"tool_response":.*//' | LC_ALL=C grep -qwF -f "$list" || continue
+    # Checked last: most calls end above, and nothing was done with the list but this search.
+    [ -z "$(foreign "$indexes")" ] || return 1
+    return 0
   done
   return 1
 }
