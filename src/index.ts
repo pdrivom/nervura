@@ -54,7 +54,6 @@ import type { FileWatcher, WatchOptions, PendingFile } from './sync';
 import { LockUnavailableError } from './errors';
 import { EXTRACTION_VERSION } from './extraction/extraction-version';
 import { getCodeGraphDir } from './directory';
-import { updateCalledFiles } from './called-files';
 import { deriveProjectNameTokens } from './search/query-utils';
 import { findFieldsForQuestion, findForQuestion } from './search/question-search';
 import ignore from 'ignore';
@@ -978,7 +977,6 @@ export class CodeGraph {
         // engine produces richer extraction than the one on disk. Only on a
         // real full index — a sync touches a subset, so it must NOT advance the
         // extraction stamp (the bulk would still be stale). See extraction-version.ts.
-        if (result.success) updateCalledFiles(this.projectRoot, this.queries);
         if (result.success) this.stampPythonRootFingerprint();
         if (result.success) this.stampPhpWebRoots();
         if (result.success) this.stampWorkspaceFingerprint();
@@ -2004,8 +2002,6 @@ export class CodeGraph {
           await this.resolver.resolveParameterFlows(flowChange);
         }
 
-        if (filesChanged) updateCalledFiles(this.projectRoot, this.queries, result.changedFilePaths ?? []);
-
         // Refresh planner stats + checkpoint the WAL after bulk writes.
         // Off-thread — see indexAll's call site.
         if (filesChanged || result.filesRemoved > 0 || orphanCount > 0 || synthesized) {
@@ -2819,11 +2815,6 @@ export class CodeGraph {
    */
   getNodesByName(name: string): Node[] {
     return this.queries.getNodesByName(name);
-  }
-
-  /** The first `limit` functions, methods and components of a name. */
-  getCallablesNamed(name: string, limit: number): Node[] {
-    return this.queries.getCallablesNamed(name, limit);
   }
 
   /** Nodes whose name starts with `prefix` (index range scan, capped). */

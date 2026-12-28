@@ -2852,7 +2852,7 @@ program
         const { closestTests } = await import('../graph/closest-tests');
         // A test of a class calls its methods.
         const withMembers = (group: readonly Node[]) => [...new Map(group.flatMap((node) => [node, ...cg.getChildren(node.id)]).map((node) => [node.id, node])).values()];
-        const testsOf = (group: readonly Node[]) => closestTests(cg, withMembers(group), Infinity);
+        const testsOf = (group: readonly Node[]) => closestTests(cg, withMembers(group));
 
         if (options.json) {
           const unionNodes = new Map<string, Node>();

@@ -47,7 +47,7 @@ export function readIn(input: Record<string, unknown>, program?: string): FileRe
   return files.length > 0 ? { files, output } : null;
 }
 
-export const realPath = (file: string): string | null => {
+const realPath = (file: string): string | null => {
   try { return fs.realpathSync(file); } catch { return null; }
 };
 
@@ -77,7 +77,7 @@ export function transcriptTail(input: Record<string, unknown>): string {
  * The part of the session's record that its agent still has before it: what
  * follows the last compaction.
  */
-export function sessionTail(input: Record<string, unknown>): string {
+function sessionTail(input: Record<string, unknown>): string {
   const text = transcriptTail(input);
   if (!text) return '';
   return text.slice(Math.max(0, text.lastIndexOf('"subtype":"compact_boundary"'), text.lastIndexOf('"type":"compacted"')));

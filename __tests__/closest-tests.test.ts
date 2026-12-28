@@ -14,6 +14,9 @@ const FILES: Record<string, string> = {
   // Two direct calls.
   '__tests__/busy.test.ts': "import { price } from '../src/price';\nit('a', () => { price(1); });\nit('b', () => { price(2); });\n",
   '__tests__/also.test.ts': "import { price } from '../src/price';\nit('a', () => { price(1); });\n",
+  // Seven calls in a row: more than are followed from the first.
+  'src/chain.ts': Array.from({ length: 7 }, (_, i) => `export function c${i}() {\n  return ${i === 0 ? 1 : `c${i - 1}()`};\n}\n`).join(''),
+  '__tests__/chain.test.ts': "import { c6 } from '../src/chain';\nit('a', () => { c6(); });\n",
   // One call away, however often.
   '__tests__/cart.test.ts': "import { cart } from '../src/cart';\nit('a', () => { cart(); });\nit('b', () => { cart(); });\nit('c', () => { cart(); });\n",
 };
@@ -32,18 +35,18 @@ const node = (name: string) => cg.getNodesByName(name).filter((n) => n.kind === 
 
 describe('the closest tests of a function', () => {
   it('are the nearest by calls, then the one named after its file, then the ones that call it most, then by path', () => {
-    expect(closestTests(cg, node('price'), 10)).toEqual({
-      files: ['__tests__/price.test.ts', '__tests__/busy.test.ts', '__tests__/also.test.ts', '__tests__/cart.test.ts'], more: 0, open: false,
+    expect(closestTests(cg, node('price'))).toEqual({
+      files: ['__tests__/price.test.ts', '__tests__/busy.test.ts', '__tests__/also.test.ts', '__tests__/cart.test.ts'], open: false,
     });
   });
 
-  it('counts the rest, and says when it stopped before the end', () => {
-    expect(closestTests(cg, node('price'), 2)).toEqual({ files: ['__tests__/price.test.ts', '__tests__/busy.test.ts'], more: 1, open: true });
-    expect(closestTests(cg, node('price'), 4)).toMatchObject({ more: 0, open: false });
+  it('says when it stopped before the end', () => {
+    expect(closestTests(cg, node('c0'))).toEqual({ files: [], open: true });
+    expect(closestTests(cg, node('c2'))).toEqual({ files: ['__tests__/chain.test.ts'], open: false });
   });
 
   it('are none where no test reaches it', () => {
-    expect(closestTests(cg, node('lonely'), 3)).toEqual({ files: [], more: 0, open: false });
+    expect(closestTests(cg, node('lonely'))).toEqual({ files: [], open: false });
   });
 });
 

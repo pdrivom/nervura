@@ -14,8 +14,6 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### New Features
 
 - `nervura history auto status` now shows, for Claude Code and Codex, when a finished turn was last seen and imported, what is still waiting and why. It also answers while history is being indexed. (#19)
-- When an agent opens code, it now hears how many places call the functions shown and which tests are closest, without asking. Set `NERVURA_NO_IMPACT=1` to turn this off.
-- After an edit in Claude Code or Codex, the agent now hears which calls no longer fit a function whose inputs changed, or still use one that was removed or renamed. It is reminded once, at your next message, of calls that still do not fit.
 - `nervura impact` now shows who uses a symbol directly, the five closest tests and a count of the rest. In a long list, the users that most other code depends on come first. `--all` lists every affected symbol, as before.
 - `nervura affected` now shows the five closest tests and counts the rest. `--all` lists every one. `--quiet` and `--json` still give all of them, now with the closest first.
 

@@ -1,6 +1,6 @@
 /**
- * Which tests to run first for a changed function or file: one ranking for the
- * hooks, `nervura impact` and `nervura affected`.
+ * Which tests to run first for a changed function or file: one ranking for
+ * `nervura impact` and `nervura affected`.
  *
  * A test is close when few calls lie between it and the changed code. Equally
  * close ones go by name (a test named after the source file), then by how often
@@ -19,9 +19,7 @@ const MAX_WIDTH = 2000;
 
 export interface ClosestTests {
   files: string[];
-  /** Tests found and not in `files`. */
-  more: number;
-  /** The search stopped once it had enough, so there may be others further away. */
+  /** The search stopped at its limit, so there may be others further away. */
   open: boolean;
 }
 
@@ -44,21 +42,21 @@ function byCloseness(sources: readonly string[]): (a: Reached, b: Reached) => nu
   return (a, b) => a.distance - b.distance || Number(isNamed(b)) - Number(isNamed(a)) || b.calls - a.calls || (a.file < b.file ? -1 : a.file > b.file ? 1 : 0);
 }
 
-/** The `wanted` test files closest to `nodes`. It looks no further than the distance at which it has them. */
-export function closestTests(cg: CodeGraph, nodes: readonly Node[], wanted: number, isTest: (filePath: string) => boolean = isTestPath): ClosestTests {
+/** The test files that reach `nodes`, the closest first. */
+export function closestTests(cg: CodeGraph, nodes: readonly Node[]): ClosestTests {
   const found = new Map<string, Reached>();
   const visited = new Set(nodes.map((node) => node.id));
   let frontier = [...visited];
   let open = false;
   for (let distance = 1; frontier.length > 0; distance++) {
-    if (distance > MAX_DEPTH || frontier.length > MAX_WIDTH || found.size >= wanted) { open = true; break; }
+    if (distance > MAX_DEPTH || frontier.length > MAX_WIDTH) { open = true; break; }
     const edges = cg.getIncomingEdgesTo(frontier, REACHES);
     const sources = cg.getNodesByIds([...new Set(edges.map((edge) => edge.source))]);
     frontier = [];
     for (const edge of edges) {
       const source = sources.get(edge.source);
       if (!source) continue;
-      if (isTest(source.filePath)) {
+      if (isTestPath(source.filePath)) {
         const known = found.get(source.filePath);
         if (!known) found.set(source.filePath, { file: source.filePath, distance, calls: 1 });
         else if (known.distance === distance) known.calls++;
@@ -69,7 +67,7 @@ export function closestTests(cg: CodeGraph, nodes: readonly Node[], wanted: numb
     }
   }
   const ranked = [...found.values()].sort(byCloseness([...new Set(nodes.map((node) => node.filePath))]));
-  return { files: ranked.slice(0, wanted).map(({ file }) => file), more: Math.max(0, ranked.length - wanted), open };
+  return { files: ranked.map(({ file }) => file), open };
 }
 
 /** Every test file of `distances` (files between it and a changed one), the closest first. */

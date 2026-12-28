@@ -1,6 +1,8 @@
 # Change impact: design
 
-Status: waiting for approval. Nothing is built.
+Status: built, measured and mostly removed on 28 December 2026. Two pilots showed no saving over plain search, so parts 1 and 2
+(the notes on reads and edits) were taken out. Part 3, the ranking of tests in `nervura impact` and `nervura affected`, stays.
+The rest of this document describes what was built and measured. The code is in this branch's history, up to `f9c71d78`.
 
 ## Goal
 
@@ -201,5 +203,5 @@ The case left open above: four requests that change a function and do not mentio
 - Limits: one model, small well-named functions that are easy to grep, two projects, and agents told not to run tests. A
   weaker model, or callers that a text search does not find, was not tested.
 
-By the rule in the goal, change impact on reads and edits does not ship. The ranking of tests in `impact` and `affected` was not
+By the rule in the goal, change impact on reads and edits was removed. The ranking of tests in `impact` and `affected` was not
 part of either pilot.

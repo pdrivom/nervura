@@ -17,7 +17,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Worker, isMainThread, parentPort, workerData } from 'worker_threads';
 import type CodeGraph from '../index';
-import { findNearestCodeGraphRoot, isAgentMessage, isCrossSessionMessage, isPrivateFolder, isTaskNotification } from '../directory';
+import { findNearestCodeGraphRoot, isPrivateFolder } from '../directory';
 import type { Language, Node } from '../types';
 import { plainName, plainPath } from '../utils';
 import type { Site } from './explore-callers';
@@ -43,7 +43,7 @@ const MAX_ROW_CHARS = 2_000;
  * The resolver's score from which a call of a shared name is surely one definition's: its type, its import or its
  * own class says so. Below it the match rests on words (`form.save()` and a class named `ModelForm`).
  */
-export const CERTAIN_AMONG_SEVERAL = 0.85;
+const CERTAIN_AMONG_SEVERAL = 0.85;
 const MAX_CLASS_METHODS = 25;
 /** Calls that no printed line shows are listed up to here, and counted past it. */
 const MAX_UNPRINTED = 40;
@@ -287,7 +287,7 @@ export function readOutput(search: Search, root: string, cg: CodeGraph, readFile
 /* ---------------------------------------------------------------- the note */
 
 /** Text of the repository as part of one line: no character in it can end the line or reorder it. */
-export const clean = (text: string) => text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
+const clean = (text: string) => text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
 const some = (items: Iterable<string>) => {
   const all = [...items].map((item) => (item.length > 150 ? `${item.slice(0, 149)}…` : item));
   return `${all.slice(0, MAX_NAMED).join(', ')}${all.length > MAX_NAMED ? ` +${all.length - MAX_NAMED}` : ''}`;
@@ -465,13 +465,6 @@ function noteOn(cg: CodeGraph, root: string, search: Search, name: string, readF
 
 /* ------------------------------------------------------------- the process */
 
-// Above the thread's entry, which runs while this file is still loading.
-/** The tools that change a file: Claude Code's, and Codex's. */
-const EDITS = new Set(['Edit', 'Write', 'apply_patch']);
-
-/** A message the user typed, not one a program sent in their place. */
-const isFromUser = (prompt: unknown): boolean => typeof prompt === 'string' && !isTaskNotification(prompt) && !isAgentMessage(prompt) && !isCrossSessionMessage(prompt);
-
 if (!isMainThread && isRecord(workerData) && workerData.grepHook) {
   const { raw, program, command } = workerData.grepHook as { raw: string; program?: string; command?: string };
   const input = JSON.parse(raw) as unknown;
@@ -505,7 +498,7 @@ async function answer(input: unknown, program?: string, command?: string): Promi
   const isStart = input.hook_event_name === 'SessionStart';
   const isPrompt = input.hook_event_name === 'UserPromptSubmit' || program === 'prompt';
   const event = isStart ? 'SessionStart' : isPrompt ? 'UserPromptSubmit' : 'PostToolUse';
-  const text = isStart ? answerStart(input, command) : isPrompt ? await answerPrompt(input) : EDITS.has(String(input.tool_name)) ? await answerEdit(input) : answerCall(input, program);
+  const text = isStart ? answerStart(input, command) : isPrompt ? answerPrompt(input) : answerCall(input, program);
   return text === null ? null : { hookSpecificOutput: { hookEventName: event, additionalContext: text } };
 }
 
@@ -534,35 +527,18 @@ function withIndex(root: string | null, use: (cg: CodeGraph, root: string) => st
   try { return use(cg, root); } finally { cg.close(); }
 }
 
-async function answerPrompt(input: Record<string, unknown>): Promise<string | null> {
+function answerPrompt(input: Record<string, unknown>): string | null {
   if (typeof input.cwd !== 'string' || !path.isAbsolute(input.cwd)) return null;
-  const notes = (require('./note-hook') as typeof import('./note-hook')).notesForPrompt(input.cwd, input, withIndex);
-  let left: string | null = null;
-  try {
-    if (process.env.NERVURA_NO_IMPACT !== '1' && isPrivateFolder('edits') && isFromUser(input.prompt)) {
-      const impact = require('./impact-hook') as typeof import('./impact-hook');
-      if (await impact.editsToRecall(input)) left = withIndex(findNearestCodeGraphRoot(input.cwd), (cg, root) => impact.impactReminder(cg, root, input));
-    }
-  } catch { /* the notes stand without it */ }
-  return [left, notes].filter(Boolean).join('\n\n') || null;
-}
-
-async function answerEdit(input: Record<string, unknown>): Promise<string | null> {
-  if (process.env.NERVURA_NO_IMPACT === '1') return null;
-  const impact = require('./impact-hook') as typeof import('./impact-hook');
-  const edits = await impact.editToCheck(input);
-  const root = edits?.map(({ file }) => findNearestCodeGraphRoot(path.dirname(file))).find((found) => found !== null);
-  return root ? withIndex(root, (cg) => impact.impactOfEdit(cg, root, input, edits!)) : null;
+  return (require('./note-hook') as typeof import('./note-hook')).notesForPrompt(input.cwd, input, withIndex);
 }
 
 function answerCall(input: Record<string, unknown>, program?: string): string | null {
   const search = searchIn(input, program);
-  const hook = require('./note-hook') as typeof import('./note-hook');
-  const notes = isPrivateFolder('notes') ? hook : null;
-  const impact = process.env.NERVURA_NO_IMPACT === '1' ? null : require('./impact-hook') as typeof import('./impact-hook');
-  const read = notes || impact ? hook.readIn(input, program) : null;
+  // Without a notes folder nothing below is loaded, and a file read opens no index.
+  const notes = isPrivateFolder('notes') ? require('./note-hook') as typeof import('./note-hook') : null;
+  const read = notes?.readIn(input, program) ?? null;
   const root = (search?.bases ?? read?.files.map((file) => path.dirname(file)) ?? []).map(findNearestCodeGraphRoot).find((found) => found !== null);
-  if (!root || (!search && !impact && (require('../notes') as typeof import('../notes')).storedNotes(root).length === 0)) return null;
+  if (!root || (!search && (require('../notes') as typeof import('../notes')).storedNotes(root).length === 0)) return null;
   return withIndex(root, (cg) => {
     const limit = (search?.names.length ?? 0) > 1 ? MAX_NOTES_CHARS : MAX_NOTE_CHARS;
     const listed = new Map<string, string>();
@@ -571,13 +547,10 @@ function answerCall(input: Record<string, unknown>, program?: string): string | 
     try {
       written = notes && notes.notesOnCall(cg, root, input, search, listed, read);
     } catch { /* what the index says stands without them */ }
-    let affects: string | null = null;
-    try {
-      affects = impact && read && impact.impactOfRead(cg, root, input, read);
-    } catch { /* the rest stands without it */ }
-    const room = limit - (written?.length ?? 0) - 2;
-    const rest = !written || !calls || calls.length <= room ? calls : noteFor(cg, root, search!, room, listed);
-    return [written, rest, affects].filter(Boolean).join('\n\n') || null;
+    if (!written || !calls) return written ?? calls;
+    const room = limit - written.length - 2;
+    const rest = calls.length <= room ? calls : noteFor(cg, root, search!, room, listed);
+    return rest ? `${written}\n\n${rest}` : written;
   });
 }
 /* eslint-enable @typescript-eslint/no-require-imports */
@@ -596,7 +569,7 @@ function readStdin(): Promise<string | null> {
 /** Run the hook, for one `program` when the host runs it once for each; `command` is how the agent starts Nervura. A note on stdout as the hosts' JSON, or nothing. Never fails, and ends the process. */
 export async function runGrepHook(program?: string, command?: string): Promise<void> {
   // Killed, not ended: an exit waits for the thread, which can be stuck reading a file.
-  const limit = program === 'session' || program === 'prompt' || program === 'stop' || program === 'edit' || isPrivateFolder('notes') ? NOTES_TIME_LIMIT_MS : TIME_LIMIT_MS;
+  const limit = program === 'session' || program === 'prompt' || program === 'stop' || isPrivateFolder('notes') ? NOTES_TIME_LIMIT_MS : TIME_LIMIT_MS;
   setTimeout(() => process.kill(process.pid, 'SIGKILL'), Math.max(1, limit - process.uptime() * 1000));
   try {
     const answered = process.env.CODEGRAPH_NO_GREP_HOOK === '1' || process.stdin.isTTY ? null : await answerInTime(program, command);

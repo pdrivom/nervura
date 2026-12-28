@@ -557,7 +557,6 @@ export class QueryBuilder {
     deleteUnresolvedByNode?: SqliteStatement;
     getUnresolvedByName?: SqliteStatement;
     getNodesByName?: NodeStatement;
-    getCallablesNamed?: NodeStatement;
     getNodesByNamePrefix?: SqliteStatement;
     fileHasExportedNode?: SqliteStatement;
     existingNodeIdsFull?: SqliteStatement;
@@ -1926,15 +1925,6 @@ export class QueryBuilder {
       );
     }
     return this.stmts.getNodesByName.all(name);
-  }
-
-  /** The first `limit` functions, methods and components of a name: whether it is shared, without reading every one. */
-  getCallablesNamed(name: string, limit: number): Node[] {
-    this.stmts.getCallablesNamed ??= prepareNodeStatement(
-      this.db,
-      "SELECT * FROM nodes WHERE name = ? AND kind IN ('function', 'method', 'component') LIMIT ?"
-    );
-    return this.stmts.getCallablesNamed.all(name, limit);
   }
 
   /**
@@ -4178,18 +4168,6 @@ export class QueryBuilder {
         AND (e.metadata IS NULL OR json_extract(e.metadata, '$.tier') IS NULL)` : ''}`;
     const rows = this.db.prepare(sql).all(filePath, filePath) as Array<{ fp: string }>;
     return rows.map((r) => r.fp);
-  }
-
-  /**
-   * The files, of `among` or of all, that hold a symbol some other file calls
-   * or makes an instance of. Stops at the first such call of each file.
-   */
-  getFilesCalledFromOthers(among?: readonly string[]): string[] {
-    const called = `EXISTS (SELECT 1 FROM nodes t JOIN edge_rows e ON e.target = t.pk AND e.kind IN ('calls', 'instantiates')
-      JOIN nodes s ON s.pk = e.source WHERE t.file_path = f.path AND s.file_path != f.path)`;
-    if (!among) return (this.db.prepare(`SELECT f.path AS fp FROM files f WHERE ${called}`).all() as Array<{ fp: string }>).map((row) => row.fp);
-    const one = this.db.prepare(`SELECT f.path AS fp FROM files f WHERE f.path = ? AND ${called}`);
-    return among.filter((file) => one.get(file) !== undefined);
   }
 
   /**
