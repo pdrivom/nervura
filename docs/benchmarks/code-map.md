@@ -98,3 +98,20 @@ As billed, the map's setup cost 5.5% more than plain search (-8.4 to +16.8).
   the last row a little.
 - The Mac was busy, so times are not compared. A question naming `main.ts` took Nervura over a minute on VS Code, in both builds.
 - Nervura's tool was in the agent's list from the start. A host that loads tools only when searched for may see it used less.
+
+## Retest after a fix, written before it ran
+
+Two things changed. Nervura's instructions and its tool's description now tell the agent to ask it for "project architecture
+overview" before listing files. And a question that opens with "project overview:" may go on to list ordinary kinds of parts,
+such as crates or controllers, and may name the project.
+
+- **Setups:** plain search; the new instructions **without** the map (such a question gets the usual answer); the new
+  instructions with the map. The middle one separates the map from the habit of asking Nervura first.
+- **Projects:** Spring Petclinic, Django and VS Code again, with Express and Redis, which the fix was not based on.
+- **Questions, new:** "What are the main modules in this codebase, what does each do, and how do they fit together?" and
+  "Explain how this repository is structured and which files to read first."
+- **Runs:** 4 each, 120 in all, at most $0.25 a run and $7 in total. Everything else is as above.
+
+**The map ships only if all three hold:** its cost is below plain search's with the whole 95% range below zero; its facts are no more than
+5 points below; and at least half of its runs saw the map. If the setup without the map costs the same or less, the saving is
+the instructions' and the report must say so.
