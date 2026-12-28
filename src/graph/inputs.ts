@@ -181,10 +181,12 @@ function readGo(parts: readonly string[]): Input[] {
 /** Python decorators that leave the inputs as they are written. */
 const PLAIN_DECORATOR = /^@(?:[\w.]+\.)?(?:staticmethod|classmethod|property|abstractmethod|override|overload|final|cache|lru_cache|cached_property|wraps|contextmanager|asynccontextmanager|setter)\b/;
 
+const WORD = /[\p{L}\p{N}_$]/u;
+const MODIFIERS = /^\s*(?:(?:export|default|declare|public|private|protected|readonly|static|override|abstract|async|get|set|const|let|var|function)\b\s*|\*\s*)*#?/;
+
 /** Where the list of a definition opens, or null; `single` is the one name of an arrow function without brackets. */
 function openingOf(code: string, start: number, language: Language, name: string): { open: number } | { single: string } | null {
   const head = code.slice(start, start + MAX_LIST_CHARS);
-  const word = escapeRegExp(name);
   /** Past `<T extends Map<string, number>>`, to the bracket after it. */
   const list = (at: number): number | null => {
     let i = at;
@@ -201,14 +203,15 @@ function openingOf(code: string, start: number, language: Language, name: string
     return head[i] === '(' ? start + i : null;
   };
   if (JS.has(language)) {
-    const declared = new RegExp(`^\\s*(?:(?:export|default|declare|public|private|protected|readonly|static|override|abstract|async|get|set|const|let|var|function)\\b\\s*|\\*\\s*)*#?${word}(?![\\p{L}\\p{N}_$])\\s*[?!]?`, 'u').exec(head);
+    const lead = MODIFIERS.exec(head)![0].length;
+    const declared = head.startsWith(name, lead) && !WORD.test(head[lead + name.length] ?? '') ? lead + name.length + /^\s*[?!]?/.exec(head.slice(lead + name.length, lead + name.length + 20))![0].length : null;
     let at = 0;
-    if (declared) {
-      const open = list(declared[0].length);
+    if (declared !== null) {
+      const open = list(declared);
       if (open !== null) return { open };
-      const assigned = /^\s*(?::[^]*?)?(?<![=!<>])=(?![=>])/.exec(head.slice(declared[0].length));
+      const assigned = /^\s*(?::[^]*?)?(?<![=!<>])=(?![=>])/.exec(head.slice(declared));
       if (!assigned) return null;
-      at = declared[0].length + assigned[0].length;
+      at = declared + assigned[0].length;
     }
     const value = /^\s*(?:async\b\s*)?(?:function\b\s*\*?\s*[\p{L}\p{N}_$]*)?/u.exec(head.slice(at))![0];
     const open = list(at + value.length);
@@ -216,13 +219,14 @@ function openingOf(code: string, start: number, language: Language, name: string
     const single = /^\s*([\p{L}\p{N}_$]+)\s*=>/u.exec(head.slice(at + value.length));
     return single ? { single: single[1]! } : null;
   }
-  for (const found of head.matchAll(new RegExp(`(?<![\\p{L}\\p{N}_$])${word}(?![\\p{L}\\p{N}_$])`, 'gu'))) {
-    let after = found.index + name.length;
+  // What follows the name of a definition is its list; a body holds calls of the same name.
+  for (let found = head.indexOf(name); found >= 0; found = head.indexOf(name, found + 1)) {
+    if (/[{;]/.test(head.slice(0, found))) return null;
+    if (WORD.test(head[found - 1] ?? '') || WORD.test(head[found + name.length] ?? '')) continue;
+    let after = found + name.length;
     if (language === 'go' || language === 'scala' || language === 'python') after += /^\s*\[[^\]]*\]/.exec(head.slice(after))?.[0].length ?? 0;
     const open = list(after);
-    // What follows the name of a definition is its list; a body holds calls of the same name.
-    if (open !== null && !/[{;]/.test(head.slice(0, found.index))) return { open };
-    if (open === null) return null;
+    return open === null ? null : { open };
   }
   return null;
 }
