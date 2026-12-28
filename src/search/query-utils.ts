@@ -37,7 +37,7 @@ export function deriveProjectNameTokens(projectRoot: string): Set<string> {
   // go.mod module last segment (the most reliable signal for Go repos).
   try {
     const gomod = readRegularFileSync(path.join(projectRoot, 'go.mod'), 'utf-8');
-    const m = gomod.match(/^\s*module\s+(\S+)/m);
+    const m = gomod.match(/^[^\S\r\n]*module\s+(\S+)/m);
     if (m && m[1]) add(m[1].split('/').pop());
   } catch { /* no go.mod */ }
 

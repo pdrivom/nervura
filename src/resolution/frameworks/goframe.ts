@@ -46,7 +46,7 @@ import { lineAt } from '../synth-utils';
 const GOFRAME_META_RE = /\btype\s+([A-Z]\w*)\s+struct\s*\{\s*g\.Meta\s+`([^`]*)`/g;
 const META_PATH_RE = /\bpath:"([^"]+)"/;
 const META_METHOD_RE = /\bmethod:"([^"]+)"/;
-const GO_PACKAGE_RE = /^\s*package\s+(\w+)/m;
+const GO_PACKAGE_RE = /^[^\S\r\n]*package\s+(\w+)/m;
 
 /** Marker embedded in a route node's qualifiedName so the synthesizer can read
  *  back the request type to join on. The value after it is the package-qualified

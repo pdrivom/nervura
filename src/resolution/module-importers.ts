@@ -51,7 +51,7 @@ const reExportDepth = (language: Language): number => (language === 'python' ? 3
 const EXPORTS_A_BINDING = /\bexport\s*\{|\bexport\s+default\s|\bexports\b/;
 
 /** A Python star import, read the way the resolver reads one. */
-const PYTHON_STAR_IMPORT = /^\s*from\s+([\w.]+)\s+import\s+\*/gm;
+const PYTHON_STAR_IMPORT = /^[^\S\r\n]*from\s+([\w.]+)\s+import\s+\*/gm;
 
 /**
  * A file this sync adds or removes, or a module re-exporting from one, with

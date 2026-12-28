@@ -160,8 +160,11 @@ export const astroResolver: FrameworkResolver = {
   },
 };
 
-/** An Astro endpoint's exported handler: `export const GET`, `export async function POST`. */
-const ENDPOINT_EXPORT = /^\s*export\s+(?:(?:async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD|ALL)\b|const\s+(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD|ALL)\b)/gm;
+/**
+ * An Astro endpoint's exported handler: `export const GET`, `export async function POST`.
+ * Tried only from the first line of a run of blank ones, or a long run costs the square of its length.
+ */
+const ENDPOINT_EXPORT = /(?<=(?<!\s)|\S[^\S\r\n\u2028\u2029]*(?:\r\n?|[\n\u2028\u2029]))^\s*export\s+(?:(?:async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD|ALL)\b|const\s+(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD|ALL)\b)/gm;
 
 /**
  * Check if string is PascalCase
