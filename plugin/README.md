@@ -6,7 +6,16 @@ Trace calls and check which code a change affects. Open the project you want to 
 
 - In Claude Code, run `/nervura:setup`.
 - In Codex, select Nervura’s setup skill and ask it to index the current project. Review optional hooks with `/hooks`.
-- In Antigravity, select Nervura’s `setup` skill and ask it to index the current project. To install from a clone or offline package, run `agy plugin install ./plugin` from the directory containing `plugin/`. Check `agy plugin list --json` for an enabled `nervura` entry with both skills and the MCP server. See the [Antigravity quick start](https://github.com/pdrivom/nervura#antigravity).
+- In Antigravity, select Nervura’s `setup` skill and ask it to index the current project.
+
+## Install in Antigravity
+
+- **Desktop app** — Copy this folder to `~/.gemini/config/plugins/nervura/` so that `plugin.json` sits directly inside `nervura/`. Check **Plugins → Installed** (or **Customizations** on earlier versions).
+- **CLI** — From the folder containing `plugin/`, run `agy plugin install ./plugin`. Check `agy plugin list --json` for the two skills and the MCP server.
+
+Choose one method, then start a new session in your project. See the [Antigravity quick start](https://github.com/pdrivom/nervura#antigravity) for a workspace-only install.
+
+## Check setup
 
 Check the reported file count, then ask “Use Nervura to show who calls this function” with a function name. If the tool is missing, verify that Nervura is enabled and start a new session.
 

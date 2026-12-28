@@ -63,7 +63,7 @@ dest="$(mktemp -d)"
 
 Move the folder to a permanent location before following [Quick start](README.md#quick-start). Its runtime is verified before extraction. No GitHub token or release is needed. The installer reuses a runtime of the same version, so test fresh installs with a clean home directory.
 
-For Antigravity, open a terminal in the permanent folder containing `plugin/` and run
+For the Antigravity desktop app, [copy the complete plugin folder](README.md#antigravity) from this offline package, including `runtime/`. For the Antigravity CLI, open a terminal in the permanent folder containing `plugin/` and run
 
 ```sh
 agy plugin install ./plugin

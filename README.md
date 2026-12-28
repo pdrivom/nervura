@@ -43,6 +43,17 @@ Open your project in a new session and run `/nervura:setup`. The plugin and MCP 
 
 #### Antigravity
 
+**Desktop app**
+
+1. [Download the repository ZIP](https://github.com/pdrivom/nervura/archive/refs/heads/main.zip) and unzip it, or open your existing clone or offline package.
+2. Copy the entire `plugin` folder into `~/.gemini/config/plugins/` and name the copy `nervura`. In Finder, press **Shift–Command–G** to open the path. Create any missing folders. You should now have `~/.gemini/config/plugins/nervura/plugin.json`.
+3. Open **Plugins → Installed** in Antigravity and check that Nervura is enabled. Earlier 2.x versions call this **Customizations**. If the plugin is missing, restart the app.
+4. Open your project in a new session, select Nervura’s `setup` skill and ask it to index the project. [Check the result](#check-the-installation) with a function you know.
+
+For [one workspace only](https://antigravity.google/docs/plugins/), use `<project>/.agents/plugins/nervura/` instead of the global folder. Choose one location. The desktop app does not require the CLI.
+
+**Command line**
+
 With the [Antigravity CLI](https://antigravity.google/docs/plugins/?tab=cli) installed, run these commands in a terminal. If you already have a clone, start with the last two commands from its root.
 
 ```sh
@@ -54,7 +65,7 @@ agy plugin list --json
 
 Look for an enabled `nervura` entry with the `setup` and `history` skills and the `nervura` MCP server. Antigravity skips the Claude Code hooks in `hooks/hooks.json`. A warning about that file is expected.
 
-Open the project you want to index in a new Antigravity session. Select Nervura’s `setup` skill and ask it to index the project. [Check the result](#check-the-installation) with a function you know.
+Follow step 4 above to index your project. The CLI installs to the same global folder as the desktop instructions.
 
 ### Offline installation
 
@@ -69,7 +80,7 @@ codex plugin add nervura@nervura
 claude plugin marketplace add "$PWD"
 claude plugin install nervura@nervura
 
-# Antigravity
+# Antigravity CLI
 agy plugin install ./plugin
 agy plugin list --json
 ```
@@ -78,7 +89,7 @@ agy plugin list --json
 
 Setup reports the indexed file count and any warnings. Ask “Use Nervura to show which functions call `parseToken`” with a function from your project. The agent should use `nervura_explore` and return file locations.
 
-- **Missing plugin**. In Antigravity, check `agy plugin list --json` for `nervura`. In Codex or Claude Code, check `codex plugin list` or `claude plugin list` for `nervura@nervura`, then open a new session.
+- **Missing plugin**. In Antigravity, check **Plugins → Installed** or `agy plugin list --json` for `nervura`. In Codex or Claude Code, check `codex plugin list` or `claude plugin list` for `nervura@nervura`, then open a new session.
 - **No index**. Run setup in the repository root. In a multi-project session, give the agent the absolute project path.
 - **Download or checksum error**. For a private release, check `gh auth status` in the same environment as the client. From a checkout run `./plugin/bin/nervura --version`. Use the complete package for your OS and processor. Never bypass a checksum failure.
 
