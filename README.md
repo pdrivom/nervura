@@ -177,7 +177,9 @@ These are **tool reply tokens** measured locally. We checked names in the result
 
 We gave Nervura 500 project notes, then asked about 12 policies. It supplied all 12 IDs in an average of **548 tokens per case**, including session startup. Loading every note took 7,425 tokens, so selective recall used **92.6% fewer**. When we replaced one word with a synonym, recall fell to **4 of 12**. Searching for the exact two-word key took just 15 tokens when we already knew it. In a separate code test, Nervura returned all eight relevant function notes and flagged all three changed functions for review.
 
-### How heavy is the index?
+### What takes up space?
+
+The [local Apple silicon bundle](docs/benchmarks/side-by-side.md#runtime-size) measured 56.0 MB compressed and 262.7 MB unpacked. Each checkout adds its own index.
 
 Nervura’s indexes were **45–59% smaller than SpannerCG’s** across five checkouts. SpannerCG built all five faster. Graphify produced smaller indexes on Svelte and Excalidraw and used less peak process memory wherever it finished. In an Express edit test, Nervura and ripgrep both found all five new caller names immediately. Their median replies took 346 ms and 11 ms respectively.
 

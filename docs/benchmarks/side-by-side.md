@@ -68,6 +68,12 @@ Text searches limit extensions by language and exclude test paths. The structure
 
 Checkouts are Gin 83c3daf, Express 43fca52, Django bb4be85, Redis a69622c, ripgrep 496a9db, Sinatra 2e3f791 and Gson e44a74a. See also [the map comparison](code-map.md).
 
+## Runtime size
+
+The local Apple silicon build at `adea5203` measured **56.0 MB compressed** and **262.7 MB unpacked** before indexing a project. The installed directory occupied 266.8 MB on APFS. This build includes Node, the native parser, grammars, the viewer and production dependencies. An installation that keeps the download alongside the extracted runtime needs space for both.
+
+We counted archive bytes, summed regular file sizes, then measured the extracted directory with `du -sk` (260,516 KiB). The bundle passed the version, native parser, TypeScript caller and uninstall checks in `scripts/smoke-bundle.sh`. This is a local test build. The [release assets](https://github.com/pdrivom/nervura/releases/latest) give the download sizes for published platforms. We did not compare the sizes of packages that require a separately installed runtime.
+
 ## Indexing and memory
 
 Each cell shows **index MB / build seconds / peak process MB**. MB means one million bytes. For Nervura and SpannerCG we use the median of three fresh builds, alternating the planned order across passes. Other tools have one completed run per cell. We repeated interrupted builds after freeing disk space, including two Go builds for SpannerCG. We replaced one Svelte timing taken during another build. A dash means no usable measurement. [Raw runs, including CPU seconds](indexing.csv).
