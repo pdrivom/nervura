@@ -352,7 +352,7 @@ function callsOf(cg: CodeGraph, root: string, filePath: string, key: string, bef
   };
   let filesRead = 0;
   for (const [file, sites] of [...known].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    const caller = filesRead++ < MAX_FILES_READ && Date.now() < until ? callerFile(root, file) : null;
+    const caller = file === filePath || (filesRead++ < MAX_FILES_READ && Date.now() < until) ? callerFile(root, file) : null;
     if (!caller?.readable) {
       // One that is gone holds no call.
       if (caller && !fs.lstatSync(path.join(root, file), { throwIfNoEntry: false })) continue;
