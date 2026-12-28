@@ -11,8 +11,16 @@ try {
   // In Nervura's own folder, so that uninstalling takes it too, and only once
   // there is one: `nervura uninstall`, or `--help` after it, leaves nothing.
   // The grep hook writes nothing at all.
-  if (fs.existsSync(nervuraHome()) && !['uninstall', 'grep-hook'].includes(process.argv[2]!)) {
+  const home = nervuraHome();
+  if (fs.existsSync(home) && !['uninstall', 'grep-hook'].includes(process.argv[2]!)) {
+    const dir = makePrivateFolder('compile-cache');
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    (require('node:module') as { enableCompileCache?: (dir: string) => void }).enableCompileCache?.(makePrivateFolder('compile-cache'));
+    (require('node:module') as { enableCompileCache?: (dir: string) => void }).enableCompileCache?.(dir);
+    // Alone in there: an uninstall took the folder after the check above, and
+    // this brought it back. Node does not make it again when it exits.
+    if (fs.readdirSync(home).join() === 'compile-cache') {
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmdirSync(home); // fails, as it should, once something else is in it
+    }
   }
 } catch { /* cache is best-effort */ }
