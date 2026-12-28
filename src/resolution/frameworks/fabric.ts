@@ -122,7 +122,7 @@ function extractPropNames(body: string): string[] {
   // identifier, then optional `?`, then `:`. Skip lines that look like
   // method declarations (`name(`) — those are TurboModule spec methods,
   // not view props.
-  const regex = /^\s*([A-Za-z_][A-Za-z0-9_]*)\??\s*:/gm;
+  const regex = /^[^\S\r\n]*([A-Za-z_][A-Za-z0-9_]*)\??\s*:/gm;
   let m: RegExpExecArray | null;
   while ((m = regex.exec(body)) !== null) {
     const name = m[1]!;

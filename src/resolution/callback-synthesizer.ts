@@ -44,7 +44,7 @@ import { svelteKitLinkEdges, svelteKitPageComponentEdges } from './sveltekit-syn
 import { createYielder, type MaybeYield } from './cooperative-yield';
 import { crossTierEdges, hasCrossTierPattern, hasTestRequestPattern, testRequestEdges } from './tier-synthesizer';
 import { hasTauriPattern, tauriEdges } from './tauri-synthesizer';
-import { enclosingFn, makeLineAt, releaseLineAtTexts } from './synth-utils';
+import { anchoredScan, enclosingFn, makeLineAt, releaseLineAtTexts } from './synth-utils';
 import { eventEmitterEdges } from './event-emitter-synthesizer';
 import { resolveImportPath } from './import-resolver';
 import { cppSpecializationArguments, crossesCodeBoundary, goRefQualification, isManualMockHiddenFrom, isManualMockPath, jsCodeBindsName } from './name-matcher';
@@ -3798,7 +3798,10 @@ const REGISTRY_ASSIGN_RE = new RegExp(
 const REGISTRY_DISPATCH_SRC = String.raw`(?:\bnew\s+)?((?:this\.)?[A-Za-z_$][\w$]*)\s*\[\s*([A-Za-z_$][\w$.]*)\s*\]\s*(?:\(|\.[A-Za-z_$])`;
 const REGISTRY_DISPATCH_AT = new RegExp(REGISTRY_DISPATCH_SRC, 'y');
 // `\bnew` can follow a `$` inside an identifier run, hence the extra `(?<!\w)` start.
-const REGISTRY_DISPATCH_RE = new RegExp(String.raw`(?:(?<!\w)|${REGISTRY_NAME_START})${REGISTRY_DISPATCH_SRC}`, 'g');
+export const REGISTRY_DISPATCH_SCAN = anchoredScan(
+  new RegExp(String.raw`(?:(?<!\w)|${REGISTRY_NAME_START})${REGISTRY_DISPATCH_SRC}`),
+  /\[\s*[A-Za-z_$][\w$.]*\s*\]\s*(?:\(|\.[A-Za-z_$])/
+);
 const IDENT_RUN_CHAR = /[\w$]/;
 const REGISTRY_MIN_ENTRIES = 2;
 const REGISTRY_FANOUT_CAP = 40;
@@ -3816,8 +3819,7 @@ function nextRegistryDispatch(src: string, from: number): RegExpExecArray | null
       if (m) return m;
     }
   }
-  REGISTRY_DISPATCH_RE.lastIndex = at;
-  return REGISTRY_DISPATCH_RE.exec(src);
+  return REGISTRY_DISPATCH_SCAN.next(src, at);
 }
 
 /** From the index of an opening `{`, return the brace-balanced body up to its matching `}`. */
@@ -4763,7 +4765,7 @@ const ERLANG_EXT = /\.(?:erl|hrl)$/;
 // open-paren. The leading char class rejects `?MODULE:fn(` (macro), `a:b(`
 // (static remote call, already linked), and mid-word matches.
 const ERLANG_DISPATCH_RE = /(^|[^?\w@'])([A-Z][A-Za-z0-9_@]*):([a-z][A-Za-z0-9_@]*)\(/g;
-const ERLANG_CALLBACK_DECL_RE = /(^|\n)\s*-callback\s+('[^'\n]+'|[a-z][A-Za-z0-9_@]*)\s*\(/g;
+const ERLANG_CALLBACK_DECL_RE = /(^|\n)[^\S\n]*-callback\s+('[^'\n]+'|[a-z][A-Za-z0-9_@]*)\s*\(/g;
 const ERLANG_BEHAVIOUR_FANOUT_CAP = 24;
 
 /**

@@ -194,7 +194,9 @@ function cleanCommentMarkers(comment: string): string {
     .replace(/^--\s?/gm, '') //        Lua/Luau line comments
     .replace(/^#\s?/gm, '') //         Python/Ruby/shell line comments
     .replace(/^%+\s?/gm, '') //        Erlang line comments (% / %% / %%%)
-    .replace(/^\s*\*\s?/gm, '') //     block-comment continuation (* foo)
+    // Block-comment continuation (* foo), with the blank lines above it. Tried only from the first
+    // line of a run of them, or a long run costs the square of its length.
+    .replace(/(?<=(?<!\s)|\S[^\S\r\n\u2028\u2029]*(?:\r\n?|[\n\u2028\u2029]))^\s*\*\s?/gm, '')
     .trim();
 }
 

@@ -329,7 +329,7 @@ function parseTurboModuleSpec(
   const methods: string[] = [];
   // Method shape: `name(args): ReturnType;` or `name(): void;`. Skip
   // properties (no parens before colon).
-  const methodRegex = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*\(/gm;
+  const methodRegex = /^[^\S\r\n]*([A-Za-z_][A-Za-z0-9_]*)\s*\(/gm;
   let m: RegExpExecArray | null;
   while ((m = methodRegex.exec(body)) !== null) {
     const name = m[1];
