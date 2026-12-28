@@ -37,8 +37,7 @@
 {/each}
 
 <div
-  class="fpoint"
-  class:dimmed={node.dimmed}
+  class={['fpoint', { dimmed: node.dimmed }]}
   style={`width:${layout.width}px;height:${layout.height}px`}
   title={node.fork.on
     ? `${node.fork.on} — the code forks here; each line out is one arm.`

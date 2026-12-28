@@ -49,11 +49,10 @@
     {#if section.note}<span class="head-note">{section.note}</span>{/if}
   </div>
   {#each section.items as item, r (item.id)}
-    {@const index = flatIndex(s, r)}
+    {const index = $derived(flatIndex(s, r))}
     <button
       type="button"
-      class="row"
-      class:sel={index === selected}
+      class={['row', { sel: index === selected }]}
       data-palette-row={index}
       id={`${idPrefix}-${index}`}
       role={rowRole}
@@ -87,7 +86,7 @@
         <span class="mid" title={item.node.generated ? `${item.name} — tool-generated` : undefined}>
           <!-- Generated code recedes here too: a `.pb.go` stub and the
                hand-written thing beside it must not read the same. -->
-          <span class="nm" class:gen={item.node.generated}>{item.name}</span>
+          <span class={['nm', { gen: item.node.generated }]}>{item.name}</span>
           {#if item.meta}<span class="sig">{item.meta}</span>{/if}
         </span>
       {/if}

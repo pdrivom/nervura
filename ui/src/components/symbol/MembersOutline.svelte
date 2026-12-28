@@ -44,9 +44,7 @@
   {#each rows as row (row.member.id)}
     <button
       type="button"
-      class="orow"
-      class:nested={row.nested}
-      class:dimmed={row.dimmed}
+      class={['orow', { nested: row.nested, dimmed: row.dimmed }]}
       onclick={() => onopen(row.member)}
       title={`${row.member.qualifiedName} — ${row.member.file}:${row.member.line}`}
     >

@@ -335,7 +335,7 @@
       <!-- The key, on the picture it explains. Each row draws the actual
            stroke or box, not a word for it — a reader matches shapes, not
            descriptions. Collapsible, remembered per browser. -->
-      <div class="legend" class:open={legendOpen}>
+      <div class={['legend', { open: legendOpen }]}>
         <button class="legend-h" onclick={() => (legendOpen = !legendOpen)} aria-expanded={legendOpen}>
           Key <span class="dim">{legendOpen ? '▾' : '▸'}</span>
         </button>
@@ -431,10 +431,9 @@
           </p>
         {/if}
         {#each lists.opensFrom as link (link.id)}
-            {@const sc = scenarios(link.sites)}
+            {const sc = $derived(scenarios(link.sites))}
           <div
-            class="row"
-            class:hot={rowHot(link)}
+            class={['row', { hot: rowHot(link) }]}
             role="presentation"
             onmouseenter={() => onRowHover(link)}
             onmouseleave={() => onRowHover(null)}
@@ -446,7 +445,7 @@
             {#if link.via.length > 0}<div class="via">via {viaText(link)}</div>{/if}
             {#if sc.rows.length > 1}<div class="ways dim">{sc.rows.length} ways</div>{/if}
             {#each sc.rows as row (row.site.file + row.site.line)}
-              <div class="scenario" class:many={sc.rows.length > 1}>
+              <div class={['scenario', { many: sc.rows.length > 1 }]}>
                 {#if sc.rows.length > 1}<div class="when">{@render words(restTokens(row.rest, sc.common.length > 0))}</div>{/if}
                 <a class="site dim" href={symbolHref(link.via[link.via.length - 1]?.id ?? selectedInfo.id, { line: row.site.line })}
                   >{row.site.method} {row.site.href} · {row.site.file.slice(row.site.file.lastIndexOf('/') + 1)}:{row.site.line}</a
@@ -459,10 +458,9 @@
         <h4>Goes to <span class="dim">{lists.goesTo.length}</span></h4>
         {#if lists.goesTo.length === 0}<p class="dim">No navigation leaves this screen.</p>{/if}
         {#each lists.goesTo as link (link.id)}
-            {@const sc = scenarios(link.sites)}
+            {const sc = $derived(scenarios(link.sites))}
           <div
-            class="row"
-            class:hot={rowHot(link)}
+            class={['row', { hot: rowHot(link) }]}
             role="presentation"
             onmouseenter={() => onRowHover(link)}
             onmouseleave={() => onRowHover(null)}
@@ -474,7 +472,7 @@
             {#if link.via.length > 0}<div class="via">via {viaText(link)}</div>{/if}
             {#if sc.rows.length > 1}<div class="ways dim">{sc.rows.length} ways</div>{/if}
             {#each sc.rows as row (row.site.file + row.site.line)}
-              <div class="scenario" class:many={sc.rows.length > 1}>
+              <div class={['scenario', { many: sc.rows.length > 1 }]}>
                 {#if sc.rows.length > 1}<div class="when">{@render words(restTokens(row.rest, sc.common.length > 0))}</div>{/if}
                 <a
                   class="site dim"

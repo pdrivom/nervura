@@ -41,12 +41,16 @@
 </script>
 
 {#each rows as row (row.key)}
-  {@const node = row.call.relation.node}
+  {const node = $derived(row.call.relation.node)}
   <div
-    class="rrow"
-    class:hot={hot.is(node.id)}
-    class:focused={focusId !== null && (row.ownerId === focusId || node.id === focusId)}
-    class:uncertain={row.call.relation.uncertain}
+    class={[
+      'rrow',
+      {
+        hot: hot.is(node.id),
+        focused: focusId !== null && (row.ownerId === focusId || node.id === focusId),
+        uncertain: row.call.relation.uncertain,
+      },
+    ]}
     style:top={`${row.top}px`}
     data-target={node.id}
     role="button"

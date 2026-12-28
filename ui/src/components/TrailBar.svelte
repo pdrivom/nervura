@@ -119,8 +119,7 @@
     {#each hops as hop, i (hop.id)}
       {#if i > 0}
         <span
-          class="hop-arrow"
-          class:up={hop.dir === 'up'}
+          class={['hop-arrow', { up: hop.dir === 'up' }]}
           title={hop.dir === 'up'
             ? 'stepped up to a caller'
             : hop.dir === 'down'
@@ -133,8 +132,7 @@
       {/if}
       <button
         type="button"
-        class="hop"
-        class:cur={i === hops.length - 1}
+        class={['hop', { cur: i === hops.length - 1 }]}
         aria-current={i === hops.length - 1 ? 'true' : undefined}
         onclick={() => step(i)}
       >
@@ -177,7 +175,7 @@
     <button type="button" class="tb-btn" onclick={closeForm}>Cancel</button>
     <!-- Everything the reader should know BEFORE pressing, in one line: what
          it will be called, that it will overwrite, and where it lands. -->
-    <span class="hint" class:warn={replaces !== null}>
+    <span class={['hint', { warn: replaces !== null }]}>
       {#if replaces}
         Replaces the saved trail of the same name.
       {:else if trails.directory}
