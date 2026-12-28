@@ -33,3 +33,11 @@ The map ships only if both hold:
 2. The facts found with the map are no more than 5 points below plain search's.
 
 Runs that fail or reach the spending limit are reported and not replaced.
+
+## Changed after a first pilot, before any run that counts
+
+Twelve pilot runs on gin and Petclinic cost $0.80 and are left out. Nervura's server had not started in any of them: the
+option that keeps other servers out also blocked the one in the plugin. The server is now named to Claude Code directly, with
+the same command. Claude Code's own memory is off, its version is fixed at 2.1.358, and `git ls-files`, `grep`, `rg`, `sort`,
+`cut` and `tr` are allowed in every setup, because a harmless listing had been refused in all of them. The questions, the facts
+and the rule are as they were. The $0.80 counts toward the $20.
