@@ -28,6 +28,7 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The first question after an edit is answered sooner, most of all in a large project: finding the project's central file no longer looks up every connection twice. Answers are the same.
 - A file with thousands of blank lines in a row no longer takes minutes to index.
 - Updating the index after an edit takes less time in a project of more than about a thousand files, which it used to read from disk several times over for one edit. The index is the same.
+- Indexing, and updating the index after an edit, takes less time in JavaScript and TypeScript projects: finding calls through lookup tables, HTTP clients and queues no longer tries every name in every file. The index is the same.
 
 ## 0.1.7
 

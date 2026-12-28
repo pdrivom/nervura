@@ -51,7 +51,7 @@ import { resolveImportPath } from './import-resolver';
 import { isGeneratedFile } from '../extraction/generated-detection';
 import { isTestPath } from '../search/query-utils';
 import { HOLE, readStringAt } from './frameworks/expo-router';
-import { enclosingFn, enclosingValue, makeLineAt } from './synth-utils';
+import { anchoredScan, enclosingFn, enclosingValue, makeLineAt } from './synth-utils';
 import { sameLanguageFamily } from './name-matcher';
 
 const JS_FILE = /\.(?:[cm]?[jt]sx?)$/;
@@ -371,9 +371,10 @@ const GENERIC = String.raw`(?:<[^()<>]*(?:<[^()<>]*>[^()<>]*)*>)?`;
  */
 const CHAIN_START = String.raw`(?<![A-Za-z_$])(?<![A-Za-z_$][\w$]+)`;
 const BARE_CLIENT_CALL = new RegExp(String.raw`(?:(?:window|globalThis|global)\s*\.\s*)?\b(fetch|\$fetch|ofetch|axios|ky|got|useFetch|useSWR)\s*${GENERIC}\s*\(`, 'g');
-const MEMBER_CLIENT_CALL = new RegExp(
-  String.raw`${CHAIN_START}((?:this\s*\.\s*)?[A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*)*)\s*\.\s*(get|post|put|patch|delete|head|options|request|\$get|\$post|\$put|\$patch|\$delete)\s*${GENERIC}\s*\(`,
-  'g'
+const CLIENT_VERB = String.raw`(?:get|post|put|patch|delete|head|options|request|\$get|\$post|\$put|\$patch|\$delete)`;
+const MEMBER_CLIENT_CALL = anchoredScan(
+  new RegExp(String.raw`${CHAIN_START}((?:this\s*\.\s*)?[A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*)*)\s*\.\s*(${CLIENT_VERB})\s*${GENERIC}\s*\(`),
+  new RegExp(String.raw`\.\s*${CLIENT_VERB}\s*[<(]`)
 );
 
 interface HttpRoute {
@@ -613,8 +614,7 @@ function collectHttpSites(ctx: ResolutionContext, facts: FileFacts, sites: HttpS
     if (before === '.' && !/^(?:window|globalThis|global)\s*\./.test(m[0])) continue;
     add(m.index, m.index + m[0].length - 1, null, null);
   }
-  MEMBER_CLIENT_CALL.lastIndex = 0;
-  while ((m = MEMBER_CLIENT_CALL.exec(safe)) !== null) {
+  for (m = MEMBER_CLIENT_CALL.next(safe, 0); m; m = MEMBER_CLIENT_CALL.next(safe, m.index + m[0].length)) {
     const client = clientFor(ctx, facts, m[1]!, cache);
     if (!client) continue;
     const verb = m[2]!.replace(/^\$/, '').toUpperCase();
@@ -626,10 +626,18 @@ function collectHttpSites(ctx: ResolutionContext, facts: FileFacts, sites: HttpS
 // 2. Queue job → consumer
 // =============================================================================
 
-const QUEUE_ADD = new RegExp(CHAIN_START + /((?:this\s*\.\s*)?[A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*)*)\s*\.\s*add\s*\(\s*(['"`])([^'"`]+)\2/.source, 'g');
+const QUEUE_ADD = anchoredScan(
+  new RegExp(CHAIN_START + /((?:this\s*\.\s*)?[A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*)*)\s*\.\s*add\s*\(\s*(['"`])([^'"`]+)\2/.source),
+  /\.\s*add\s*\(\s*['"`]/
+);
 const QUEUE_SHAPED = /queue|jobs?$|worker|bull|flow|producer/i;
 const NEW_WORKER = /\bnew\s+Worker\s*(?:<[^>]*>)?\s*\(\s*(['"`])([^'"`]+)\1\s*,\s*/g;
-const QUEUE_PROCESS = new RegExp(CHAIN_START + /((?:this\s*\.\s*)?[A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*)*)\s*\.\s*process\s*\(\s*(?:(['"`])([^'"`]+)\2\s*,\s*)?(?:\d+\s*,\s*)?/.source, 'g');
+const QUEUE_PROCESS = anchoredScan(
+  new RegExp(CHAIN_START + /((?:this\s*\.\s*)?[A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*)*)\s*\.\s*process\s*\(\s*(?:(['"`])([^'"`]+)\2\s*,\s*)?(?:\d+\s*,\s*)?/.source),
+  /\.\s*process\s*\(/
+);
+/** The searches above, for the test that holds each to a plain search for its pattern. */
+export const TIER_SCANS = { member: MEMBER_CLIENT_CALL, queueAdd: QUEUE_ADD, queueProcess: QUEUE_PROCESS };
 /** A handler argument: a named function (group 1), or an inline function. */
 const HANDLER_ARG = /^(?:(?:async\s+)?([A-Za-z_$][\w$.]*)\s*(?:[,)]|$)|(?:async\s*)?(?:\(|function\b|[A-Za-z_$][\w$]*\s*=>))/;
 
@@ -716,8 +724,7 @@ function decoratedMethod(facts: FileFacts, end: number, cls: Node | null): Node 
 function collectQueue(ctx: ResolutionContext, facts: FileFacts, producers: QueueProducer[], consumers: QueueConsumer[], cache: Map<string, FileFacts | null>): void {
   const { safe, lineOf } = facts;
   let m: RegExpExecArray | null;
-  QUEUE_ADD.lastIndex = 0;
-  while ((m = QUEUE_ADD.exec(safe)) !== null) {
+  for (m = QUEUE_ADD.next(safe, 0); m; m = QUEUE_ADD.next(safe, m.index + m[0].length)) {
     const receiver = m[1]!;
     const queue = queueFor(ctx, facts, receiver, cache);
     const last = receiver.replace(/\s+/g, '').split('.').pop()!;
@@ -759,8 +766,7 @@ function collectQueue(ctx: ResolutionContext, facts: FileFacts, producers: Queue
   }
 
   // Bull: `queue.process('welcome', handler)` / `queue.process(handler)`.
-  QUEUE_PROCESS.lastIndex = 0;
-  while ((m = QUEUE_PROCESS.exec(safe)) !== null) {
+  for (m = QUEUE_PROCESS.next(safe, 0); m; m = QUEUE_PROCESS.next(safe, m.index + m[0].length)) {
     const receiver = m[1]!;
     const queue = queueFor(ctx, facts, receiver, cache);
     const last = receiver.replace(/\s+/g, '').split('.').pop()!;
