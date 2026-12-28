@@ -18,7 +18,7 @@ Nervura indexes a repository into a small SQLite graph of symbols, calls and fil
 
 ## Quick start
 
-Nervura runs locally in **Codex and Claude Code** on macOS and Linux (Apple silicon, ARM64 and x64). The plugin includes its MCP configuration. ChatGPT web and Claude.ai cannot run this local executable directly.
+Nervura runs locally in **Codex, Claude Code and Antigravity** on macOS and Linux (Apple silicon, ARM64 and x64). The plugin includes its MCP configuration. ChatGPT web and Claude.ai cannot run this local executable directly.
 
 ### Install from GitHub
 
@@ -41,11 +41,35 @@ Open your project in a new session. Select Nervura’s setup action or choose th
 
 Open your project in a new session and run `/nervura:setup`. The plugin and MCP server ship the same leaf artwork. Claude Code uses the [plugin icon for Anthropic’s directory](https://code.claude.com/docs/en/plugins/manifest-reference#directory-listing-fields). A local marketplace can show generic symbols for the plugin, skills or server. Check the installed version and enabled status with `claude plugin list`.
 
-**Antigravity** users can run `agy plugin install ./plugin` from a clone.
+#### Antigravity
+
+**Desktop app**
+
+1. [Download the repository ZIP](https://github.com/pdrivom/nervura/archive/refs/heads/main.zip) and unzip it, or open your existing clone or offline package.
+2. Copy the entire `plugin` folder into `~/.gemini/config/plugins/` and name the copy `nervura`. In Finder, press **Shift–Command–G** to open the path. Create any missing folders. You should now have `~/.gemini/config/plugins/nervura/plugin.json`.
+3. Open **Plugins → Installed** in Antigravity and check that Nervura is enabled. Earlier 2.x versions call this **Customizations**. If the plugin is missing, restart the app.
+4. Open your project in a new session, select Nervura’s `setup` skill and ask it to index the project. [Check the result](#check-the-installation) with a function you know.
+
+For [one workspace only](https://antigravity.google/docs/plugins/), use `<project>/.agents/plugins/nervura/` instead of the global folder. Choose one location. The desktop app does not require the CLI.
+
+**Command line**
+
+With the [Antigravity CLI](https://antigravity.google/docs/plugins/?tab=cli) installed, run these commands in a terminal. If you already have a clone, start with the last two commands from its root.
+
+```sh
+git clone --depth 1 https://github.com/pdrivom/nervura.git
+cd nervura
+agy plugin install ./plugin
+agy plugin list --json
+```
+
+Look for an enabled `nervura` entry with the `setup` and `history` skills and the `nervura` MCP server. Antigravity skips the Claude Code hooks in `hooks/hooks.json`. A warning about that file is expected.
+
+Follow step 4 above to index your project. The CLI installs to the same global folder as the desktop instructions.
 
 ### Offline installation
 
-Unpack the [offline marketplace](BUNDLING.md#private-installation) for your platform and keep the folder in place. From the directory containing `plugin/`, run the pair of commands for your client.
+Unpack the [offline marketplace](BUNDLING.md#private-installation) for your platform and keep the folder in place. From the directory containing `plugin/`, run the commands for your client.
 
 ```sh
 # Codex
@@ -55,19 +79,24 @@ codex plugin add nervura@nervura
 # Claude Code
 claude plugin marketplace add "$PWD"
 claude plugin install nervura@nervura
+
+# Antigravity CLI
+agy plugin install ./plugin
+agy plugin list --json
 ```
 
 ### Check the installation
 
 Setup reports the indexed file count and any warnings. Ask “Use Nervura to show which functions call `parseToken`” with a function from your project. The agent should use `nervura_explore` and return file locations.
 
-- **Missing plugin**. Check `codex plugin list` or `claude plugin list` for `nervura@nervura`, then open a new session.
+- **Missing plugin**. In Antigravity, check **Plugins → Installed** or `agy plugin list --json` for `nervura`. In Codex or Claude Code, check `codex plugin list` or `claude plugin list` for `nervura@nervura`, then open a new session.
 - **No index**. Run setup in the repository root. In a multi-project session, give the agent the absolute project path.
 - **Download or checksum error**. For a private release, check `gh auth status` in the same environment as the client. From a checkout run `./plugin/bin/nervura --version`. Use the complete package for your OS and processor. Never bypass a checksum failure.
 
 ## What it changes
 
 - **Short answers.** Multi-symbol and question outlines are built to about 3,000 characters (`CODEGRAPH_EXPLORE_MAX_CHARS` overrides the cap). Each answer shows the source you named without its comments, who calls it, and compact `→ name file:line` callee summaries prioritizing domain calls over shared utilities; a long function comes as its calls, conditions and returns.
+- **A map for broad questions.** "Project architecture overview" or "where do I start" gets the main folders, what each does, how they connect and where to start, in about 3,000 characters. Descriptions are quoted from the project's own comments and READMEs, with the file named; a folder without one says so. It is sent only when asked for, in English. Nervura tells the agent to ask for it. In [our test](docs/benchmarks/code-map.md) of two such questions on five projects, agents with it cost about 37% less than agents using plain search (95% range 23% to 42%); an earlier version saved nothing.
 - **Post-compaction continuity.** After a compaction (`SessionStart` with `source: "compact"`), the session hook lists the functions already opened earlier in that session with their current line ranges from the index (up to 1,500 characters, nothing stored).
 - **No stale answers after an edit.** A question asked right after an edit waits for that file to be indexed.
 - **Cheap worktrees.** A new git worktree starts from a copy of another worktree's index. It then reads only the files that differ, instead of building everything again.

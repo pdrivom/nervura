@@ -7,7 +7,7 @@ disable-model-invocation: true
 # Set up Nervura in a project
 
 The program is `bin/nervura` in this plugin's folder, two folders above this file.
-In Claude Code that is `${CLAUDE_PLUGIN_ROOT}/bin/nervura`. In Codex, resolve the plugin root from this skill’s directory (`../..`). Quote both the executable and project paths. The first run checks the bundled archive or downloads about 60 MB. If verification fails, stop and request a matching package.
+In Claude Code that is `${CLAUDE_PLUGIN_ROOT}/bin/nervura`. In Codex and Antigravity, resolve the plugin root from this skill’s directory (`../..`). Quote both the executable and project paths. The first run checks the bundled archive or downloads about 60 MB. If verification fails, stop and request a matching package.
 
 1. Find the project's root folder. If it is a home folder or holds several unrelated
    projects, ask the user which project they mean.
