@@ -488,6 +488,13 @@ export interface DefinitionRow {
 
 const sqlPlaceholders = (values: readonly unknown[]): string => values.map(() => '?').join(', ');
 
+/** An edge `e`'s resolution confidence, and whether something the source declares made it. */
+const CONFIDENCE = `COALESCE(json_extract(e.metadata, '$.confidence'), 1)`;
+const DECLARED = `(json_extract(e.metadata, '$.resolvedBy') IN ('import', 'qualified-name')
+                   OR e.kind IN ('extends', 'implements')
+                   OR (json_extract(e.metadata, '$.resolvedBy') = 'instance-method'
+                       AND ${CONFIDENCE} >= 0.9))`;
+
 /**
  * Query builder for the knowledge graph database
  */
@@ -1604,7 +1611,7 @@ export class QueryBuilder {
    * Coarse on purpose: any write, not just one to nodes/edges, forces a
    * recompute, which only costs time, never a stale answer.
    */
-  private getChangeStamp(): string {
+  getChangeStamp(): string {
     if (!this.stmts.getChangeStamp) {
       this.stmts.getChangeStamp = this.db.prepare(
         'SELECT total_changes() AS changes, (SELECT data_version FROM pragma_data_version) AS version'
@@ -3617,6 +3624,29 @@ export class QueryBuilder {
   }
 
   /**
+   * The nodes used most, counting every use. Read from `idx_edges_target_kind`
+   * alone, so it costs a fraction of {@link getTopDependedOn}, which has to
+   * read each edge's source to count the distinct ones.
+   */
+  getMostUsedNodeIds(limit: number): string[] {
+    if (limit <= 0) return [];
+    const rows = this.db
+      .prepare(
+        `SELECT n.id AS id
+           FROM (SELECT target, COUNT(*) AS uses
+                   FROM edge_rows
+                  WHERE kind IN ('calls', 'references', 'instantiates', 'extends', 'implements', 'type_of', 'returns')
+               GROUP BY target
+               ORDER BY uses DESC
+                  LIMIT ?) used
+           JOIN nodes n ON n.pk = used.target
+       ORDER BY used.uses DESC, n.id`
+      )
+      .all(limit) as Array<{ id: string }>;
+    return rows.map((row) => row.id);
+  }
+
+  /**
    * The graph's executable roots — files that RUN something at module level,
    * ranked by how much of the project they set in motion.
    *
@@ -3836,11 +3866,6 @@ export class QueryBuilder {
   } {
     if (assignments.length === 0 || options.kinds.length === 0) return { links: [], pairs: [] };
 
-    const CONFIDENCE = `COALESCE(json_extract(e.metadata, '$.confidence'), 1)`;
-    const DECLARED = `(json_extract(e.metadata, '$.resolvedBy') IN ('import', 'qualified-name')
-                       OR e.kind IN ('extends', 'implements')
-                       OR (json_extract(e.metadata, '$.resolvedBy') = 'instance-method'
-                           AND ${CONFIDENCE} >= 0.9))`;
 
     this.db.exec('DROP TABLE IF EXISTS temp.cg_module_map');
     this.db.exec('CREATE TEMP TABLE cg_module_map (path TEXT PRIMARY KEY, mod TEXT NOT NULL)');
@@ -3900,6 +3925,33 @@ export class QueryBuilder {
     } finally {
       this.db.exec('DROP TABLE IF EXISTS temp.cg_module_map');
     }
+  }
+
+  /**
+   * Links between files, counted per pair: the ones something in the source
+   * declares, and the ones under `minConfidence`. Either every import, or every
+   * edge of `kinds` out of the files given, which costs in proportion to them.
+   */
+  getFileLinks(
+    of: 'imports' | { files: readonly string[]; kinds: readonly EdgeKind[] },
+    minConfidence: number
+  ): Array<{ source: string; target: string; declared: number; uncertain: number }> {
+    const [from, where, params] = of === 'imports'
+      ? ['edge_rows e JOIN nodes sn ON sn.pk = e.source', `e.kind = 'imports'`, []] as const
+      : ['nodes sn JOIN edge_rows e ON e.source = sn.pk',
+        'sn.file_path IN (SELECT value FROM json_each(?)) AND e.kind IN (SELECT value FROM json_each(?))',
+        [JSON.stringify(of.files), JSON.stringify(of.kinds)]] as const;
+    return this.db
+      .prepare(
+        `SELECT sn.file_path AS source, tn.file_path AS target,
+                SUM(CASE WHEN ${CONFIDENCE} >= ? AND ${DECLARED} THEN 1 ELSE 0 END) AS declared,
+                SUM(CASE WHEN ${CONFIDENCE} <  ? THEN 1 ELSE 0 END) AS uncertain
+           FROM ${from}
+           JOIN nodes tn ON tn.pk = e.target
+          WHERE ${where} AND tn.file_path <> sn.file_path
+       GROUP BY sn.file_path, tn.file_path`
+      )
+      .all(minConfidence, minConfidence, ...params) as Array<{ source: string; target: string; declared: number; uncertain: number }>;
   }
 
   /**

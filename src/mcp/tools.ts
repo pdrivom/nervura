@@ -36,6 +36,8 @@ import {
 import { seedWorktreeIndex } from '../sync/worktree-seed';
 import type { PendingFile } from '../sync';
 import type { Node, Edge, SearchResult, Subgraph, NodeKind, Language } from '../types';
+import { projectMap } from '../graph/project-map';
+import { isBroadQuestion } from '../search/broad-question';
 import { isTestFile, isTestPath, normalizeNameToken, splitAtCjkSwitches, isQueryNameToken } from '../search/query-utils';
 import { groupDefinitions, isQualifiedSymbol, lastQualifierPart, matchesSymbol, qualifiedSymbolMatches } from '../graph/symbol-lookup';
 import { goPackageReaderFor } from '../graph/go-package';
@@ -106,6 +108,7 @@ import {
   renderOneSymbolAnswer,
   type OneSymbolAnswer,
 } from './explore-one-symbol';
+import { renderProjectMap } from './explore-map';
 import { readSourceFile, renderOutline, type SourceFile } from './explore-outline';
 import { callerTargets, renderCallers } from './explore-callers';
 import { exploreTargets, isConfigNode } from './explore-targets';
@@ -148,7 +151,7 @@ function databaseOpenFailureText(err: DatabaseOpenError | NodeSqliteUnavailableE
 export { PathRefusalError } from '../errors';
 import { PathRefusalError } from '../errors';
 import { fileDrift } from '../graph/file-drift';
-import { resolve as resolvePath, relative as relativePath, dirname } from 'path';
+import { basename, resolve as resolvePath, relative as relativePath, dirname } from 'path';
 
 /** Maximum output length to prevent context bloat (characters) */
 const MAX_OUTPUT_LENGTH = 15000;
@@ -4757,6 +4760,8 @@ export class ToolHandler {
     // sized to the symbol rather than to the budget (#3407). A query that pins
     // a file, a line or a copybook keeps the general path, which owns those.
     if (pinnedFiles.length === 0 && unresolvedPathSpans.length === 0 && lineAnchors.length === 0) {
+      const map = this.exploreMap(cg, rawQuery, query, projectRoot, budget, maxFiles, indexedFileCount);
+      if (map) return map;
       const callers = this.exploreCallers(cg, matchQuery, query, projectRoot, budget, maxFiles, indexedFileCount);
       if (callers) return callers;
       const oneSymbol = this.exploreOneSymbol(cg, matchQuery, query, projectRoot, budget, maxFiles, indexedFileCount);
@@ -8665,6 +8670,34 @@ export class ToolHandler {
       responseBytes: answer.text.length,
     };
     return result;
+  }
+
+  /**
+   * The answer to a question about the project as a whole: a map of it, at any
+   * cap. Null for every other question.
+   */
+  private exploreMap(
+    cg: CodeGraph,
+    rawQuery: string,
+    query: string,
+    projectRoot: string,
+    budget: ExploreOutputBudget,
+    maxFiles: number,
+    indexedFileCount: number,
+  ): ToolResult | null {
+    const asked = { folderName: basename(projectRoot), defines: (name: string) => cg.getNodesByName(name).length > 0 };
+    if (!isBroadQuestion(rawQuery, asked)) return null;
+    let text: string;
+    try {
+      const map = projectMap(cg);
+      if (map.folders.length === 0 && !map.loose) return null;
+      text = renderProjectMap(map, Math.min(budget.maxOutputChars, DEFAULT_EXPLORE_CAP_CHARS));
+    } catch {
+      return null; // never fail an explore call: the general path answers instead
+    }
+    ExploreDiagnostics.start(query, projectRoot, budget, maxFiles, indexedFileCount)
+      ?.finishDirect('project map', text, budget.maxOutputChars);
+    return this.textResult(text);
   }
 
   /**

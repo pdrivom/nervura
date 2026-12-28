@@ -60,6 +60,18 @@ const TAKES_A_PROJECT_NAME = /\b(?:architecture|overview|organi[sz]ed|structured
 /** Punctuation that belongs to code: `a_b`, `a.b`, `a/b`, `a::b`, `f()`. */
 const WRITTEN_AS_CODE = /[_#$@<>{}()[\]=\\`*]|[^\s][./:][^\s]/;
 
+/** Small words that carry no name. */
+const FILLER = new Set('a an the of to in on for and or with from at about is are do does did this that it its me my our us i we you please'.split(' '));
+
+/**
+ * A word that asks, standing where a name would: `main` in "overview of main",
+ * `list` in "list architecture". Not `list` in "list the main modules".
+ */
+function standsForAName(words: readonly string[], defines: AskedProject['defines']): boolean {
+  if (words.filter((word) => !FILLER.has(word)).length > 2) return false;
+  return words.some((word, i) => ASKING.has(word) && !FILLER.has(word) && !FILLER.has(words[i + 1] ?? '') && defines(word));
+}
+
 /** The ways a definition could be named with these words. */
 function namesFor(words: readonly string[]): string[] {
   const capital = words.map((word) => word[0]!.toUpperCase() + word.slice(1));
@@ -94,6 +106,7 @@ export function isBroadQuestion(query: string, project: AskedProject): boolean {
   const text = words.join(' ');
   if (!BROAD.some((pattern) => pattern.test(text))) return false;
 
+  if (standsForAName(words, project.defines)) return false;
   const naming = words.filter((word) => !ASKING.has(word));
   return naming.length === 0 || naming.length > 3 || !namesFor(naming).some((name) => project.defines(name));
 }

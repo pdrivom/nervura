@@ -229,6 +229,17 @@ describe('isBroadQuestion', () => {
     expect(ask('map of the main modules and entry points', ['entry_points'])).toBe(true);
   });
 
+  it('leaves a question alone when a word that only asks is a name here', () => {
+    for (const query of ['overview of main', 'main architecture', 'main overview', 'overview of the main']) {
+      expect(ask(query, ['main'])).toBe(false);
+    }
+    expect(ask('list architecture', ['list'])).toBe(false);
+    expect(ask('main architecture')).toBe(true);
+    expect(ask('list the main modules', ['list', 'main'])).toBe(true);
+    expect(ask('explain the architecture', ['explain'])).toBe(true);
+    expect(ask('show me the project overview', ['show'])).toBe(true);
+  });
+
   it("takes the project's folder name for the project, unless the index defines it", () => {
     expect(ask('redis architecture', [], 'redis')).toBe(true);
     expect(ask('how is Redis organised', [], 'redis')).toBe(true);
