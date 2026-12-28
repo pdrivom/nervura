@@ -1,7 +1,8 @@
 # Code map against plain search
 
-**Result, 28 December 2026: the map did not pass.** It cost 2.0% more than plain search (95% range -9.4% to +14.2%), and no agent
-asked for it unprompted. See [Results](#results).
+**Result, 28 December 2026: the map failed its first test and passed the second, after a fix.** At first no agent asked for it, and
+it cost 2.0% more than plain search (95% range -9.4% to +14.2%). Once Nervura's instructions told agents to ask for it, every agent
+did, and broad questions cost **36.6% less** than plain search (-41.7% to -22.9%). See [Retest results](#retest-results).
 
 Does the one-screen map make a broad question about a project cheaper than plain search? The method and the
 rule were written and committed before the first run.
@@ -115,3 +116,44 @@ such as crates or controllers, and may name the project.
 **The map ships only if all three hold:** its cost is below plain search's with the whole 95% range below zero; its facts are no more than
 5 points below; and at least half of its runs saw the map. If the setup without the map costs the same or less, the saving is
 the instructions' and the report must say so.
+
+## Retest results
+
+120 runs, none failed, $5.21. Cost is the sum of the ten questions' medians, priced as above.
+
+| Setup | Cost | Against plain search (95% range) | Tool calls | Facts | Used Nervura | Saw the map |
+|---|---|---|---|---|---|---|
+| Plain search | $0.506 | | 35 | 99.8% | | |
+| New instructions, no map | $0.482 | -4.6% (-10.4 to +8.3) | 37.5 | 100% | 40/40 | 1/40, by mistake |
+| **New instructions and the map** | **$0.321** | **-36.6% (-41.7 to -22.9)** | 28 | 99.6% | 40/40 | **40/40** |
+
+As billed, the map against plain search was -41.5% (-45.4 to -23.6).
+
+**All three parts of the rule hold, so the map passes.** The saving is the map's and not only the instructions': against the same
+instructions without it, it cost 33.5% less (-39.7 to -21.8).
+
+It did not win everywhere. "Which files to read first" cost more with the map on Redis (4.0 cents against 3.6) and Express (2.3
+against 2.1), and about the same on Django. The largest savings were on VS Code and Spring Petclinic.
+
+### Questions about specific code
+
+A smaller check, added after the retest and not part of the rule: four questions about specific code (Redis, ripgrep, Spring
+Petclinic, Django), two runs each, the build before all of this against the new one. The new one cost 4.7% less (-15.1 to +7.8),
+which is no measurable difference, and no run got the map. $1.17 with the runs left out below.
+
+### What went wrong
+
+- The build without the map was patched the wrong way round: it held the map back from broad questions and sent it for specific
+  ones. One of its 40 runs asked a specific question and got the map. Without that run the map is 33.0% cheaper than that setup
+  (-39.5 to -22.1), and nothing about plain search changes.
+- That build's background servers then answered the first "before" runs of the smaller check. Those 7 runs were left out
+  and run again with the servers stopped.
+
+### Limits of the retest
+
+- One model, five projects, four runs for each cell, and questions that ask for an overview outright.
+- The instructions name the exact words to ask, and every agent used them. Other wordings were tested only by unit tests.
+- Four answers with the map were read and compared with the source. Two had a slip: one gave the map's count for a VS Code
+  folder (about 4,300) as its size, though the map counts only indexed files that are not tests (git tracks 7,151); one said a controller has
+  most of Petclinic's 17 routes, and it has 7. The rest were scored by the list alone.
+- A command was refused in 17 plain runs, 10 without the map and 11 with it. That may favour Nervura a little.
