@@ -455,6 +455,27 @@ const wordsOf = (text: string): { stems: Set<string>; exact: Set<string> } => {
   return { stems, exact };
 };
 
+// Keep related terms weaker than literal matches. A single related term
+// must never trigger automatic injection, even when it is rare.
+const relatedStems = new Map<string, Set<string>>();
+for (const terms of [
+  'authenticate authentication login signin', 'authorize authorization permission access',
+  'credentials credential secret password', 'encrypt encryption cipher', 'revoke invalidate',
+  'remove delete erase', 'create insert', 'rename relabel', 'retrieve fetch load',
+  'failure error fault', 'retry reattempt', 'timeout deadline', 'limit quota cap',
+  'latency delay', 'cache memoize memoization', 'parallel concurrent concurrency',
+  'deploy deployment rollout', 'revert rollback', 'restore recover recovery',
+  'database datastore', 'directory folder', 'configuration settings config',
+  'deduplicate deduplication', 'notification alert', 'expiration expiry expire',
+  'invoice billing', 'payment charge', 'refund reimbursement', 'purchase buying',
+  'cancel cancellation', 'shipping shipment dispatch', 'courier messenger',
+  'stock inventory', 'procurement supply sourcing', 'storage warehousing',
+  'customer client', 'account profile', 'address location', 'tracking trace',
+]) {
+  const { stems } = wordsOf(terms);
+  for (const stem of stems) relatedStems.set(stem, stems);
+}
+
 /** Pick the items most relevant to `query` by IDF-weighted word overlap. */
 export function matchByWords<T>(
   items: readonly T[],
@@ -479,25 +500,39 @@ export function matchByWords<T>(
     for (const stem of wordsFor(item).stems) df.set(stem, (df.get(stem) ?? 0) + 1);
   }
   const rareLimit = docCount <= 3 ? 1 : Math.max(2, Math.ceil(docCount * 0.15));
-  const scored: Array<{ item: T; score: number; index: number }> = [];
+  const scored: Array<{ item: T; score: number; index: number; overlap: number }> = [];
   for (let i = 0; i < items.length; i++) {
     const item = items[i]!;
     const doc = wordsFor(item);
     let matched = 0;
+    const related = new Set<string>();
     let hasRare = false;
     let score = 0;
     for (const stem of q.stems) {
-      if (!doc.stems.has(stem)) continue;
+      if (!doc.stems.has(stem)) {
+        const group = relatedStems.get(stem);
+        if (!group) continue;
+        for (const alt of group) {
+          if (!doc.stems.has(alt) || q.stems.has(alt)) continue;
+          if (related.has(alt)) break;
+          related.add(alt);
+          score += 0.55 * Math.log(1 + docCount / (df.get(alt) || 1));
+          break;
+        }
+        continue;
+      }
       matched++;
       const freq = df.get(stem) ?? 0;
-      if (freq <= rareLimit) hasRare = true;
+      if (freq <= rareLimit && freq <= limit) hasRare = true;
       score += Math.log(1 + docCount / (freq || 1));
     }
-    if (matched < 2 && !(matched === 1 && hasRare)) continue;
+    if (matched + related.size < 2 && !hasRare) continue;
     for (const word of q.exact) if (doc.exact.has(word)) score += 0.15;
-    scored.push({ item, score, index: i });
+    scored.push({ item, score, index: i, overlap: matched + related.size });
   }
-  return scored.sort((a, b) => b.score - a.score || a.index - b.index).slice(0, limit).map((entry) => entry.item);
+  // Single rare words are a fallback when no note covers multiple terms.
+  const strong = scored.filter(hit => hit.overlap > 1);
+  return (strong.length ? strong : scored).sort((a, b) => b.score - a.score || a.index - b.index).slice(0, limit).map((entry) => entry.item);
 }
 
 /** Pick unshown project notes matching a user prompt. */

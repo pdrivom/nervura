@@ -218,6 +218,19 @@ describe('ParseWorkerPool', () => {
     await pool.destroy();
   });
 
+  it('counts only potential WASM parses towards recycling', async () => {
+    const bytes = new Uint8Array();
+    const kernelBuffers = { meta: bytes, nodes: bytes, edges: bytes, refs: bytes, arena: bytes };
+    const { pool, counts } = makePool(1, msg => ({
+      result: msg.filePath.endsWith('.ts') ? { ...result(), kernelBuffers } : result(),
+    }), { recycleInterval: 2 });
+    for (const file of ['a.vue', 'b.ts', 'c.ts']) await pool.requestParse(task(file));
+    expect(counts().terminated).toBe(0);
+    await pool.requestParse(task('d.vue'));
+    expect(counts().terminated).toBe(1);
+    await pool.destroy();
+  });
+
   it('recycles a worker after recycleInterval parses', async () => {
     const { pool, counts } = makePool(1, () => ({ result: result() }), { recycleInterval: 3 });
     for (let i = 0; i < 4; i++) await pool.requestParse(task(`f${i}.ts`));

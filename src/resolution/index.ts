@@ -1257,9 +1257,7 @@ export class ReferenceResolver {
 
       getProjectRoot: () => this.projectRoot,
 
-      getAllFiles: () => {
-        return this.queries.getAllFilePaths();
-      },
+      getAllFiles: () => this.knownFiles ? [...this.knownFiles] : this.queries.getAllFilePaths(),
 
       listDirectories: (relativePath: string) => {
         const target = relativePath === '.' || relativePath === ''

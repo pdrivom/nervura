@@ -9,7 +9,7 @@ import * as fsp from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
 import * as crypto from 'crypto';
-import { git, gitStatus } from '../git';
+import { git, gitStatus, gitStatusAsync } from '../git';
 import {
   Language,
   FileRecord,
@@ -1747,6 +1747,10 @@ interface GitChanges {
  * with it); a full `codegraph index` reconciles that.
  */
 export function getGitChangedFiles(rootDir: string, sinceCommit?: string | null): GitChanges | null {
+  return readGitChanges(rootDir, sinceCommit);
+}
+
+function readGitChanges(rootDir: string, sinceCommit?: string | null, status?: string): GitChanges | null {
   try {
     // `git status` only ever describes the WORKING TREE, so a change that has
     // been committed leaves no entry and never enters the candidate set — the
@@ -1766,7 +1770,7 @@ export function getGitChangedFiles(rootDir: string, sinceCommit?: string | null)
     // does, so callers take the full scan that indexed the project.
     const repoPrefix = gitRepoPrefix(rootDir);
     if (repoPrefix && isIgnoredByEnclosingRepo(rootDir)) return null;
-    collectGitStatus(rootDir, '', changes, isSource, loadIncludeIgnoredMatcher(rootDir), loadExcludeMatcher(rootDir), sinceCommit ?? undefined, repoPrefix);
+    collectGitStatus(rootDir, '', changes, isSource, loadIncludeIgnoredMatcher(rootDir), loadExcludeMatcher(rootDir), sinceCommit ?? undefined, repoPrefix, status);
     return changes;
   } catch {
     return null;
@@ -1853,26 +1857,18 @@ export function canTrustGitFastPath(rootDir: string, sinceCommit?: string | null
   }
 }
 
+// List untracked files individually, including those in new directories (#1213).
+// Restrict subdirectory projects to their own files (#1636).
+const statusArgs = (prefix: string) => ['--porcelain', '--no-renames', '-z', '-uall', ...(prefix ? ['--', '.'] : [])];
+const statusOptions = (cwd: string) => ({ cwd, timeout: 10000, maxBuffer: 50 * 1024 * 1024, stdio: 'pipe' as const });
+
 /**
  * `repoPrefix` is where `repoDir` sits in its repository ({@link gitRepoPrefix}):
  * '' for a repository root, which every embedded repo below is, and the
  * folder's path from the root (`app/`) for a project below it (#1636).
  */
-function collectGitStatus(repoDir: string, prefix: string, out: GitChanges, isSource: (filePath: string) => boolean, includeIgnored: Ignore | null = null, exclude: Ignore | null = null, sinceCommit?: string, repoPrefix = ''): void {
-  const output = gitStatus(// `-uall` lists individual untracked files instead of collapsing an
-    // entirely-untracked directory into one `?? dir/` entry, which would
-    // otherwise be dropped here (only embedded git repos are recursed into
-    // below). Nested untracked git repos still collapse to `?? repo/` even
-    // with `-uall` — git never crosses a repo boundary — so the recursion
-    // still handles them. (#1213)
-    // Below the repository's root, `-- .` keeps the report to this folder:
-    // git reports the whole repository otherwise. A root runs the command
-    // it always did.
-    repoPrefix
-      ? ['--porcelain', '--no-renames', '-z', '-uall', '--', '.']
-      : ['--porcelain', '--no-renames', '-z', '-uall'],
-    { cwd: repoDir, encoding: 'utf-8', timeout: 10000, maxBuffer: 50 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }
-  );
+function collectGitStatus(repoDir: string, prefix: string, out: GitChanges, isSource: (filePath: string) => boolean, includeIgnored: Ignore | null = null, exclude: Ignore | null = null, sinceCommit?: string, repoPrefix = '', status?: string): void {
+  const output = status ?? gitStatus(statusArgs(repoPrefix), statusOptions(repoDir));
 
   // This repo's own ignore rules — built-in defaults (#407) plus its .gitignore.
   // Change detection must exclude the SAME files the full index does, but git
@@ -4364,8 +4360,17 @@ export class ExtractionOrchestrator {
     return { head, stamp, dirty, sparse: full ? sparseCheckoutStamp(this.rootDir) : '' };
   }
 
-  finishGitIndexState(snapshot: { head: string; stamp: string; dirty: string[] | null; sparse: string }, full: boolean, retries: string[] = []): void {
-    const after = getGitChangedFiles(this.rootDir);
+  /** Once all files have been read, the second snapshot can overlap resolution. */
+  async postParseChanges(): Promise<GitChanges | null> {
+    try {
+      const status = await gitStatusAsync(statusArgs(gitRepoPrefix(this.rootDir)), statusOptions(this.rootDir));
+      return readGitChanges(this.rootDir, null, status);
+    } catch {
+      return null;
+    }
+  }
+
+  finishGitIndexState(snapshot: { head: string; stamp: string; dirty: string[] | null; sparse: string }, full: boolean, retries: string[] = [], after = getGitChangedFiles(this.rootDir)): void {
     if (!snapshot.dirty || !after) return;
     const commit = full ? snapshot.head : snapshot.stamp;
     const paths = [...new Set([...snapshot.dirty, ...after.added, ...after.modified, ...after.deleted, ...retries])].sort();

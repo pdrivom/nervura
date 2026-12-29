@@ -159,20 +159,20 @@ const IN_NAME_RUN = (() => {
 export function withoutLongRuns(text: string): string {
   let parts: string[] | null = null;
   let copied = 0;
-  let start = -1;
-  for (let i = 0; i <= text.length; i++) {
-    const code = i < text.length ? text.charCodeAt(i) : 0;
-    if (code < 128 && IN_NAME_RUN[code] === 1) {
-      if (start < 0) start = i;
+  // Probe the end of each possible oversized run. A separator rules
+  // out every start through that position, so ordinary text takes few probes.
+  for (let start = 0; start + LONGEST_NAME_RUN < text.length;) {
+    let end = start + LONGEST_NAME_RUN;
+    let probe = end;
+    while (probe >= start && IN_NAME_RUN[text.charCodeAt(probe)] === 1) probe--;
+    if (probe >= start) {
+      start = probe + 1;
       continue;
     }
-    if (start >= 0) {
-      if (i - start > LONGEST_NAME_RUN) {
-        (parts ??= []).push(text.slice(copied, start), RUN_FILL.repeat(i - start));
-        copied = i;
-      }
-      start = -1;
-    }
+    while (++end < text.length && IN_NAME_RUN[text.charCodeAt(end)] === 1) { /* finish the run */ }
+    (parts ??= []).push(text.slice(copied, start), RUN_FILL.repeat(end - start));
+    copied = end;
+    start = end + 1;
   }
   if (!parts) return text;
   parts.push(text.slice(copied));

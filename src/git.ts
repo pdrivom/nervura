@@ -9,7 +9,7 @@
  *   - content filters, which status runs (see {@link gitStatus});
  *   - fetching what a partial clone lacks, through the transport it names.
  */
-import { execFileSync, type ExecFileSyncOptions } from 'child_process';
+import { execFile, execFileSync, type ExecFileSyncOptions } from 'child_process';
 
 /** Always with a timeout: a stuck git would hang the server's main thread (#1139). */
 type GitOptions = Omit<ExecFileSyncOptions, 'env'> & { timeout: number };
@@ -21,20 +21,18 @@ type GitOptions = Omit<ExecFileSyncOptions, 'env'> & { timeout: number };
  * than `--no-optional-locks`, which git older than 2.15 rejects.
  */
 export function git(args: string[], options: GitOptions): string {
-  return execFileSync('git', ['-c', 'core.fsmonitor=', '-c', 'fetch.bundleURI=', ...args], {
-    ...options,
-    windowsHide: true,
-    encoding: 'utf8',
-    env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' },
-  });
+  return execFileSync('git', [...safeArgs, ...args], { ...options, windowsHide: true, encoding: 'utf8', env: gitEnv() });
 }
+
+const safeArgs = ['-c', 'core.fsmonitor=', '-c', 'fetch.bundleURI='];
+const gitEnv = () => ({ ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' });
 
 /**
  * `git status` with every content filter off. A file that only a filter makes
  * equal to its committed form then reads as modified, and is hashed again.
  * Submodules are not entered: their filters are theirs, not listed here.
  */
-export function gitStatus(args: string[], options: GitOptions): string {
+function statusArgs(args: string[], options: GitOptions): string[] {
   // Listed whole and matched here: git's own matching skips names its locale cannot read.
   const names = git(['config', '-z', '--name-only', '--list'], options).split('\0');
   const off = names.filter((name) => /^filter\..*\.(clean|process|required)$/s.test(name)).flatMap((name) => {
@@ -43,5 +41,19 @@ export function gitStatus(args: string[], options: GitOptions): string {
     if (/[=\uFFFD]/.test(name)) throw new Error(`git filter that cannot be turned off: ${JSON.stringify(name)}`);
     return ['-c', name.endsWith('.required') ? `${name}=false` : `${name}=`];
   });
-  return git([...off, 'status', '--ignore-submodules=dirty', ...args], options);
+  return [...off, 'status', '--ignore-submodules=dirty', ...args];
+}
+
+export function gitStatus(args: string[], options: GitOptions): string {
+  return git(statusArgs(args, options), options);
+}
+
+export async function gitStatusAsync(args: string[], options: GitOptions): Promise<string> {
+  const argv = [...safeArgs, ...statusArgs(args, options)];
+  return new Promise((resolve, reject) => {
+    execFile('git', argv, {
+      cwd: options.cwd, timeout: options.timeout, maxBuffer: options.maxBuffer,
+      windowsHide: true, encoding: 'utf8', env: gitEnv(),
+    }, (error, output) => error ? reject(error) : resolve(output));
+  });
 }

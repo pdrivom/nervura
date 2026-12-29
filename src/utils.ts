@@ -205,15 +205,17 @@ export function validatePathWithinRoot(
   //    The indexing read path (allowSymlinkEscape) skips only this rejection so
   //    it stays consistent with the directory walk, which already followed the
   //    in-root symlink to enumerate these files (#935).
+  // The indexing walk visits every file. Resolve its links in one native call on POSIX.
+  const realpath = options?.allowSymlinkEscape && process.platform !== 'win32' ? fs.realpathSync.native : fs.realpathSync;
   let realRoot: string;
   try {
-    realRoot = fs.realpathSync(normalizedRoot);
+    realRoot = realpath(normalizedRoot);
   } catch {
     return null;
   }
 
   try {
-    const realResolved = fs.realpathSync(resolved);
+    const realResolved = realpath(resolved);
     if (options?.allowSymlinkEscape) {
       return realResolved;
     }

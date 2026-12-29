@@ -828,6 +828,8 @@ export class CodeGraph {
           if (process.env.CODEGRAPH_SYNTH_TIMINGS) console.error(`[phase-timing] fts-rebuild: ${Date.now() - tFts}ms`);
         }
 
+        const postParse = gitState.dirty && result.success ? this.orchestrator.postParseChanges() : null;
+
         // Fold the parse phase's WAL BEFORE the first post-parse reads
         // (resolver re-init and resolution both read on the main thread):
         // paging a bulk-write-sized WAL there is what blew the #850
@@ -957,7 +959,7 @@ export class CodeGraph {
           // maintenance checkpoint don't contend for the checkpointer lock
           // (the loser would silently no-op and leave the WAL unfolded).
           if (walValve) { walValve.stop(); await walValve.drain(); }
-          await this.db.runMaintenance(true);
+          await this.db.runMaintenance();
           if (process.env.CODEGRAPH_SYNTH_TIMINGS) console.error(`[phase-timing] maintenance: ${Date.now() - tMaint}ms`);
         }
 
@@ -993,7 +995,7 @@ export class CodeGraph {
 
         if (result.success && result.filesErrored === 0 &&
           (result.filesDiscovered === undefined || result.filesIndexed + result.filesSkipped >= result.filesDiscovered)) {
-          this.orchestrator.finishGitIndexState(gitState, true);
+          this.orchestrator.finishGitIndexState(gitState, true, [], await postParse);
         }
 
         // Reconcile the scan's ground truth against what the pipeline

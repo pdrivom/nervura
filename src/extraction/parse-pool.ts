@@ -326,7 +326,7 @@ export class ParseWorkerPool {
     }
     this.workers.add(w);
     this.pending.add(w);
-    this.parseCounts.set(w, 0);
+
     let settle!: () => void;
     const settled = new Promise<void>((resolve) => { settle = resolve; });
     this.loads.set(w, { settled, settle });
@@ -353,7 +353,7 @@ export class ParseWorkerPool {
       if (!job || (m.id !== undefined && m.id !== job.id)) return; // stale (post-recycle)
       this.inflight.delete(w);
       this.parsesDone++;
-      if (typeof m.parseMs === 'number' && this.parseCounts.get(w) !== 1) {
+      if (typeof m.parseMs === 'number' && this.parseCounts.has(w)) {
         this.parsesMeasured++;
         this.parseMsMeasured += m.parseMs;
       }
@@ -373,6 +373,8 @@ export class ParseWorkerPool {
             : ` (parse genuinely took ${parseMs}ms)`;
         this.log(`Late parse-result accepted: ${job.task.filePath}${detail}`);
       }
+      // Native buffer results never entered WASM and cannot grow its heap.
+      this.parseCounts.set(w, (this.parseCounts.get(w) ?? 0) + (m.result?.kernelBuffers ? 0 : 1));
       // Recycle the worker once it's done enough parses to have grown its WASM
       // heap; otherwise return it to the idle set for the next job.
       if ((this.parseCounts.get(w) ?? 0) >= this.recycleInterval) {
@@ -444,7 +446,6 @@ export class ParseWorkerPool {
 
   private dispatch(w: ParsePoolWorker, job: ParseJob): void {
     this.inflight.set(w, job);
-    this.parseCounts.set(w, (this.parseCounts.get(w) ?? 0) + 1);
     // Scale the timeout for large files: base + 10s per 100KB (matches the
     // original single-worker formula so pathological-file behaviour is unchanged).
     const timeoutMs = resolveParseBudgetMs(this.parseTimeoutMs, job.task.content.length);

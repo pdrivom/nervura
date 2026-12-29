@@ -10,7 +10,7 @@ import { getDatabasePath } from '../src/db';
 import { nervuraHome } from '../src/directory';
 import { FileLock } from '../src/utils';
 import { ToolHandler } from '../src/mcp/tools';
-import { addNote, addProjectNote, describeNote, readNotes, removeNote, storedNotes } from '../src/notes';
+import { addNote, addProjectNote, matchProjectNotes, describeNote, readNotes, removeNote, storedNotes } from '../src/notes';
 
 const BIN = path.join(__dirname, '..', 'dist', 'bin', 'codegraph.js');
 
@@ -559,4 +559,19 @@ describe('replacing an existing note', () => {
       else process.env.HOME = oldHome;
     }
   });
+});
+
+it('uses related words to break ties without injecting a note on a synonym alone', () => {
+  const notes = ['atlas refund', 'atlas billing', 'atlas storage', 'atlas deployment',
+    'atlas timeout', 'atlas login', 'atlas rollback', 'atlas authentication'].map((text) =>
+    ({ text, id: text, date: '2026-12-29' }));
+  expect(matchProjectNotes(notes, 'atlas revert')[0]?.text).toBe('atlas rollback');
+  expect(matchProjectNotes(notes, 'atlas authentication')[0]?.text).toBe('atlas authentication');
+  expect(matchProjectNotes(notes, 'unrelated reimbursement')).toEqual([]);
+  expect(matchProjectNotes(notes, 'atlas')).toEqual([]);
+  const many = Array.from({ length: 100 }, (_, i) => ({ text: i < 10 ? 'invoice' : 'other', id: String(i), date: '2026-12-29' }));
+  expect(matchProjectNotes(many, 'invoice')).toEqual([]);
+  expect(matchProjectNotes(notes, 'signin authenticate')).toEqual([]);
+  const policies = [...notes, { text: 'deployment rollback', id: 'release', date: '2026-12-29' }];
+  expect(matchProjectNotes(policies, 'revert rollout').map(n => n.id)).toEqual(['release']);
 });
