@@ -327,8 +327,12 @@ export function renderCallers(ctx: OutlineContext, targets: CallerTargets): { te
     const { def, sites, testSites, importedOnly, inherited } = section;
     const line = readLines(def.filePath)?.[def.startLine - 1]?.trim();
     const listed = sites.length > 0 ? sites : testSites;
+    const named = listed.filter(site => site.named).length;
+    const counts = named
+      ? `${plural(listed.length - named, 'call site')}, ${plural(named, 'non-call reference')}`
+      : `Called from ${plural(listed.length, 'place')}`;
     const headed = add(`${out.length > 0 ? '\n' : ''}${clip(`${shortName(def)} — ${def.filePath}:${def.startLine}-${def.endLine}${line ? `  ${line}` : ''}`, 300)}\n${listed.length === 0 ? 'No call in the index is tied to it.'
-      : `Called from ${plural(listed.length, 'place')} in ${plural(new Set(listed.map((site) => site.filePath)).size, 'file')}${sites.length === 0 ? ', all in tests' : ''}:`}`);
+      : `${counts} in ${plural(new Set(listed.map((site) => site.filePath)).size, 'file')}${sites.length === 0 ? ', all in tests' : ''}:`}`);
     // Without its heading, a place would read as a call of the definition above.
     if (!headed) {
       unnamed.push(section);

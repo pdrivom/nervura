@@ -1,6 +1,6 @@
 # Keep worktrees and local indexes small
 
-Run this from a checkout at the end of a task, or pass its path. The default preview changes no files.
+Run this from a checkout at the end of a task, or pass its path. The default preview changes no files. If you installed the plugin, replace `nervura` below with the full path to its `bin/nervura` executable.
 
 ```sh
 nervura cleanup

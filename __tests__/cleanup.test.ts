@@ -45,6 +45,7 @@ it('reviews linked checkouts and only prunes orphaned indexes on request', () =>
       const reminder = cleanupReminder(main, 'startup');
       expect(reminder).toContain('3 linked worktrees');
       expect(reminder).toContain('open or draft PRs');
+      expect(reminder).toContain('bin/nervura cleanup');
       expect(reminder).not.toContain('finished task');
       expect(cleanupReminder(main, 'compact')).toBeNull();
       vi.stubEnv('NERVURA_CLEANUP_REMINDER', 'off');

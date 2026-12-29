@@ -274,3 +274,15 @@ it('uses available space for a busy file and names callers in test helpers separ
   expect(reply).toContain('Tests, 1 place — tests/utils.ts (helper)');
   expect(reply.length).toBeLessThanOrEqual(DEFAULT_EXPLORE_CAP_CHARS);
 });
+
+it('separates a destructured reference from the actual call', async () => {
+  await index({
+    'src/reminder.ts': 'export function showReminder() { return 1; }',
+    'src/session.ts': `export function start() {
+  const { showReminder } = require('./reminder') as typeof import('./reminder');
+  return showReminder();
+}`,
+  });
+  const text = await explore('Who calls showReminder?');
+  expect(text).toContain('1 call site, 1 non-call reference in 1 file');
+});
