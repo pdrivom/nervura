@@ -524,8 +524,8 @@ export class ReferenceResolver {
   // batch k+1 fans out — the #1320 ordering), so a plain cache would freeze an
   // early batch's emptier answer and change later batches' outcomes. Within
   // one batch the edge state is fixed by that same ordering, so entries are
-  // tagged with a generation that advances at every batch entry point
-  // (resolveBatchYielding / resolveListForAdmission) — a stale-gen entry is
+  // tagged with a generation that advances on each sequential batch and
+  // whenever workers can see new supertype edges. A stale entry is
   // recomputed, making the memo behavior-identical to no memo at every point
   // in time. On the Swift compiler the unmemoized walk ran 971k times for
   // 565s of combined worker time (~581µs each, recursion-multiplied).
@@ -1126,11 +1126,7 @@ export class ReferenceResolver {
         const key = `${language} ${typeName}::${methodName}`;
         const cached = this.methodMatchCache.get(key);
         if (cached !== undefined) return cached;
-        let candidates = this.nameCache.get(methodName);
-        if (candidates === undefined) {
-          candidates = withoutObjectDataMembers(this.queries.getNodesByName(methodName));
-          this.nameCache.set(methodName, candidates);
-        }
+        const candidates = this.context.getNodesByName(methodName);
         const want = `${typeName}::${methodName}`;
         let matches: Node[];
         if (typeName.includes('::') || methodName.includes(':')) {
@@ -2858,7 +2854,7 @@ export class ReferenceResolver {
     dumpNameMatcherProfile(label);
   }
 
-  resolveListForAdmission(refs: UnresolvedReference[]): {
+  resolveListForAdmission(refs: UnresolvedReference[], edgesChanged = true): {
     resolved: ResolvedRef[];
     unresolved: UnresolvedRef[];
     deferredChain: UnresolvedRef[];
@@ -2866,7 +2862,7 @@ export class ReferenceResolver {
     byMethod: Record<string, number>;
   } {
     this.warmCaches();
-    this.advanceSupertypeGeneration();
+    if (edgesChanged) this.advanceSupertypeGeneration();
     const resolved: ResolvedRef[] = [];
     const unresolved: UnresolvedRef[] = [];
     const byMethod: Record<string, number> = {};
@@ -3092,11 +3088,12 @@ export class ReferenceResolver {
     // 255k-ref repo, all of it previously spent with the pool idle).
     // Sequential batches stay lazy: they run on the main thread at settle
     // time, where an early start would only contend with the persist.
+    let edgeGeneration = 0;
     const beginBatch = (batch: UnresolvedReference[]): InFlight => {
       if (pool && poolReady && ResolverPool.worthParallel(batch.length)) {
         return {
           mode: 'pool',
-          settled: pool.resolveBatch(batch).then(
+          settled: pool.resolveBatch(batch, edgeGeneration).then(
             (out) => ({ ok: true as const, out }),
             (err: unknown) => ({ ok: false as const, err })
           ),
@@ -3305,8 +3302,10 @@ export class ReferenceResolver {
       const edges = this.createEdges(result.resolved);
       lp('createEdges', tLp);
       const readEdge = edges.some((e) => RESOLUTION_READ_EDGE_KINDS.includes(e.kind));
-      if (readEdge) nextInFlight = null;
-      else if (!nextInFlight && nextBatch.length > 0) nextInFlight = beginBatch(nextBatch);
+      if (readEdge) {
+        edgeGeneration++;
+        nextInFlight = null;
+      } else if (!nextInFlight && nextBatch.length > 0) nextInFlight = beginBatch(nextBatch);
       tLp = Date.now();
       for (let i = 0; i < edges.length; i += PERSIST_CHUNK) {
         this.queries.insertEdges(edges.slice(i, i + PERSIST_CHUNK));

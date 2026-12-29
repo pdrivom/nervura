@@ -368,11 +368,19 @@ export class ResolverPool {
    * Resolve `refs` across the pool. Chunks preserve input order; the returned
    * arrays are the in-order concatenation of the chunk results.
    */
-  async resolveBatch(refs: UnresolvedReference[]): Promise<ChunkResult> {
+  async resolveBatch(refs: UnresolvedReference[], edgeGeneration: number): Promise<ChunkResult> {
     if (this.failed) throw this.failed;
     const chunkPromises: Promise<ChunkResult>[] = [];
-    for (let i = 0; i < refs.length; i += CHUNK_SIZE) {
-      const chunk = refs.slice(i, i + CHUNK_SIZE);
+    for (let i = 0; i < refs.length;) {
+      // Split between files when possible, keeping at least half a chunk of work.
+      let end = Math.min(i + CHUNK_SIZE, refs.length);
+      if (end < refs.length) {
+        let start = end;
+        while (start > i && refs[start - 1]!.filePath === refs[end]!.filePath) start--;
+        if (start - i >= CHUNK_SIZE / 2) end = start;
+      }
+      const chunk = refs.slice(i, end);
+      i = end;
       const id = this.nextId++;
       // Least-busy dispatch keeps workers evenly loaded regardless of chunk
       // cost variance; result order is fixed by the promise array, not by
@@ -388,7 +396,7 @@ export class ResolverPool {
       chunkPromises.push(
         new Promise<ChunkResult>((resolve, reject) => {
           this.waiters.set(id, { resolve, reject });
-          pw.worker.postMessage({ type: 'resolve', id, refs: chunk });
+          pw.worker.postMessage({ type: 'resolve', id, edgeGeneration, refs: chunk });
         })
       );
     }

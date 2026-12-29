@@ -41,11 +41,12 @@ type InMessage =
   | { type: 'open'; dbPath: string; projectRoot: string; frameworks?: string[] }
   | { type: 'scans'; scans: ProjectScans }
   | { type: 'recycle'; id: number }
-  | { type: 'resolve'; id: number; refs: UnresolvedReference[] }
+  | { type: 'resolve'; id: number; edgeGeneration: number; refs: UnresolvedReference[] }
   | { type: 'synth'; id: number; pass: string }
   | { type: 'close' };
 
 let dbPath: string | null = null;
+let seenGeneration = -1;
 
 port.on('message', (msg: InMessage) => {
   try {
@@ -91,7 +92,8 @@ port.on('message', (msg: InMessage) => {
       case 'resolve': {
         if (!resolver) throw new Error('resolver-worker: resolve before open');
         const tRes = Date.now();
-        const out = resolver.resolveListForAdmission(msg.refs);
+        const out = resolver.resolveListForAdmission(msg.refs, seenGeneration !== msg.edgeGeneration);
+        seenGeneration = msg.edgeGeneration;
         if (process.env.CODEGRAPH_SYNTH_TIMINGS) console.error(`[pool-timing] worker resolve: ${msg.refs.length} refs in ${Date.now() - tRes}ms`);
         port.postMessage({ type: 'result', id: msg.id, ...out });
         break;

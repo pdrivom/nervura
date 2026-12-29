@@ -26411,9 +26411,13 @@ function findInheritedClassMethod(classes: Node[], name: string, context: Resolu
     const next: Node[] = [];
     for (const cls of frontier) {
       for (const sup of declaredSupertypes(cls, context)) {
-        for (const decl of context.getNodesByName(sup)) {
+        // A base's import binding is the same for every method lookup.
+        const candidates = cls.language === 'python'
+          ? pythonNameScan(context, `local-bases\0${cls.id}\0${sup}`, () => context.getNodesByName(sup).filter(
+              n => n.language === 'python' && isMethodOwnerKind(n) && !isPythonBaseFromOutside(cls, sup, n, context)))
+          : context.getNodesByName(sup);
+        for (const decl of candidates) {
           if (decl.language !== cls.language || !isMethodOwnerKind(decl) || seen.has(decl.id)) continue;
-          if (cls.language === 'python' && isPythonBaseFromOutside(cls, sup, decl, context)) continue;
           seen.add(decl.id);
           const method = rubyMethodsOfKindFirst(fileMethodsNamed(decl.filePath, name, context).filter((n) =>
             n.qualifiedName.slice(0, Math.max(0, n.qualifiedName.lastIndexOf('::'))).split(/::|\./).pop() === decl.name), kind)[0];

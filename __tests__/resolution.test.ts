@@ -2398,6 +2398,8 @@ func main() {
       const resolver = (cg as unknown as { resolver: ReferenceResolver }).resolver;
       const ctx = (resolver as unknown as { context: ResolutionContext }).context;
 
+      resolver.warmCaches();
+      expect(ctx.getMethodMatches!('Logger', 'missing', 'typescript')).toEqual([]);
       const first = ctx.getMethodMatches!('Logger', 'log', 'typescript');
       const second = ctx.getMethodMatches!('Logger', 'log', 'typescript');
       expect(first.map((n) => n.qualifiedName)).toEqual(['Logger::log']);
