@@ -896,6 +896,24 @@ program
     await runInit(path.resolve(pathArg || process.cwd()), options);
   });
 
+program
+  .command('cleanup [path]')
+  .description('Review linked worktrees and local index space. Preview only by default.')
+  .option('--base <ref>', 'Check whether worktree commits are merged into this local ref', 'main')
+  .option('--sizes', 'Walk linked worktrees to measure files including ignored output')
+  .option('--prune-indexes', 'Remove only orphaned Nervura indexes across all projects')
+  .option('-j, --json', 'Output as JSON')
+  .action(async (dir: string | undefined, options: { base: string; sizes?: boolean; pruneIndexes?: boolean; json?: boolean }) => {
+    try {
+      const { cleanupReport, formatCleanup } = await import('../cleanup');
+      const report = cleanupReport(path.resolve(dir ?? '.'), options);
+      console.log(options.json ? JSON.stringify(report, null, 2) : printable(formatCleanup(report)));
+    } catch (err) {
+      error(printable(err instanceof Error ? err.message : String(err)));
+      process.exitCode = 1;
+    }
+  });
+
 /**
  * codegraph uninit [path]
  */

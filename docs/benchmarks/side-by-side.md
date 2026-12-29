@@ -151,7 +151,7 @@ We saved synthetic policy notes and checked for the exact policy ID in the text 
 | 500 notes | ripgrep exact two words | 12/12 | 15 |
 | 500 notes | No notes | 0/12 | 0 |
 
-Nervura used **94.0% fewer tokens than the entire 500-note file** and 25.2% fewer at 40 notes. The count includes the session start on every case, even if a prompt would be part of a longer session. Three unrelated prompts per file produced no prompt matches. The session start still supplies context. When the exact phrase is known, searching a file directly was cheapest in tokens.
+Nervura used **94.0% fewer tokens than the entire 500-note file** and 25.2% fewer at 40 notes. The count includes session notes on every case, even if a prompt would be part of a longer session. The synthetic projects did not trigger a disk or worktree reminder. Three unrelated prompts per file produced no prompt matches. The session start still supplies context. When the exact phrase is known, searching a file directly was cheapest in tokens.
 
 ### How the same 500 notes compare
 
