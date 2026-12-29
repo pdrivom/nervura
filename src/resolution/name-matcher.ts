@@ -862,10 +862,10 @@ function pythonAssignment(line: string): { targets: string[]; value: string; aug
  */
 function pythonLineBindings(lines: string[], index: number, statements: boolean[], name: string, sources = false): PythonBinding[] {
   let line = lines[index]!;
-  // Most lines asked about neither spell the name nor import anything.
-  let near = line.includes(name) || line.includes('import');
+  // Most lines asked about neither spell the name nor contain a wildcard import.
+  let near = line.includes(name) || line.includes('*');
   let end = index + 1;
-  if (statements[index]) for (; end < lines.length && !statements[end]; end++) near ||= lines[end]!.includes(name) || lines[end]!.includes('import');
+  if (statements[index]) for (; end < lines.length && !statements[end]; end++) near ||= lines[end]!.includes(name) || lines[end]!.includes('*');
   if (!near) return [];
   if (end > index + 1) line = lines.slice(index, end).join('\n');
   const out: PythonBinding[] = [];
@@ -1572,12 +1572,25 @@ function pythonNameScan<T>(context: ResolutionContext, key: string, scan: () => 
   return memo.get(key) as T;
 }
 
+/** Every queried name checks the same import and global declaration lines. */
+function pythonDeclarationLines(filePath: string, lines: string[], context: ResolutionContext) {
+  return pythonNameScan(context, `declarations\0${filePath}`, () => {
+    const imports: number[] = [];
+    const globals: number[] = [];
+    for (let i = 0; i < lines.length; i++) {
+      if (/\bimport\b/.test(lines[i]!)) imports.push(i);
+      if (/^\s*global\b/.test(lines[i]!)) globals.push(i);
+    }
+    return { imports, globals };
+  });
+}
+
 function scanPythonImportKeys(name: string, filePath: string, context: ResolutionContext): Set<string> {
   const lines = pythonMemberLines(filePath, context);
   const statements = pythonStatementStarts(filePath, context);
   const keys = new Set<string>();
-  for (let i = 0; i < lines.length; i++) {
-    if (!statements[i] || !/\bimport\b/.test(lines[i]!)) continue;
+  for (const i of pythonDeclarationLines(filePath, lines, context).imports) {
+    if (!statements[i]) continue;
     for (const b of pythonLineBindings(lines, i, statements, name)) if (b.kind === 'import') keys.add(b.key);
   }
   return keys;
@@ -1593,8 +1606,8 @@ function scanPythonGlobalBindings(name: string, filePath: string, context: Resol
   const statements = pythonStatementStarts(filePath, context);
   const scopes = context.getNodesInFile(filePath).filter(n => n.kind === 'class' || n.kind === 'function' || n.kind === 'method');
   const regions = [pythonOwnLines(null, filePath, context)];
-  for (let i = 0; i < lines.length; i++) {
-    if (!/^\s*global\b/.test(lines[i]!) || !pythonLineBindings(lines, i, statements, name).length) continue;
+  for (const i of pythonDeclarationLines(filePath, lines, context).globals) {
+    if (!pythonLineBindings(lines, i, statements, name).length) continue;
     const scope = scopes.filter(n => n.startLine <= i + 1 && n.endLine >= i + 1).sort((a, b) => b.startLine - a.startLine)[0];
     if (scope && scope.kind !== 'class') regions.push(pythonOwnLines(scope, filePath, context));
   }
@@ -16607,12 +16620,12 @@ function enclosingOpenParen(source: string, at: number): number {
  * arrow.
  */
 function bindsAtSites(source: string, name: string, sites: LocalBindingSites): boolean {
-  const { decl, fn, param } = stickyBindingPatterns(name);
   const own = bindingOffsetsOf(name, source, sites);
   const lists = (sites.lists ??= new Map());
   let from = 0;
   for (const at of own.varDecls) {
     if (at < from) continue;
+    const { decl } = stickyBindingPatterns(name);
     decl.lastIndex = at;
     const m = decl.exec(source);
     if (!m) continue;
@@ -16620,6 +16633,7 @@ function bindsAtSites(source: string, name: string, sites: LocalBindingSites): b
     if (!IMPORT_BINDING_VALUE.test(m[1] ?? '')) return true;
   }
   for (const at of own.fnDecls) {
+    const { fn } = stickyBindingPatterns(name);
     fn.lastIndex = at;
     if (fn.test(source)) return true;
   }
@@ -16630,6 +16644,7 @@ function bindsAtSites(source: string, name: string, sites: LocalBindingSites): b
     if (open < 0 || open === tried) continue;
     tried = open;
     if (!mayOpenParameterList(source, open, lists)) continue;
+    const { param } = stickyBindingPatterns(name);
     param.lastIndex = open;
     if (param.test(source)) return true;
   }
@@ -25747,6 +25762,7 @@ export function clearNameMatcherMemos(context: ResolutionContext): void {
   DECLARED_SUPERS.delete(context);
   JAVA_FILE_ANCESTORS.delete(context);
   INHERITED_METHODS.delete(context);
+  ANCESTOR_ORDER.delete(context);
   FILE_METHODS.delete(context);
   MEMBER_SHADOWS.delete(context);
   MEMBER_WALKS.delete(context);
@@ -26293,6 +26309,9 @@ function headTypeArguments(cls: Node, sup: string, context: ResolutionContext): 
  * Base`, and the Java-family heads.
  */
 const DECLARED_SUPERS = new WeakMap<ResolutionContext, Map<string, string[]>>();
+// Keep exceptionally broad hierarchies out of the per-owner cache.
+const MAX_CACHED_ANCESTORS = 128;
+const ANCESTOR_ORDER = new WeakMap<ResolutionContext, Map<string, Node[]>>();
 const INHERITED_METHODS = new WeakMap<ResolutionContext, Map<string, Node | null>>();
 
 export function declaredSupertypes(cls: Node, context: ResolutionContext): string[] {
@@ -26368,9 +26387,10 @@ function inheritedClassMethod(classes: Node[], name: string, context: Resolution
   if (classes.length === 0) return null;
   let memo = INHERITED_METHODS.get(context);
   if (!memo) INHERITED_METHODS.set(context, (memo = new Map()));
-  const key = `${classes.map((c) => c.id).join(',')}|${name}|${kind ?? ''}`;
+  const owners = JSON.stringify(classes.map((c) => c.id));
+  const key = `${owners}|${name}|${kind ?? ''}`;
   if (memo.has(key)) return memo.get(key)!;
-  const found = findInheritedClassMethod(classes, name, context, kind);
+  const found = findInheritedClassMethod(classes, owners, name, context, kind);
   memo.set(key, found);
   return found;
 }
@@ -26404,7 +26424,21 @@ function fileMethodsNamed(file: string, name: string, context: ResolutionContext
   return methods.get(`\0${name.toLowerCase()}`) ?? methods.get(name) ?? [];
 }
 
-function findInheritedClassMethod(classes: Node[], name: string, context: ResolutionContext, kind?: RubyMethodKind): Node | null {
+function findInheritedClassMethod(classes: Node[], owners: string, name: string, context: ResolutionContext, kind?: RubyMethodKind): Node | null {
+  // A miss visits the entire hierarchy. Reuse its breadth-first order for other names.
+  let orders = ANCESTOR_ORDER.get(context);
+  if (!orders) ANCESTOR_ORDER.set(context, (orders = new Map()));
+  const lookup = (decl: Node) => rubyMethodsOfKindFirst(fileMethodsNamed(decl.filePath, name, context).filter((n) =>
+    n.qualifiedName.slice(0, Math.max(0, n.qualifiedName.lastIndexOf('::'))).split(/::|\./).pop() === decl.name), kind)[0];
+  const cached = orders.get(owners);
+  if (cached) {
+    for (const decl of cached) {
+      const method = lookup(decl);
+      if (method) return method;
+    }
+    return null;
+  }
+  const order: Node[] = [];
   const seen = new Set<string>(classes.map((c) => c.id));
   let frontier = classes;
   for (let depth = 0; depth < 5 && frontier.length > 0; depth++) {
@@ -26419,15 +26453,16 @@ function findInheritedClassMethod(classes: Node[], name: string, context: Resolu
         for (const decl of candidates) {
           if (decl.language !== cls.language || !isMethodOwnerKind(decl) || seen.has(decl.id)) continue;
           seen.add(decl.id);
-          const method = rubyMethodsOfKindFirst(fileMethodsNamed(decl.filePath, name, context).filter((n) =>
-            n.qualifiedName.slice(0, Math.max(0, n.qualifiedName.lastIndexOf('::'))).split(/::|\./).pop() === decl.name), kind)[0];
+          const method = lookup(decl);
           if (method) return method;
+          if (order.length < MAX_CACHED_ANCESTORS) order.push(decl);
           next.push(decl);
         }
       }
     }
     frontier = next;
   }
+  if (order.length < MAX_CACHED_ANCESTORS) orders.set(owners, order);
   return null;
 }
 
@@ -27293,7 +27328,6 @@ function jsBindingSites(name: string, file: JsScopeFile): JsBindingSite[] {
   const { code } = file;
   const own = bindingOffsetsOf(name, code, file);
   const lists = (file.lists ??= new Map());
-  const { decl, fn, param } = stickyBindingPatterns(name);
   const blockOf = (at: number) => {
     const scope = file.scopes[jsScopeAt(file, at)]!;
     return { from: scope.start, to: scope.end };
@@ -27303,6 +27337,7 @@ function jsBindingSites(name: string, file: JsScopeFile): JsBindingSite[] {
   const matched = new Set<number>();
   for (const at of own.varDecls) {
     if (at < resume) continue;
+    const { decl } = stickyBindingPatterns(name);
     decl.lastIndex = at;
     const m = decl.exec(code);
     if (!m) continue;
@@ -27331,11 +27366,10 @@ function jsBindingSites(name: string, file: JsScopeFile): JsBindingSite[] {
     sites.push({ ...blockOf(d.decl), at: d.at, kind: plain ? 'declaration' : 'other', decl: d.decl });
   }
   for (const at of own.fnDecls) {
+    const { fn } = stickyBindingPatterns(name);
     fn.lastIndex = at;
     if (fn.test(code)) sites.push({ ...blockOf(at), at, kind: 'function' });
   }
-  const n = escapeRegExp(name);
-  const paramName = new RegExp(`(?:^\\(|,)\\s*${PARAM_MODIFIERS}(?:\\.\\.\\.)?(${n})(?![\\w$])`);
   let tried = -1;
   for (let at = code.indexOf(name); at !== -1; at = code.indexOf(name, at + 1)) {
     // A whole name, and no member's (`el.root`), though a rest parameter's (`...root`) is one.
@@ -27353,10 +27387,13 @@ function jsBindingSites(name: string, file: JsScopeFile): JsBindingSite[] {
     if (open === tried) continue;
     tried = open;
     if (!mayOpenParameterList(code, open, lists)) continue;
+    const { param } = stickyBindingPatterns(name);
     param.lastIndex = open;
     const m = param.exec(code);
     if (!m) continue;
     const end = open + m[0].length;
+    const n = escapeRegExp(name);
+    const paramName = new RegExp(`(?:^\\(|,)\\s*${PARAM_MODIFIERS}(?:\\.\\.\\.)?(${n})(?![\\w$])`);
     const written = paramName.exec(m[0]);
     sites.push({
       ...(code[end - 1] === '{' ? { from: end - 1, to: jsBlockEnd(code, end) } : { from: end, to: jsBodyEnd(code, end) }),

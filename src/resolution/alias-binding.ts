@@ -131,6 +131,7 @@ export function extractLocalExportAliases(content: string): Array<{ exportedName
       }
     }
   }
+  if (!content.includes('exports')) return out;
   // CommonJS: `exports.setCharset = function setCharset(…)`, `module.exports.x = impl`,
   // and a named class expression, `exports.Router = class Router {…}` (#2499).
   const memberRe = /^[ \t]*(?:module\.)?exports\.([A-Za-z_$][\w$]*)\s*=\s*(?:(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(|class\s+(?!extends\b)([A-Za-z_$][\w$]*)|([A-Za-z_$][\w$]*)\s*;?[ \t]*$)/gm;

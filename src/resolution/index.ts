@@ -3058,7 +3058,10 @@ export class ReferenceResolver {
     };
     const startBeforeFirstBatch = parallel ? poolStartBeforeFirstBatch(total, parallel.shareFrameworks === true) : null;
     if (startBeforeFirstBatch) {
-      pool = createPool(Date.now(), startBeforeFirstBatch === 'up-front' ? 'ref-count' : 'near-gate');
+      // A fourth cold resolver duplicates file scans before a near-gate run can amortize it.
+      pool = startBeforeFirstBatch === 'near-gate'
+        ? createPool(Date.now(), 'near-gate', 3)
+        : createPool(Date.now(), 'ref-count');
       if (pool && startBeforeFirstBatch === 'up-front') await poolStartSettled(pool.ready());
     }
     // Adaptive engagement bar (see the batch-loop hook): projected remaining

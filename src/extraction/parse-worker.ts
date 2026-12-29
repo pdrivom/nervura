@@ -12,7 +12,7 @@ import { enableWorkerCache } from '../compile-cache';
 enableWorkerCache();
 
 import { parentPort } from 'worker_threads';
-import { detectLanguage, loadGrammarsForLanguages, resetParser } from './grammars';
+import { detectLanguage, isFileLevelOnlyLanguage, loadGrammarsForLanguages, resetParser } from './grammars';
 import { tryKernelExtractRaw } from './kernel';
 import { commonJsRequireRefs } from './commonjs-requires';
 import { frameworks } from './lazy-frameworks';
@@ -117,12 +117,21 @@ parentPort!.on('message', async (msg: { type: string; id?: number; filePath?: st
         }
       }
       if (!result) {
-        if (loadFallback) {
-          await loadFallback();
-          loadFallback = undefined;
-        }
         const { extractFromSource } = await import('./tree-sitter');
-        result = extractFromSource(filePath!, content!, language, frameworkNames);
+        const extract = () => extractFromSource(filePath!, content!, language, frameworkNames);
+        // Script blocks try the native parser first. A missing grammar is
+        // forwarded by foldScriptResult, so retry the entire file on fallback.
+        if (loadFallback && (language === 'vue' || language === 'svelte' || language === 'astro' || isFileLevelOnlyLanguage(language))) {
+          result = extract();
+          if (result.errors.some(error => error.code === 'parser_error')) result = undefined;
+        }
+        if (!result) {
+          if (loadFallback) {
+            await loadFallback();
+            loadFallback = undefined;
+          }
+          result = extract();
+        }
       }
 
       // Periodic parser reset to reclaim WASM heap memory

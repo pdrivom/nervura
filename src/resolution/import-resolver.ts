@@ -2923,6 +2923,9 @@ export function extractReExports(content: string, language: Language): ReExport[
   }
   const out: ReExport[] = [];
 
+  // A slash can start a comment between any two tokens of the export.
+  if (!/export\s*(?:type\s*)?[{*/]/.test(content) || !content.includes('from')) return out;
+
   // Pre-strip block comments + line comments so a commented-out
   // `// export { x } from '...'` doesn't produce a phantom edge.
   // (Template literals are still a possible source of false positives;

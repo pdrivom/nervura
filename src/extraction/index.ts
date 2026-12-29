@@ -2687,40 +2687,6 @@ export class ExtractionOrchestrator {
       return { filesSkippedUnsupported: total, topUnsupportedExtensions: top };
     };
 
-
-    // Overlap Git status with discovery, but finish it before reading source.
-    await beforeReads;
-
-    // A re-index over an existing DB skips unchanged-hash files at the store,
-    // which would preserve wiped zero-node rows (#1541) — drop them first so
-    // this run stores their files fresh. No-op on a fresh DB.
-    this.healZeroNodeRows();
-
-    // Detect frameworks once per indexAll run using the scanned file list.
-    // Names are passed to each parse call so framework-specific extractors
-    // (route nodes, middleware, etc.) run after the tree-sitter pass.
-    // Framework detection is reset each run so adding e.g. requirements.txt
-    // between runs is picked up without restarting the process. It reads
-    // everything afresh: no sync has told this process what changed on disk.
-    this.detectedFrameworkNames = null;
-    this.detectionReads.clear();
-    const tFw = Date.now();
-    const frameworkNames = this.ensureDetectedFrameworks(files);
-    if (process.env.CODEGRAPH_SYNTH_TIMINGS) console.error(`[phase-timing] framework-detect: ${Date.now() - tFw}ms`);
-
-    if (signal?.aborted) {
-      return {
-        success: false,
-        filesIndexed: 0,
-        filesSkipped: 0,
-        filesErrored: 0,
-        nodesCreated: 0,
-        edgesCreated: 0,
-        errors: [{ message: 'Aborted', severity: 'error' }],
-        durationMs: Date.now() - startTime,
-      };
-    }
-
     // Phase 2: Parse files in a worker thread (keeps main thread unblocked for UI)
     const total = files.length;
     let processed = 0;
@@ -2781,6 +2747,46 @@ export class ExtractionOrchestrator {
     } else {
       // In-process fallback: load grammars locally and parse on the main thread.
       await loadGrammarsForLanguages(neededLanguages);
+    }
+
+    let frameworkNames: string[];
+    try {
+      // Parser boot needs only file names. Wait for Git before reading project sources.
+      await beforeReads;
+
+      // A re-index over an existing DB skips unchanged-hash files at the store,
+      // which would preserve wiped zero-node rows (#1541) — drop them first so
+      // this run stores their files fresh. No-op on a fresh DB.
+      this.healZeroNodeRows();
+
+      // Detect frameworks once per indexAll run using the scanned file list.
+      // Names are passed to each parse call so framework-specific extractors
+      // (route nodes, middleware, etc.) run after the tree-sitter pass.
+      // Framework detection is reset each run so adding e.g. requirements.txt
+      // between runs is picked up without restarting the process. It reads
+      // everything afresh: no sync has told this process what changed on disk.
+      this.detectedFrameworkNames = null;
+      this.detectionReads.clear();
+      const tFw = Date.now();
+      frameworkNames = this.ensureDetectedFrameworks(files);
+      if (process.env.CODEGRAPH_SYNTH_TIMINGS) console.error(`[phase-timing] framework-detect: ${Date.now() - tFw}ms`);
+    } catch (error) {
+      await pool?.destroy();
+      throw error;
+    }
+
+    if (signal?.aborted) {
+      await pool?.destroy();
+      return {
+        success: false,
+        filesIndexed: 0,
+        filesSkipped: 0,
+        filesErrored: 0,
+        nodesCreated: 0,
+        edgesCreated: 0,
+        errors: [{ message: 'Aborted', severity: 'error' }],
+        durationMs: Date.now() - startTime,
+      };
     }
 
     // Dedicated store writer thread (fresh DB only — see the parameter doc).

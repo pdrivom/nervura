@@ -194,6 +194,13 @@ describe('ParseWorkerPool', () => {
     await big.destroy();
   });
 
+  it('leaves room to grow on a medium project', async () => {
+    const { pool } = makePool(8, () => ({ result: result() }), { expectedParses: 500 });
+    pool.prewarm();
+    expect(pool.liveWorkers).toBe(5);
+    await pool.destroy();
+  });
+
   it('prewarms the whole pool when the run gave no count', async () => {
     const { pool } = makePool(8, () => ({ result: result() }));
     pool.prewarm();

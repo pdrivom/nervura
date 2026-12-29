@@ -22,6 +22,12 @@ const bindings = (source: string) =>
   extractImportMappings('src/a.ts', source, 'typescript').map((m) => `${m.localName}<${m.exportedName}${m.isNamespace ? ' ns' : ''}`);
 
 describe('import mappings and TypeScript type modifiers', () => {
+  it('keeps re-exports separated by comments', () => {
+    expect(extractReExports("export/**/type/**/ * from './x'", 'typescript')).toEqual([
+      { kind: 'wildcard', source: './x' },
+    ]);
+  });
+
   it('a type-only import binds its names, never `type`', () => {
     expect(bindings(`import type { enumUtil } from './helpers/enumUtil.js';\n`)).toEqual(['enumUtil<enumUtil']);
     expect(bindings(`import type * as z from './z';\n`)).toEqual(['z<* ns']);

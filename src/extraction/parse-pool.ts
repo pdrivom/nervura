@@ -63,7 +63,7 @@ const MAX_PARSE_POOL_SIZE = 16;
 /** Parses a worker performs before it's recycled to reclaim WASM heap. */
 const DEFAULT_RECYCLE_INTERVAL = 250;
 /** Time an average file takes to parse, in ms, until a run has measured its own. */
-const TYPICAL_PARSE_MS = 3.5;
+const TYPICAL_PARSE_MS = 1.7;
 /** Parses to measure before trusting them. A worker's first isn't measured: it runs cold. */
 const PARSES_TO_MEASURE = 8;
 /**
