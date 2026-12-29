@@ -40,6 +40,7 @@ import { gateTypeParameter, clearTypeParameterMemos } from './type-parameters';
 import { gateDartLocal, clearDartLocalScopeMemos } from './dart-local-scope';
 import { preferPythonImplementation, clearPythonOverloadMemos } from './python-overloads';
 import { clearCppTypeAliasMemos } from './cpp-type-aliases';
+import { createSymbolIndex, lookupSymbol, recordSymbol } from './symbol-index';
 import { adoptProjectScans, readProjectScans, type ProjectScans } from './project-scans';
 import { clearCppIncluderMemos } from './cpp-includers';
 import { clearCMacroRenames } from './c-macro-renames';
@@ -499,6 +500,7 @@ export class ReferenceResolver {
   private namedInFile = new WeakMap<Node[], Map<string, Node[]>>();
   /** How often each file outside nodeCache was asked for a name's nodes since the caches were cleared. */
   private namedLookups = new Map<string, number>();
+  private symbols?: ProjectScans['symbols'];
   private sources?: ProjectScans['sources'];
   private fileCache: LRUCache<string, string | null>; // per-file content cache
   private importMappingCache: LRUCache<string, ImportMapping[]>;
@@ -807,7 +809,8 @@ export class ReferenceResolver {
    * multi-million-node index the DISTINCT scan is a solid multi-second block
    * (measured up to 28s inside `codegraph sync` on the Linux kernel index),
    * long enough to matter to the #850 watchdog on slower hardware. Same
-   * result, same memory — only the event loop keeps turning.
+   * names. A bounded fresh index can also locate cached declarations
+   * after framework passes have finished rewriting nodes.
    */
   async warmCachesYielding(onYield: MaybeYield): Promise<void> {
     if (this.cachesWarmed) return;
@@ -816,9 +819,26 @@ export class ReferenceResolver {
 
     const names = new Set<string>();
     let scanned = 0;
-    for (const name of this.queries.iterateNodeNames()) {
-      names.add(name);
-      if ((++scanned & 8191) === 0) await onYield();
+    const index = this.sources && createSymbolIndex(this.queries.getNodeAndEdgeCount().nodes);
+    if (index) {
+      const files = new Map<string, number>();
+      for (const [name, qualified, path] of this.queries.iterateSymbolKeys()) {
+        let file = files.get(path);
+        if (!file) {
+          file = index.files.push(path);
+          files.set(path, file);
+        }
+        names.add(name);
+        recordSymbol(index.names, name, file);
+        recordSymbol(index.qualified, qualified, file);
+        if ((++scanned & 8191) === 0) await onYield();
+      }
+      this.symbols = index;
+    } else {
+      for (const name of this.queries.iterateNodeNames()) {
+        names.add(name);
+        if ((++scanned & 8191) === 0) await onYield();
+      }
     }
     this.knownNames = names;
 
@@ -833,6 +853,7 @@ export class ReferenceResolver {
   /** Take another thread's reads of the whole project instead of making them here. */
   adoptProjectScans(scans: ProjectScans): void {
     this.sources = scans.sources;
+    this.symbols = scans.symbols;
     adoptProjectScans(this.context, scans, this.fileExistsMemo);
   }
 
@@ -916,6 +937,7 @@ export class ReferenceResolver {
     this.phpWebRoots = null;
     this.installedNames.clear();
     this.knownNames = null;
+    this.symbols = undefined;
     this.knownLowerNames = null;
     this.knownFiles = null;
     this.goModules = null;
@@ -1122,7 +1144,8 @@ export class ReferenceResolver {
         if (cached !== undefined) return cached;
         // Over half the names asked for are no node's: the loaded set answers those.
         if (this.knownNames !== null && !this.knownNames.has(name)) return [];
-        const result = withoutObjectDataMembers(this.queries.getNodesByName(name));
+        const result = (this.symbols && lookupSymbol(this.symbols, name, 'name', path => this.nodeCache.get(path)))
+          ?? withoutObjectDataMembers(this.queries.getNodesByName(name));
         this.nameCache.set(name, result);
         return result;
       },
@@ -1191,7 +1214,8 @@ export class ReferenceResolver {
       getNodesByQualifiedName: (qualifiedName: string) => {
         const cached = this.qualifiedNameCache.get(qualifiedName);
         if (cached !== undefined) return cached;
-        const result = withoutObjectDataMembers(this.queries.getNodesByQualifiedNameExact(qualifiedName));
+        const result = (this.symbols && lookupSymbol(this.symbols, qualifiedName, 'qualifiedName', path => this.nodeCache.get(path)))
+          ?? withoutObjectDataMembers(this.queries.getNodesByQualifiedNameExact(qualifiedName));
         this.qualifiedNameCache.set(qualifiedName, result);
         return result;
       },
@@ -3042,7 +3066,8 @@ export class ReferenceResolver {
         const scans = this.projectScans();
         if (process.env.CODEGRAPH_SYNTH_TIMINGS) console.error(`[pool-timing] project scans: ${scans.cpp ? 'shared' : 'none'}`);
         if (this.sources) scans.sources = this.sources;
-        if (scans.cpp || scans.sources) p.shareScans(scans);
+        if (this.symbols) scans.symbols = this.symbols;
+        if (scans.cpp || scans.sources || scans.symbols) p.shareScans(scans);
       }
       p?.ready().then(
         () => {

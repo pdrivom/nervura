@@ -1053,6 +1053,19 @@ function pythonTopLevelAs(code: string, from: number, to: number): number {
   return at;
 }
 
+/** A module alias and a shadow check ask about the same function-local bindings. */
+function pythonLocalNameBindings(scope: Node, name: string, context: ResolutionContext): PythonBinding[] {
+  return pythonNameScan(context, `scope-bindings\0${scope.id}\0${name}`, () => {
+    const lines = pythonMemberLines(scope.filePath, context);
+    const statements = pythonStatementStarts(scope.filePath, context);
+    const bindings: PythonBinding[] = [];
+    for (const i of pythonOwnLines(scope, scope.filePath, context)) {
+      for (const binding of pythonLineBindings(lines, i, statements, name)) bindings.push(binding);
+    }
+    return bindings;
+  });
+}
+
 /**
  * Whether `name`, read at the ref, is bound by the calling function or one that
  * encloses it (parameter, assignment, loop, `as`, lambda, import) rather than
@@ -1066,7 +1079,7 @@ function pythonBindsLocally(name: string, ref: UnresolvedRef, context: Resolutio
   const scopes = pythonScopesAround(ref, context);
   for (const scope of scopes) {
     const own = pythonOwnLines(scope, ref.filePath, context);
-    const bindings = own.flatMap(i => pythonLineBindings(lines, i, statements, name));
+    const bindings = pythonLocalNameBindings(scope, name, context);
     if (bindings.some(b => b.kind === 'global')) return false;
     const def = own.find(i => /^\s*(?:async\s+)?def\b/.test(lines[i]!));
     let header = scope.signature ?? '';
@@ -1087,11 +1100,9 @@ function pythonBindsLocally(name: string, ref: UnresolvedRef, context: Resolutio
  */
 export function pythonFunctionModuleAlias(name: string, ref: UnresolvedRef, context: ResolutionContext): string | null {
   if (ref.language !== 'python' || !/^\w+$/.test(name)) return null;
-  const lines = pythonMemberLines(ref.filePath, context);
-  const statements = pythonStatementStarts(ref.filePath, context);
   const scopes = pythonScopesAround(ref, context);
   for (const scope of scopes) {
-    const bindings = pythonOwnLines(scope, ref.filePath, context).flatMap(i => pythonLineBindings(lines, i, statements, name));
+    const bindings = pythonLocalNameBindings(scope, name, context);
     if (bindings.length === 0) continue;
     const modules = new Set(bindings.map(b => b.kind === 'import' && b.key.endsWith(':*') ? b.key.slice(0, -2) : ''));
     const [module] = modules;
@@ -26428,8 +26439,12 @@ function findInheritedClassMethod(classes: Node[], owners: string, name: string,
   // A miss visits the entire hierarchy. Reuse its breadth-first order for other names.
   let orders = ANCESTOR_ORDER.get(context);
   if (!orders) ANCESTOR_ORDER.set(context, (orders = new Map()));
-  const lookup = (decl: Node) => rubyMethodsOfKindFirst(fileMethodsNamed(decl.filePath, name, context).filter((n) =>
-    n.qualifiedName.slice(0, Math.max(0, n.qualifiedName.lastIndexOf('::'))).split(/::|\./).pop() === decl.name), kind)[0];
+  const lookup = (decl: Node) => {
+    const candidates = fileMethodsNamed(decl.filePath, name, context);
+    const belongs = (n: Node) =>
+      n.qualifiedName.slice(0, Math.max(0, n.qualifiedName.lastIndexOf('::'))).split(/::|\./).pop() === decl.name;
+    return kind ? rubyMethodsOfKindFirst(candidates.filter(belongs), kind)[0] : candidates.find(belongs);
+  };
   const cached = orders.get(owners);
   if (cached) {
     for (const decl of cached) {
@@ -27196,6 +27211,7 @@ interface JsScopeFile extends LocalBindingSites {
   callees?: Map<number, { callee: Node; index: number } | null>;
   /** Per name, what every `const`/`let`/`var` of the file declares (jsDeclaredNames), read when first asked. */
   declared?: Map<string, JsDeclaredName[]>;
+  castNames?: Set<string>;
 }
 
 /**
@@ -29177,6 +29193,17 @@ function jsCastValueType(rest: string): string | null {
 function jsCastLocalReading(name: string, ref: UnresolvedRef, context: ResolutionContext): JsBindingReading | null {
   const file = jsScopeFile(ref.filePath, context);
   if (!file) return null;
+  // Most receivers have no cast anywhere. Only resolve shadowing for actual candidates.
+  if (!file.castNames) {
+    file.castNames = new Set();
+    if (/\sas\s+[A-Z]/.test(file.code)) {
+      for (const match of file.code.matchAll(/(?<![\w$])([A-Za-z_$][\w$]*)\s*=/g)) {
+        const eq = match.index! + match[0].length - 1;
+        if (jsCastValueType(file.code.slice(eq, eq + 400))) file.castNames.add(match[1]!);
+      }
+    }
+  }
+  if (!file.castNames.has(name)) return null;
   const site = jsBindingAt(name, file, (file.lineStarts[ref.line - 1] ?? file.code.length) + ref.column);
   if (!site || site.kind !== 'declaration') return null;
   JS_DECLARATION_HEAD.lastIndex = site.at;
@@ -37778,7 +37805,7 @@ function findOwnMethod(nodesInFile: Node[], classNode: Node, methodName: string,
  * class's ancestors are the declarations that file runs with.
  */
 function classStrategyMethod(classNode: Node, methodName: string, context: ResolutionContext, kind?: RubyMethodKind, from?: string): Node | undefined {
-  const own = findOwnMethod(context.getNodesInFile(classNode.filePath), classNode, methodName, kind);
+  const own = findOwnMethod(fileMethodsNamed(classNode.filePath, methodName, context), classNode, methodName, kind);
   if (own) return own;
   if (classNode.language === 'ruby') return rubyAncestorMethod(classNode.qualifiedName, methodName, context, kind, from) ?? undefined;
   if (classNode.language === 'php') return phpAncestorMethod(classNode, methodName, context) ?? undefined;

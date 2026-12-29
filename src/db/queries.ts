@@ -5226,6 +5226,12 @@ export class QueryBuilder {
     return this.stmts.getCppIncludeNodes.all() as Array<Pick<Node, 'id' | 'name' | 'filePath' | 'language' | 'startLine' | 'startColumn'>>;
   }
 
+  *iterateSymbolKeys(): IterableIterator<[string, string, string]> {
+    const stmt = this.db.prepare('SELECT name, qualified_name, file_path FROM nodes');
+    if (stmt.rowsAsArrays()) yield* stmt.iterate();
+    else for (const row of stmt.iterate()) yield [row.name, row.qualified_name, row.file_path];
+  }
+
   /**
    * Stream the distinct node names one row at a time — the incremental
    * counterpart to {@link getAllNodeNames} for callers that need to yield

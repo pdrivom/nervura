@@ -21,6 +21,7 @@ import { adoptCppNamespaceScans, cppNamespaceScans, cppScannedFileCount, type Cp
 import type { ResolutionContext } from './types';
 
 export interface ProjectScans {
+  symbols?: import('./symbol-index').SymbolIndex;
   sources?: Map<string, Uint8Array>;
   cpp?: {
     namespaces: CppNamespaceScans;
