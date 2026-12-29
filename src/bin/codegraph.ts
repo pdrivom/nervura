@@ -44,7 +44,8 @@ import { requestedViewerCommand, viewerEnabled } from './viewer-gate';
 // Persist V8 compile artifacts across runs. Every invocation — and every worker
 // thread, which re-requires the whole extraction module graph — skips
 // recompiling unchanged sources.
-import '../compile-cache';
+import { enableWorkerCache } from '../compile-cache';
+enableWorkerCache();
 
 import { Command } from 'commander';
 import * as path from 'path';

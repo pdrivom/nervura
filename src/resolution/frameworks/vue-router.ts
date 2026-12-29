@@ -104,6 +104,11 @@ const VUE_ROUTER_IMPORT = /\bfrom\s*['"]vue-router['"]/;
 /** A file in a `router/` or `routes/` directory, or named `router.js` / `routes.ts`. */
 const ROUTE_FILE_PATH = /(?:^|\/)(?:router|routes)(?:\/|\.[cm]?[jt]s$)/;
 
+function isRouteFile(filePath: string, content: string): boolean {
+  return ROUTER_FACTORY.test(content) || ROUTES_ARRAY.test(content) || VUE_ROUTER_IMPORT.test(content) || ROUTE_FILE_PATH.test(filePath);
+}
+
+
 /**
  * Where a routes table starts: a `routes: [` field, or a declaration named
  * for what it holds — `export const constantRoutes = [`, `const routes:
@@ -134,8 +139,7 @@ const TABLE_OPENERS = /\broutes\s*[:=]\s*\[|\b(?:const|let|var)\s+(?:[A-Za-z_$][
  * `vue-router`, or lives in a `router/` directory.
  */
 export function parseVueRoutes(content: string, filePath = ''): VueRouteEntry[] {
-  const routeFile = ROUTER_FACTORY.test(content) || ROUTES_ARRAY.test(content) || VUE_ROUTER_IMPORT.test(content) || ROUTE_FILE_PATH.test(filePath);
-  if (!routeFile) return [];
+  if (!isRouteFile(filePath, content)) return [];
   const safe = stripCommentsForRegex(content, 'typescript');
   const out: VueRouteEntry[] = [];
   const seen = new Set<string>();
@@ -405,6 +409,7 @@ function fileBySuffix(spec: string, fromFile: string, context: ResolutionContext
 
 export const vueRouterResolver: FrameworkResolver = {
   name: 'vue-router',
+  mayExtract: isRouteFile,
   languages: [...ROUTE_LANGUAGES],
   appDependencies: ['vue-router', 'nuxt', 'nuxt3'],
 

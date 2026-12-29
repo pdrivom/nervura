@@ -6,6 +6,7 @@
  */
 
 import * as fs from 'fs';
+import { enableWorkerCache, flushWorkerCache } from './compile-cache';
 import * as path from 'path';
 import {
   Node,
@@ -483,6 +484,10 @@ export class CodeGraph {
     // Create directory structure
     createDirectory(resolvedRoot);
 
+    // Fresh CLI and API installs now have a private home. Let parser and
+    // resolver workers reuse the engine bytecode compiled by this thread.
+    if (options.index) enableWorkerCache();
+
     // Initialize database
     const dbPath = getDatabasePath(resolvedRoot);
     const db = DatabaseConnection.initialize(dbPath);
@@ -492,6 +497,7 @@ export class CodeGraph {
 
     // Run initial indexing if requested
     if (options.index) {
+      flushWorkerCache();
       await instance.indexAll({ onProgress: options.onProgress });
     }
 

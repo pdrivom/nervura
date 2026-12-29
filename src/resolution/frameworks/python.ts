@@ -61,6 +61,9 @@ export const djangoResolver: FrameworkResolver = {
     return name === '_iterable_class' || name.endsWith('.urls');
   },
 
+  mayExtract: (file, content) => file.endsWith('.py') &&
+    (content.includes('path') || content.includes('url') || content.includes('.register')),
+
   extract(filePath, content) {
     if (!filePath.endsWith('.py')) return { nodes: [], references: [] };
 

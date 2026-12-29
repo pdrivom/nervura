@@ -15,7 +15,8 @@
  */
 
 // Compile cache FIRST — same worker-boot rationale as parse-worker.ts.
-import '../compile-cache';
+import { enableWorkerCache } from '../compile-cache';
+enableWorkerCache();
 
 import { parentPort, threadId } from 'worker_threads';
 import { createDatabase, SqliteDatabase } from '../db/sqlite-adapter';
@@ -58,7 +59,7 @@ port.on('message', (msg: InMessage) => {
         db.pragma('cache_size = -32000');
         const tDb = Date.now();
         queries = new QueryBuilder(db);
-        resolver = new ReferenceResolver(msg.projectRoot, queries);
+        resolver = new ReferenceResolver(msg.projectRoot, queries, { worker: true });
         resolver.initialize(msg.frameworks);
         if (process.env.CODEGRAPH_SYNTH_TIMINGS) console.error(`[pool-timing] worker open: db=${tDb - tOpen}ms init=${Date.now() - tDb}ms`);
         port.postMessage({ type: 'ready' });

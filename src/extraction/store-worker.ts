@@ -22,7 +22,8 @@
  */
 
 // Compile cache FIRST — same worker-boot rationale as parse-worker.ts.
-import '../compile-cache';
+import { enableWorkerCache } from '../compile-cache';
+enableWorkerCache();
 
 import { parentPort } from 'worker_threads';
 import { QueryBuilder } from '../db/queries';

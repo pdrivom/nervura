@@ -784,7 +784,8 @@ from store.rows import (Row, Col)
   });
 
   describe('Framework Detection', () => {
-    it('should detect React framework', () => {
+    it('reads the file list once per detection pass and detects React', () => {
+      let reads = 0;
       const context: ResolutionContext = {
         getNodesInFile: () => [],
         getNodesByName: () => [],
@@ -800,11 +801,14 @@ from store.rows import (Row, Col)
           return null;
         },
         getProjectRoot: () => '/test',
-        getAllFiles: () => ['package.json', 'src/App.tsx'],
+        getAllFiles: () => { reads++; return ['package.json', 'src/App.tsx']; },
       };
 
       const frameworks = detectFrameworks(context);
       expect(frameworks.some((f) => f.name === 'react')).toBe(true);
+      expect(reads).toBe(1);
+      detectFrameworks(context);
+      expect(reads).toBe(2);
     });
 
     it('should detect Express framework', () => {

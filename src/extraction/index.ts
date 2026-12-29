@@ -9,7 +9,7 @@ import * as fsp from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
 import * as crypto from 'crypto';
-import { git, gitStatus, gitStatusAsync } from '../git';
+import { git, gitAsync, gitStatus, gitStatusAsync } from '../git';
 import {
   Language,
   FileRecord,
@@ -1464,6 +1464,8 @@ function isGitlinkEntry(entry: string): boolean {
   return entry.slice(2, 8) === '160000';
 }
 
+const untrackedArgs = ['ls-files', '-z', '-o', '--exclude-standard'];
+
 /**
  * Collect git-visible files (tracked + untracked, .gitignore-respected) from the
  * git repository rooted at `repoDir`, adding each to `files` with `prefix`
@@ -1483,7 +1485,7 @@ function isGitlinkEntry(entry: string): boolean {
  * found) is recorded in `embeddedRoots` so callers can exempt its files from the
  * parent's own gitignore rules.
  */
-function collectGitFiles(repoDir: string, prefix: string, files: Set<string>, embeddedRoots?: Set<string>, includeIgnored: Ignore | null = null, gitlinks?: string[]): void {
+function collectGitFiles(repoDir: string, prefix: string, files: Set<string>, embeddedRoots?: Set<string>, includeIgnored: Ignore | null = null, gitlinks?: string[], listing?: { tracked: string; untracked: string }): void {
   const gitOpts = { cwd: repoDir, encoding: 'utf-8' as const, timeout: 30000, maxBuffer: 50 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'] as ['pipe', 'pipe', 'pipe'], windowsHide: true };
 
   // Tracked files. --recurse-submodules pulls in files from active submodules,
@@ -1517,7 +1519,7 @@ function collectGitFiles(repoDir: string, prefix: string, files: Set<string>, em
   // `update-index --skip-worktree` hides local edits to a file that stays where
   // it is, so the disk decides.
   const gitlinkRels: string[] = [];
-  const tracked = lsFilesStaged(gitOpts);
+  const tracked = listing?.tracked ?? lsFilesStaged(gitOpts);
   for (const entry of tracked.split('\0')) {
     if (!entry) continue;
     const tab = entry.indexOf('\t');
@@ -1535,7 +1537,7 @@ function collectGitFiles(repoDir: string, prefix: string, files: Set<string>, em
   // Untracked files (submodules manage their own untracked state). Embedded git
   // repos surface here as a single "subdir/" entry that git refuses to descend
   // into — recurse into those as their own repos so their source gets indexed.
-  const untracked = git(['ls-files', '-z', '-o', '--exclude-standard'], gitOpts);
+  const untracked = listing?.untracked ?? git(untrackedArgs, gitOpts);
   for (const rel of untracked.split('\0')) {
     if (!rel) continue;
     if (rel.endsWith('/')) {
@@ -1641,12 +1643,12 @@ function gitRepoPrefix(dir: string): string {
  * embedded (nested, non-submodule) git repos. Returns null on failure
  * (non-git project) so callers can fall back to a filesystem walk.
  */
-function getGitVisibleFiles(rootDir: string, onManifestEvidence?: (evidence: ManifestEvidence) => void): Set<string> | null {
+function getGitVisibleFiles(rootDir: string, onManifestEvidence?: (evidence: ManifestEvidence) => void, listing?: { root: string; tracked: string; untracked: string }): Set<string> | null {
   try {
     // Check if the project directory is gitignored by a parent repo.
     // When rootDir lives inside a parent git repo that ignores it,
     // `git ls-files` returns nothing — fall back to filesystem walk.
-    const gitRoot = git(['rev-parse', '--show-toplevel'],
+    const gitRoot = listing?.root ?? git(['rev-parse', '--show-toplevel'],
       { cwd: rootDir, encoding: 'utf-8', timeout: 5000, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }
     ).trim();
 
@@ -1662,7 +1664,7 @@ function getGitVisibleFiles(rootDir: string, onManifestEvidence?: (evidence: Man
     const files = new Set<string>();
     const embeddedRoots = new Set<string>();
     const gitlinks: string[] = [];
-    collectGitFiles(rootDir, '', files, embeddedRoots, loadIncludeIgnoredMatcher(rootDir), gitlinks);
+    collectGitFiles(rootDir, '', files, embeddedRoots, loadIncludeIgnoredMatcher(rootDir), gitlinks, listing);
     // Apply built-in default ignores uniformly — to tracked files too, since
     // committing a dependency/build dir doesn't make it project code. A
     // `.gitignore` negation (e.g. `!vendor/`) is the explicit opt-in. (issue #407)
@@ -2016,7 +2018,22 @@ export async function scanDirectoryAsync(
   // Custom extension → language overrides from the project's codegraph.json.
   const overrides = loadExtensionOverrides(rootDir);
 
-  const gitFiles = getGitVisibleFiles(rootDir, onManifestEvidence);
+  // Submodule expansion and untracked paths require separate Git calls.
+  // Overlap them at the repository root. Older Git and nested projects
+  // retain the synchronous scan, including the fallback without recursion.
+  let listing;
+  if (fs.existsSync(path.join(rootDir, '.git'))) {
+    const opts = { cwd: rootDir, timeout: 30_000, maxBuffer: 50 * 1024 * 1024 };
+    try {
+      const [root, tracked, untracked] = await Promise.all([
+        gitAsync(['rev-parse', '--show-toplevel'], opts),
+        gitAsync(['ls-files', '-z', '-s', '-t', '--recurse-submodules'], opts),
+        gitAsync(untrackedArgs, opts),
+      ]);
+      listing = { root: root.trim(), tracked, untracked };
+    } catch { /* Retry with the compatibility path. */ }
+  }
+  const gitFiles = getGitVisibleFiles(rootDir, onManifestEvidence, listing);
   if (gitFiles) {
     const files: string[] = [];
     let count = 0;
@@ -2794,7 +2811,13 @@ export class ExtractionOrchestrator {
      */
     const parseFile = (filePath: string, content: string): Promise<ExtractionResult> => {
       const language = detectLanguage(filePath, content, overrides, this.rootDir);
-      const names = this.frameworksForFile(filePath, frameworkNames);
+      // Do not make every worker decode the native tables for a hook
+      // that cannot contribute a node or reference to this file.
+      const names = this.frameworksForFile(filePath, frameworkNames).filter(name => {
+        const fw = getFrameworkResolver(name);
+        return fw?.extract && (!fw.languages || fw.languages.includes(language))
+          && (fw.mayExtract?.(filePath, content) ?? true);
+      });
       if (!pool) return Promise.resolve(extractFromSource(filePath, content, language, names));
       return pool.requestParse({ filePath, content, language, frameworkNames: names });
     };

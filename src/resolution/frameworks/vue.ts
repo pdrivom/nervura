@@ -236,6 +236,8 @@ export const nuxtResolver: FrameworkResolver = {
     );
   },
 
+  mayExtract: file => /(?:^|\/)(?:pages|server\/api|middleware)\//.test(file.replace(/\\/g, '/')),
+
   extract(filePath: string, _content: string) {
     const nodes: Node[] = [];
     const references: UnresolvedRef[] = [];

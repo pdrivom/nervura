@@ -32,9 +32,9 @@ const gitEnv = () => ({ ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FET
  * equal to its committed form then reads as modified, and is hashed again.
  * Submodules are not entered: their filters are theirs, not listed here.
  */
-function statusArgs(args: string[], options: GitOptions): string[] {
+function statusArgs(args: string[], config: string): string[] {
   // Listed whole and matched here: git's own matching skips names its locale cannot read.
-  const names = git(['config', '-z', '--name-only', '--list'], options).split('\0');
+  const names = config.split('\0');
   const off = names.filter((name) => /^filter\..*\.(clean|process|required)$/s.test(name)).flatMap((name) => {
     // A filter `-c` cannot name would stay on: it ends the name at the first
     // `=`, and U+FFFD stands for bytes that were not UTF-8.
@@ -44,12 +44,18 @@ function statusArgs(args: string[], options: GitOptions): string[] {
   return [...off, 'status', '--ignore-submodules=dirty', ...args];
 }
 
+const filterConfig = ['config', '-z', '--name-only', '--list'];
+
 export function gitStatus(args: string[], options: GitOptions): string {
-  return git(statusArgs(args, options), options);
+  return git(statusArgs(args, git(filterConfig, options)), options);
 }
 
 export async function gitStatusAsync(args: string[], options: GitOptions): Promise<string> {
-  const argv = [...safeArgs, ...statusArgs(args, options)];
+  return gitAsync(statusArgs(args, await gitAsync(filterConfig, options)), options);
+}
+
+export function gitAsync(args: string[], options: GitOptions): Promise<string> {
+  const argv = [...safeArgs, ...args];
   return new Promise((resolve, reject) => {
     execFile('git', argv, {
       cwd: options.cwd, timeout: options.timeout, maxBuffer: options.maxBuffer,

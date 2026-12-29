@@ -160,8 +160,8 @@ function resolveCacheLimit(): number {
  * passes each read the whole project, one after another, so a cache that
  * counts files read every file from disk again for every pass once a project
  * had more files than it held. That resolver is dropped after the passes.
- * Every other one keeps the count alone: an index has one in each worker, and
- * a server keeps its own for as long as it runs.
+ * Index workers have a smaller text budget each. A long-lived server
+ * keeps the file count limit alone.
  */
 const SYNTHESIS_TEXT_PER_ENTRY = 12_800;
 
@@ -601,7 +601,7 @@ export class ReferenceResolver {
   // what they say now with what the index was resolved by (#2977).
   private moduleConfigFiles = new Set<string>();
 
-  constructor(projectRoot: string, queries: QueryBuilder, options: { forSynthesis?: boolean } = {}) {
+  constructor(projectRoot: string, queries: QueryBuilder, options: { forSynthesis?: boolean; worker?: boolean } = {}) {
     this.projectRoot = projectRoot;
     this.queries = queries;
 
@@ -612,7 +612,9 @@ export class ReferenceResolver {
     this.nodeCache = new LRUCache(limit);
     this.fileCache = new LRUCache(
       contentLimit,
-      options.forSynthesis ? { budget: limit * SYNTHESIS_TEXT_PER_ENTRY, of: (text) => text?.length ?? 0 } : undefined
+      options.forSynthesis || options.worker
+        ? { budget: limit * SYNTHESIS_TEXT_PER_ENTRY / (options.worker ? 4 : 1), of: (text) => text?.length ?? 0 }
+        : undefined
     );
     this.importMappingCache = new LRUCache(limit);
     this.reExportCache = new LRUCache(limit);
@@ -1025,9 +1027,15 @@ export class ReferenceResolver {
     }
   }
 
-  /**
-   * Create the resolution context
-   */
+  private loadFileNodes(filePath: string): Node[] {
+    const nodes = this.queries.getNodesByFile(filePath);
+    // References arrive in file order. The caller id is often already here.
+    for (const node of nodes) this.nodeByIdCache.set(node.id, node);
+    const visible = withoutObjectDataMembers(nodes);
+    this.nodeCache.set(filePath, visible);
+    return visible;
+  }
+
   private createContext(): ResolutionContext {
     return {
       // A C or C++ `#include` the import resolver can't place is linked by the
@@ -1058,10 +1066,7 @@ export class ReferenceResolver {
       isDeclaredPackage: (source, fromFile) => this.isDeclaredOutsidePackage(source, fromFile),
       isIndexedFile: (filePath) => this.isIndexedFile(filePath),
       getNodesInFile: (filePath: string) => {
-        if (!this.nodeCache.has(filePath)) {
-          this.nodeCache.set(filePath, withoutObjectDataMembers(this.queries.getNodesByFile(filePath)));
-        }
-        return this.nodeCache.get(filePath)!;
+        return this.nodeCache.get(filePath) ?? this.loadFileNodes(filePath);
       },
 
       fileHasExportedNode: (filePath: string) => {
@@ -1087,8 +1092,7 @@ export class ReferenceResolver {
             return withoutObjectDataMembers(this.queries.getNodesByFileAndName(filePath, name));
           }
           this.namedLookups.delete(filePath);
-          cached = withoutObjectDataMembers(this.queries.getNodesByFile(filePath));
-          this.nodeCache.set(filePath, cached);
+          cached = this.loadFileNodes(filePath);
         }
         let byName = this.namedInFile.get(cached);
         if (!byName) {

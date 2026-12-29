@@ -210,18 +210,23 @@ export async function readBoundedSource(file: string): Promise<BoundedSource> {
     const chunks: Buffer[] = [];
     let size = 0;
     while (size <= MAX_SOURCE_FILE_SIZE_BYTES) {
-      const chunk = Buffer.allocUnsafe(Math.min(READ_CHUNK_BYTES, MAX_SOURCE_FILE_SIZE_BYTES + 1 - size));
+      // Most files fit the first read. Keep growth bounded even on a short read.
+      const chunk = Buffer.allocUnsafe(Math.min(READ_CHUNK_BYTES, size ? MAX_SOURCE_FILE_SIZE_BYTES + 1 - size : stats.size + 1));
       const { bytesRead } = await handle.read(chunk, 0, chunk.length, size);
       if (!bytesRead) break;
       chunks.push(chunk.subarray(0, bytesRead));
       size += bytesRead;
+      if (size === stats.size) {
+        const after = await handle.stat();
+        if (after.size === size) return { stats: after, bytes: chunks.length === 1 ? chunks[0]! : Buffer.concat(chunks, size) };
+      }
     }
     stats = await handle.stat();
     if (size > MAX_SOURCE_FILE_SIZE_BYTES || stats.size > MAX_SOURCE_FILE_SIZE_BYTES) {
       stats.size = Math.max(size, stats.size);
       return { stats, bytes: null };
     }
-    return { stats, bytes: Buffer.concat(chunks, size) };
+    return { stats, bytes: chunks.length === 1 ? chunks[0]! : Buffer.concat(chunks, size) };
   } finally {
     await handle.close();
   }
@@ -240,18 +245,23 @@ export function readBoundedSourceSync(file: string): BoundedSource {
     const chunks: Buffer[] = [];
     let size = 0;
     while (size <= MAX_SOURCE_FILE_SIZE_BYTES) {
-      const chunk = Buffer.allocUnsafe(Math.min(READ_CHUNK_BYTES, MAX_SOURCE_FILE_SIZE_BYTES + 1 - size));
+      // Most files fit the first read. Keep growth bounded even on a short read.
+      const chunk = Buffer.allocUnsafe(Math.min(READ_CHUNK_BYTES, size ? MAX_SOURCE_FILE_SIZE_BYTES + 1 - size : stats.size + 1));
       const bytesRead = fs.readSync(fd, chunk, 0, chunk.length, size);
       if (!bytesRead) break;
       chunks.push(chunk.subarray(0, bytesRead));
       size += bytesRead;
+      if (size === stats.size) {
+        const after = fs.fstatSync(fd);
+        if (after.size === size) return { stats: after, bytes: chunks.length === 1 ? chunks[0]! : Buffer.concat(chunks, size) };
+      }
     }
     stats = fs.fstatSync(fd);
     if (size > MAX_SOURCE_FILE_SIZE_BYTES || stats.size > MAX_SOURCE_FILE_SIZE_BYTES) {
       stats.size = Math.max(size, stats.size);
       return { stats, bytes: null };
     }
-    return { stats, bytes: Buffer.concat(chunks, size) };
+    return { stats, bytes: chunks.length === 1 ? chunks[0]! : Buffer.concat(chunks, size) };
   } finally {
     fs.closeSync(fd);
   }

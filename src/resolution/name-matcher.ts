@@ -16024,6 +16024,7 @@ function jsNameBinding(own: JsFunctionCode, name: string): JsNameBinding {
   const words = JS_BINDING_NAME.test(name);
   const sites = words ? (own.sites ??= jsCodeWordSites(code)).get(name) : undefined;
   const binding: JsNameBinding = { ends: [], nexts: [], plain: Infinity, lists: words ? sites?.lists ?? [] : null, parameterLine: null };
+  if (words && !sites?.declared.length) return binding;
   const declaration = new RegExp(`\\b(?:const|let|var)\\s+${escapeRegExp(name)}(?![\\w$])`, words ? 'y' : 'g');
   const blanks = /\s*/y;
   /** Notes one declaration; true when it declares the name outright, and no later one matters. */
