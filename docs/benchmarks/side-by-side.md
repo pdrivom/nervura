@@ -83,18 +83,18 @@ Checkouts are Gin 83c3daf, Express 43fca52, Django bb4be85, Redis a69622c, ripgr
 
 ## Runtime size
 
-The local Apple silicon build at `ccd7e56b` measured **61.6 MB compressed** and **269.2 MB unpacked** before indexing a project. The installed directory occupied 273.3 MB on APFS. This build includes Node, the native parser, grammars, the viewer, a 6.4 MB English word vector table and production dependencies. An installation that keeps the download alongside the extracted runtime needs space for both.
+The local Apple silicon build at `e2411622` measured **61.6 MB compressed** and **269.2 MB unpacked** before indexing a project. The installed directory occupied 273.3 MB on APFS. This build includes Node, the native parser, grammars, the viewer, a 6.4 MB English word vector table and production dependencies. An installation that keeps the download alongside the extracted runtime needs space for both.
 
 We counted archive bytes, summed regular file sizes, then measured the extracted directory with `du -sk` (266,804 KiB). The bundle passed the version, native parser, TypeScript caller and uninstall checks in `scripts/smoke-bundle.sh`. This is a local test build. The [release assets](https://github.com/pdrivom/nervura/releases/latest) give the download sizes for published platforms. We did not compare the sizes of packages that require a separately installed runtime.
 
 ## Indexing and memory
 
-Each cell shows **index MB / build seconds / peak process MB**. MB means one million bytes. Nervura and SpannerCG show medians from three fresh builds on battery power. We reversed their order on the second pass. Other jobs shared this Mac. Other tools have one saved run per cell for context. A dash means no usable measurement. [Raw runs, including CPU seconds](indexing.csv).
+Each cell shows **index MB / build seconds / peak process MB**. MB means one million bytes. Nervura and SpannerCG show medians from three fresh builds on battery power. We reversed their order on the second pass. Sleep interrupted the first Go pair and third Svelte pair. We repeated both pairs in their original order and used only uninterrupted measurements. Other jobs shared this Mac. Other tools have one saved run per cell for context. A dash means no usable measurement. [Raw runs, including CPU seconds](indexing.csv).
 
 | Tool | Elk | Svelte | Excalidraw | Go src | Django |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| **Nervura** | 4.2 / 2.68 / 474 | 55.8 / 21.64 / 1082 | 32.4 / 13.89 / 1187 | 306.9 / 81.64 / 3849 | 96.4 / 45.30 / 1981 |
-| SpannerCG | 7.4 / 1.61 / 359 | 106.7 / 21.05 / 1385 | 75.7 / 12.79 / 1397 | 537.8 / 114.76 / 3399 | 167.3 / 24.14 / 2148 |
+| **Nervura** | 4.2 / 1.823 / 481 | 55.8 / 14.066 / 1135 | 32.4 / 8.114 / 1195 | 306.9 / 56.355 / 3968 | 96.4 / 25.318 / 2057 |
+| SpannerCG | 7.4 / 1.061 / 360 | 106.7 / 14.959 / 1369 | 75.7 / 6.891 / 1423 | 537.8 / 82.536 / 3497 | 167.3 / 20.575 / 2160 |
 | Graphify | 4.6 / 5.93 / 157 | 40.9 / 42.37 / 568 | 17.6 / 25.07 / 308 | — | 177.7 / 57.99 / 920 |
 | CodeGraph <!-- rebrand-keep --> | 8.1 / 2.98 / 492 | 113.4 / 18.75 / 1396 | 74.5 / 11.56 / 1452 | 614.2 / 106.06 / 3640 | 185.9 / 27.19 / 2572 |
 | Graphicle | 2.2 / 2.36 / 70 | 32.6 / 12.98 / 460 | 14.5 / 8.36 / 253 | — | 186.8 / 14.70 / 1442 |
@@ -105,9 +105,9 @@ Apple silicon, eight cores, Node 24.24.0 with --liftoff-only. Each tool started 
 
 For the three Node engines we measured the closed SQLite file. For other tools we counted output folders and isolated home files, including any reports and caches. Tools index different file sets and edge types. These are logical file sizes. The peak reported by macOS time -l is for the timed process, so workers and background services can be missed. We omit the codebase-memory-mcp launcher peak from this table because it does not represent the indexing service.
 
-**Nervura won one of five cold builds by median wall time.** It took 28.9% less time on Go. It took 2.8% longer on Svelte, 8.7% longer on Excalidraw, 66.8% longer on Elk and 87.7% longer on Django. The ordering changed across runs on Svelte, Excalidraw and Go. It used less CPU time on Go and less peak process memory on Svelte, Excalidraw and Django. Its indexes were 42–57% smaller. The tools produced different graphs. For example, Nervura recorded 17,565 nodes on Excalidraw and SpannerCG recorded 15,098. More nodes alone do not establish better accuracy. Graphify and Graphicle each exceeded ten minutes on Go.
+**Nervura had the lower median cold build time on two of five projects.** Go took 31.7% less time and won all three runs. Svelte took 6.0% less time and won two runs, with 0.9% more CPU time. Nervura took 17.7% longer on Excalidraw, 23.1% longer on Django and 71.8% longer on Elk. SpannerCG won every run on those three. It used less CPU time on Go and less peak process memory on Svelte, Excalidraw and Django. Its indexes were 42–57% smaller. The tools produced different graphs. For example, Nervura recorded 17,565 nodes on Excalidraw and SpannerCG recorded 15,098. More nodes alone do not establish better accuracy. Graphify and Graphicle each exceeded ten minutes on Go.
 
-Full builds overlap Git file discovery, defer WebAssembly loading in native parser workers and skip framework extraction when a file cannot contribute routes. On all five projects, the [sorted graph fingerprints](graph-parity.csv) from the first run matched the pre-optimization baseline. We hashed files, nodes, edges and unresolved references with the repository’s `scripts/dump-graph.mjs` after timing stopped. This checks for changes in graph content. The separate caller test checks accuracy against expected answers.
+Full builds overlap Git file discovery, defer WebAssembly loading in native parser workers and skip framework extraction when a file cannot contribute routes. Workers group references by file where possible and reuse inheritance lookups until a batch changes the relevant edges. All 67 retrieval replies matched the baseline text and token counts. On all five projects, the [sorted graph fingerprints](graph-parity.csv) from the first run matched the pre-optimization baseline. We hashed files, nodes, edges and unresolved references with the repository’s `scripts/dump-graph.mjs` after timing stopped. This checks for changes in graph content. The separate caller test checks accuracy against expected answers.
 
 ## Immediately after edits
 
