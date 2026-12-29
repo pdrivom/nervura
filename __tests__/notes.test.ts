@@ -575,3 +575,15 @@ it('uses related words to break ties without injecting a note on a synonym alone
   const policies = [...notes, { text: 'deployment rollback', id: 'release', date: '2026-12-29' }];
   expect(matchProjectNotes(policies, 'revert rollout').map(n => n.id)).toEqual(['release']);
 });
+
+it('matches two independent paraphrases in either order and prefers literal evidence', () => {
+  const notes = ['bicycle repair', 'car insurance', 'hotel booking', 'train station']
+    .map(text => ({ text, id: text, date: '2026-12-29' }));
+  for (const prompt of ['bike maintenance', 'maintenance bike']) {
+    expect(matchProjectNotes(notes, prompt).map(n => n.text)).toEqual(['bicycle repair']);
+  }
+  expect(matchProjectNotes(notes, 'bike')).toEqual([]);
+  expect(matchProjectNotes(notes, 'lunar eclipse')).toEqual([]);
+  const exact = { text: 'bike maintenance', id: 'exact', date: '2026-12-29' };
+  expect(matchProjectNotes([...notes, exact], exact.text)).toEqual([exact]);
+});
