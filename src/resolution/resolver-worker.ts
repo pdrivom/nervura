@@ -90,9 +90,12 @@ port.on('message', (msg: InMessage) => {
         break;
       }
       case 'resolve': {
-        if (!resolver) throw new Error('resolver-worker: resolve before open');
+        if (!resolver || !queries) throw new Error('resolver-worker: resolve before open');
         const tRes = Date.now();
-        const out = resolver.resolveListForAdmission(msg.refs, seenGeneration !== msg.edgeGeneration);
+        // One read snapshot per chunk avoids reopening the WAL for each lookup.
+        const current = resolver;
+        const out = queries.runInTransaction(() =>
+          current.resolveListForAdmission(msg.refs, seenGeneration !== msg.edgeGeneration));
         seenGeneration = msg.edgeGeneration;
         if (process.env.CODEGRAPH_SYNTH_TIMINGS) console.error(`[pool-timing] worker resolve: ${msg.refs.length} refs in ${Date.now() - tRes}ms`);
         port.postMessage({ type: 'result', id: msg.id, ...out });

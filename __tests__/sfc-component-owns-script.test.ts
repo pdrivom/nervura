@@ -7,7 +7,7 @@
  * Svelte page's `onMount(…)`); a module-level script's, and every import,
  * stays with the file.
  */
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { extractFromSource } from '../src/extraction';
 import { initGrammars, loadAllGrammars } from '../src/extraction/grammars';
 import type { ExtractionResult } from '../src/types';
@@ -98,4 +98,19 @@ const posts = await getCollection('blog');
     const bare = extractFromSource('src/pages/about.astro', `<p>about</p>\n`);
     expect(bare.nodes.map((n) => n.kind).sort()).toEqual(['component', 'file']);
   });
+});
+
+it.each(['vue', 'svelte', 'astro'])('keeps %s script ownership and line numbers on fallback', (ext) => {
+  const script = 'function load() { fetchData(); }\nload();';
+  const source = ext === 'astro' ? `---\n${script}\n---` : `<script lang="ts">\n${script}\n</script>`;
+  const read = () => extractFromSource(`src/Card.${ext}`, source).unresolvedReferences
+    .map(({ referenceName, fromNodeId, line, column }) => ({ referenceName, fromNodeId, line, column }));
+  const actual = read();
+  expect(actual).toContainEqual(expect.objectContaining({ referenceName: 'fetchData', line: 2 }));
+  vi.stubEnv('CODEGRAPH_KERNEL', '0');
+  try {
+    expect(read()).toEqual(actual);
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

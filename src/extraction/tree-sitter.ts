@@ -11071,7 +11071,7 @@ class ParseTimeoutError extends Error {
  * language and null when not routed or available or on a kernel error, and
  * by the wasm TreeSitterExtractor otherwise, the fallback either way.
  */
-function extractWithGrammar(filePath: string, source: string, language: Language): ExtractionResult {
+export function extractWithGrammar(filePath: string, source: string, language: Language): ExtractionResult {
   const kernelResult = tryKernelExtract(filePath, source, language);
   if (kernelResult) return kernelResult;
   // A kernel-deferred file already paid the (offset-preserving) preParse

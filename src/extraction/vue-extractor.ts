@@ -1,6 +1,6 @@
 import { Node, Edge, ExtractionResult, ExtractionError, UnresolvedReference, Language } from '../types';
 import { generateNodeId } from './tree-sitter-helpers';
-import { TreeSitterExtractor } from './tree-sitter';
+import { extractWithGrammar } from './tree-sitter';
 import { isLanguageSupported } from './grammars';
 import { foldScriptResult, sfcFileNode, sfcScriptLanguage, SFC_SCRIPT_ELEMENT, sfcBlockLineRanges } from './sfc-script';
 import { vueOptionsMembers } from './vue-options-api';
@@ -36,7 +36,7 @@ function kebabToPascal(name: string): string {
  *
  * Vue SFCs are multi-language (script + template + style). Rather than
  * parsing the full Vue grammar, we extract the <script> block content
- * and delegate it to the TypeScript/JavaScript TreeSitterExtractor.
+ * and delegate it to the TypeScript/JavaScript parser.
  *
  * Every .vue file produces a component node (Vue components are always importable).
  */
@@ -245,9 +245,6 @@ export class VueExtractor {
     return blocks;
   }
 
-  /**
-   * Process a script block by delegating to TreeSitterExtractor
-   */
   private processScriptBlock(
     block: { content: string; startLine: number; isSetup: boolean; language: Language },
     componentNodeId: string
@@ -263,9 +260,7 @@ export class VueExtractor {
       return;
     }
 
-    // Delegate to TreeSitterExtractor
-    const extractor = new TreeSitterExtractor(this.filePath, block.content, scriptLanguage);
-    const result = extractor.extract();
+    const result = extractWithGrammar(this.filePath, block.content, scriptLanguage);
 
     // An Options API component's functions — `methods`, `computed`, `watch`,
     // lifecycle hooks — are object-literal members the TS extractor leaves as
