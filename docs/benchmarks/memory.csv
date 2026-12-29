@@ -215,18 +215,18 @@ basic-memory 1.1.0,key,olive storage,P10354,1,1,67
 basic-memory 1.1.0,key,pepper supply,P10395,1,1,69
 basic-memory 1.1.0,key,radish courier,P10437,1,1,69
 basic-memory 1.1.0,key,thyme storage,P10479,1,1,69
-Nervura,synonym,Please review the avocado procurement logic.,P10020,1,15,449
+Nervura,synonym,Please review the avocado procurement logic.,P10020,1,18,524
 Nervura,synonym,Please review the celery messenger logic.,P10062,1,15,449
-Nervura,synonym,Please review the endive warehousing logic.,P10104,1,15,449
-Nervura,synonym,Please review the fennel procurement logic.,P10145,1,15,450
+Nervura,synonym,Please review the endive warehousing logic.,P10104,1,16,474
+Nervura,synonym,Please review the fennel procurement logic.,P10145,1,18,528
 Nervura,synonym,Please review the honey messenger logic.,P10187,1,15,449
-Nervura,synonym,Please review the jackfruit warehousing logic.,P10229,1,15,449
-Nervura,synonym,Please review the kiwi procurement logic.,P10270,1,15,449
+Nervura,synonym,Please review the jackfruit warehousing logic.,P10229,1,16,474
+Nervura,synonym,Please review the kiwi procurement logic.,P10270,1,18,524
 Nervura,synonym,Please review the mango messenger logic.,P10312,1,15,449
-Nervura,synonym,Please review the olive warehousing logic.,P10354,1,15,448
-Nervura,synonym,Please review the pepper procurement logic.,P10395,1,15,449
+Nervura,synonym,Please review the olive warehousing logic.,P10354,1,16,472
+Nervura,synonym,Please review the pepper procurement logic.,P10395,1,18,524
 Nervura,synonym,Please review the radish messenger logic.,P10437,1,15,449
-Nervura,synonym,Please review the thyme warehousing logic.,P10479,1,15,449
+Nervura,synonym,Please review the thyme warehousing logic.,P10479,1,15,474
 agentmemory 0.9.40,synonym,Please review the avocado procurement logic.,P10020,0,0,61
 agentmemory 0.9.40,synonym,Please review the celery messenger logic.,P10062,0,0,61
 agentmemory 0.9.40,synonym,Please review the endive warehousing logic.,P10104,0,0,61

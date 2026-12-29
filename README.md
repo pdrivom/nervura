@@ -168,24 +168,24 @@ For a closer comparison, keep only questions where **both** tools returned every
 | Compared with | Shared complete answers | Nervura tokens | Other tokens | Fewer tokens |
 | --- | ---: | ---: | ---: | ---: |
 | git grep -p | 20 | 5,012 | 16,957 | 70.4% |
-| Graphify | 30 | 9,763 | 11,695 | 16.5% |
-| SpannerCG, local | 12 | 2,888 | 60,663 | 95.2% |
+| Graphify | 30 | 8,511 | 11,695 | 27.2% |
+| SpannerCG, local | 12 | 2,656 | 60,663 | 95.6% |
 
-These are **tool reply tokens** measured locally. We checked names in the results. We did not grade agent answers or measure whole-session savings. On eight short questions both tools covered, Nervura used 6.1% more tokens than git grep. Graphify returned less text on the 12 sequence turns both covered.
+These are **tool reply tokens** measured locally. We checked names in the results. We did not grade agent answers or measure whole-session savings. On eight short questions both tools covered, Nervura used 7.5% more tokens than git grep. Graphify returned less text on the 12 sequence turns both covered.
 
 ### Does it remember the right lesson?
 
-Nervura found **12 of 12 policy IDs** among 500 notes with both exact questions and three supported word substitutions. On those same 12 reworded prompts, [MemPalace found 8 IDs and ai-memory and basic-memory each found 4](docs/benchmarks/side-by-side.md#how-the-same-500-notes-compare). Including session startup, Nervura used 449 tokens per case on average, **94.0% fewer** than loading all 7,425 tokens. Searching the exact two-word key took 15 tokens.
+Nervura found **12 of 12 policy IDs** among 500 notes with both exact and reworded prompts. The exact prompts averaged 449 tokens including session startup, **94.0% fewer** than reading all 7,425 tokens. Searching for the exact two-word key took 15 tokens. The [reworded prompts](docs/benchmarks/side-by-side.md#how-the-same-500-notes-compare) averaged 482.5 tokens and covered three substitutions.
 
-For example, “revert rollout” can retrieve “deployment rollback.” Related English terms count less than exact matches. One synonym alone cannot trigger recall. On a [broader test](docs/benchmarks/paraphrases.csv), the intended note ranked first for **16 of 20** paraphrases. All ten ambiguous or unrelated controls stayed silent. In a separate code test, Nervura returned all eight relevant function notes and flagged all three changed functions for review.
+On a [separate 500-note test](docs/benchmarks/paraphrases.csv), the intended note appeared in the **top five for 20 of 20 paraphrases** and **ranked first for 17**. All ten controls stayed silent. The matcher uses a 6.4 MB local English vector table and requires two cues for semantic recall. In a separate code test, Nervura returned all eight relevant function notes and flagged all three changed functions for review.
 
 ### How fast is it, and how much space does it use?
 
-The [local Apple silicon bundle](docs/benchmarks/side-by-side.md#runtime-size) measured 56.0 MB compressed and 262.8 MB unpacked. Each checkout adds its own index.
+The [local Apple silicon bundle](docs/benchmarks/side-by-side.md#runtime-size) measured 61.6 MB compressed and 269.2 MB unpacked. Each checkout adds its own index.
 
-Nervura’s indexes were **42–57% smaller than SpannerCG’s**. SpannerCG built all five faster. Nervura used less peak process memory on Svelte, Excalidraw and Django.
+Nervura’s indexes were **42–57% smaller than SpannerCG’s**. Nervura built Go in 66.41 seconds versus 95.95 seconds for SpannerCG. SpannerCG was faster on the other four repositories. Nervura used less peak process memory on Svelte, Excalidraw and Django. See [all three cold runs](docs/benchmarks/indexing.csv).
 
-After 15 caller renames in Express, Nervura returned the new caller on the first request every time. SpannerCG needed retries. Median [time to a current answer](docs/benchmarks/side-by-side.md#time-to-the-first-current-answer) was **245 ms for Nervura and 402 ms for SpannerCG** with 100 ms between retries.
+After caller renames in Express, Nervura returned the new caller on the first request in 7 of 15 cases. SpannerCG needed retries in all 15. Under heavy machine load, [13 Nervura and 14 SpannerCG answers](docs/benchmarks/side-by-side.md#time-to-the-first-current-answer) were current within eight seconds.
 
 [See all local comparisons](docs/benchmarks/side-by-side.md), including the [questions and misses](docs/benchmarks/retrieval.csv), [build measurements](docs/benchmarks/indexing.csv), [memory lookups](docs/benchmarks/memory.csv), [project maps](docs/benchmarks/code-map.md) and limits of each test.
 

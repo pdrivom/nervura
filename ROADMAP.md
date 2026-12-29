@@ -15,8 +15,8 @@ Use the [local comparisons](docs/benchmarks/side-by-side.md) to decide what to i
 
 1. **Caller coverage.** Check the additional file and caller pairs against source. Improve coverage of Rust test callers and Redis expiry flows. Keep uncertain references separate from confirmed calls.
 2. **Token efficiency.** Compare complete answers on the same questions. Improve repeated questions where Graphify returns less text. Keep text search available. Measure tool calls and whole-session input separately when agent runs are available.
-3. **Performance and size.** Reduce first-build time relative to SpannerCG and peak memory relative to Graphify. Track compressed download, installed runtime, project index, CPU and peak memory separately. Keep checking the first answer after edits.
-4. **Long-term memory.** Test unseen paraphrases beyond the English vocabulary, conflicting decisions, stale notes and handoffs between clients. Check whether an agent avoids a known mistake in at least seven of ten cases without being asked to save anything. Retrieving the right note alone cannot establish that.
+3. **Performance and size.** Close the cold indexing gaps on Elk, Svelte, Excalidraw and Django while preserving Go performance. Reduce peak memory relative to Graphify. Track compressed download, installed runtime, project index, CPU and peak memory separately. Keep checking the first answer after edits.
+4. **Long-term memory.** Improve first-place ranking on ambiguous prompts and test unseen paraphrases beyond the English vocabulary, conflicting decisions, stale notes and handoffs between clients. Check whether an agent avoids a known mistake in at least seven of ten cases without being asked to save anything. Retrieving the right note alone cannot establish that.
 5. **Windows.** The plugin launcher supports macOS and Linux. Add Windows coverage before shipping a Windows launcher.
 
 ## Open release work
