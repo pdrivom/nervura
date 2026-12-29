@@ -161,27 +161,31 @@ Recall does not run models, scan transcripts for import or run earlier commands.
 
 ### How much context does a caller lookup save?
 
-On 32 caller questions in Gin, Django and Redis, Nervura returned **416 of 432 expected caller names** in 8,807 tokens. Graphify returned 427 in 12,053 tokens. Only code-review-graph returned all 432, in 260,656 tokens.
+On 32 caller questions in Gin, Django and Redis, Nervura returned **432 of 432 expected caller names** in 10,646 tokens. Graphify returned 427 in 12,053 tokens. A stricter [file and caller check](docs/benchmarks/side-by-side.md#do-names-appear-beside-the-right-file) found 457 of 457 expected pairs for Nervura and 441 for Graphify. Both tools also returned names outside the reference set.
 
 For a closer comparison, keep only questions where **both** tools returned every expected name. Each row covers a different subset.
 
 | Compared with | Shared complete answers | Nervura tokens | Other tokens | Fewer tokens |
 | --- | ---: | ---: | ---: | ---: |
-| git grep -p | 20 | 4,627 | 16,957 | 72.7% |
-| Graphify | 27 | 7,171 | 10,101 | 29.0% |
-| SpannerCG, local | 11 | 1,978 | 56,112 | 96.5% |
+| git grep -p | 20 | 5,012 | 16,957 | 70.4% |
+| Graphify | 30 | 9,763 | 11,695 | 16.5% |
+| SpannerCG, local | 12 | 2,888 | 60,663 | 95.2% |
 
-These are **tool reply tokens** measured locally. We checked names in the results. We did not grade agent answers or measure whole-session savings. On eight short questions both tools covered, Nervura used 5.1% more tokens than git grep. Graphify returned less text on the 12 sequence turns both covered.
+These are **tool reply tokens** measured locally. We checked names in the results. We did not grade agent answers or measure whole-session savings. On eight short questions both tools covered, Nervura used 6.1% more tokens than git grep. Graphify returned less text on the 12 sequence turns both covered.
 
 ### Does it remember the right lesson?
 
-We gave Nervura 500 project notes, then asked about 12 policies. It supplied all 12 IDs in an average of **548 tokens per case**, including session startup. Loading every note took 7,425 tokens, so selective recall used **92.6% fewer**. When we replaced one word with a synonym, recall fell to **4 of 12**. Searching for the exact two-word key took just 15 tokens when we already knew it. In a separate code test, Nervura returned all eight relevant function notes and flagged all three changed functions for review.
+Nervura found **12 of 12 policy IDs** among 500 notes with both exact questions and three supported word substitutions. On those same 12 reworded prompts, [MemPalace found 8 IDs and ai-memory and basic-memory each found 4](docs/benchmarks/side-by-side.md#how-the-same-500-notes-compare). Including session startup, Nervura used 449 tokens per case on average, **94.0% fewer** than loading all 7,425 tokens. Searching the exact two-word key took 15 tokens.
 
-### What takes up space?
+For example, “revert rollout” can retrieve “deployment rollback.” Related English terms count less than exact matches. One synonym alone cannot trigger recall. On a [broader test](docs/benchmarks/paraphrases.csv), the intended note ranked first for **16 of 20** paraphrases. All ten ambiguous or unrelated controls stayed silent. In a separate code test, Nervura returned all eight relevant function notes and flagged all three changed functions for review.
 
-The [local Apple silicon bundle](docs/benchmarks/side-by-side.md#runtime-size) measured 56.0 MB compressed and 262.7 MB unpacked. Each checkout adds its own index.
+### How fast is it, and how much space does it use?
 
-Nervura’s indexes were **45–59% smaller than SpannerCG’s** across five checkouts. SpannerCG built all five faster. Graphify produced smaller indexes on Svelte and Excalidraw and used less peak process memory wherever it finished. In an Express edit test, Nervura and ripgrep both found all five new caller names immediately. Their median replies took 346 ms and 11 ms respectively.
+The [local Apple silicon bundle](docs/benchmarks/side-by-side.md#runtime-size) measured 56.0 MB compressed and 262.8 MB unpacked. Each checkout adds its own index.
+
+Nervura’s indexes were **42–57% smaller than SpannerCG’s**. SpannerCG built all five faster. Nervura used less peak process memory on Svelte, Excalidraw and Django.
+
+After 15 caller renames in Express, Nervura returned the new caller on the first request every time. SpannerCG needed retries. Median [time to a current answer](docs/benchmarks/side-by-side.md#time-to-the-first-current-answer) was **245 ms for Nervura and 402 ms for SpannerCG** with 100 ms between retries.
 
 [See all local comparisons](docs/benchmarks/side-by-side.md), including the [questions and misses](docs/benchmarks/retrieval.csv), [build measurements](docs/benchmarks/indexing.csv), [memory lookups](docs/benchmarks/memory.csv), [project maps](docs/benchmarks/code-map.md) and limits of each test.
 

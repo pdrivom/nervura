@@ -1,0 +1,31 @@
+target,query,first,within_five,returned
+login failure,What causes authentication errors?,1,1,1
+encryption latency,cipher delay,1,1,1
+customer quota,client limit,1,1,1
+invoice expiration,billing expiry,1,1,1
+deployment recovery,restore rollout,1,1,1
+database permission,datastore authorization,1,1,1
+retry cancellation,cancel reattempt,1,1,1
+refund concurrency,parallel reimbursement,1,1,1
+notification credentials,alert password,1,1,1
+cache location,memoization address,1,1,1
+timeout webhook,webhook deadline,1,1,1
+removal team,deletion team,0,0,0
+subscription owner,membership owner,0,0,0
+delivery review,review dropoff,0,0,0
+warehouse documentation,depot documentation,0,0,0
+shipping region,dispatch region,1,1,1
+stock channel,inventory channel,1,1,1
+tracking domain,trace domain,1,1,1
+configuration audit,settings audit,1,1,1
+folder server,directory server,1,1,1
+,signin,,,0
+,invoice,,,0
+,remove delete,,,0
+,rollout,,,0
+,sitemap translations,,,0
+,directory folder,,,0
+,database,,,0
+,deadline,,,0
+,authentication signin,,,0
+,reimbursement,,,0
