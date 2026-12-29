@@ -1688,10 +1688,7 @@ async function interfaceOverrideEdges(queries: QueryBuilder, ctx: ResolutionCont
   const methodsOf = (classId: string): Node[] => {
     const hit = methodsMemo.get(classId);
     if (hit) return hit;
-    const methods = queries
-      .getOutgoingEdges(classId, ['contains'])
-      .map((e) => queries.getNodeById(e.target))
-      .filter((n): n is Node => !!n && n.kind === 'method');
+    const methods = queries.getContainedMethods(classId);
     methodsMemo.set(classId, methods);
     return methods;
   };
@@ -3006,8 +3003,14 @@ async function rnEventEdges(ctx: ResolutionContext, onYield: MaybeYield): Promis
   const nativeDispatchersByEvent = new Map<string, Set<string>>();
   const jsHandlersByEvent = new Map<string, Map<string, string>>();
 
-  for (const file of ctx.getAllFiles()) {
+  // Every bridge edge needs both a native sender and a JS listener.
+  const files = ctx.getAllFiles();
+  const native = /\.(?:mm?|swift|java|kt)$/;
+  const js = /\.(?:[mc]?js|jsx|tsx?)$/;
+  if (!files.some(f => native.test(f)) || !files.some(f => js.test(f))) return [];
+  for (const file of files) {
     if ((++scannedFiles & 15) === 0) await onYield();
+    if (!native.test(file) && !js.test(file)) continue;
     const content = ctx.readFile(file);
     if (!content) continue;
 

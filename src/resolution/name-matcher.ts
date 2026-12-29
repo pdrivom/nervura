@@ -4469,9 +4469,11 @@ function goScopesOf(index: GoScopeIndex, name: string): Array<[number, number, G
     // A `case` clause's names, header or body, end at the next clause.
     {
       const clause = /\n[ \t]*(?:case\b|default[ \t]*:)/g;
-      clause.lastIndex = from;
-      for (let m = clause.exec(index.code); m && m.index < to; m = clause.exec(index.code)) {
-        if (goBlockAt(index, m.index + 1)?.[0] === block[0]) { to = m.index; break; }
+      // Bound the search to this block. Most declarations have no following case.
+      const body = index.code.slice(from, to);
+      for (let m = clause.exec(body); m; m = clause.exec(body)) {
+        const pos = from + m.index;
+        if (goBlockAt(index, pos + 1)?.[0] === block[0]) { to = pos; break; }
       }
     }
     if (from < to) scopes.push([from, to, d]);

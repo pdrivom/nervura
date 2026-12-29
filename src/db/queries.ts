@@ -201,6 +201,24 @@ interface UnresolvedRefRow {
   name_tail: string;
 }
 
+type RefPage = (first: number, second: number) => UnresolvedReference[];
+
+function prepareRefPage(db: SqliteDatabase, clause: string): RefPage {
+  const stmt = db.prepare(`SELECT from_node_id, reference_name, reference_kind, line, col, candidates,
+    file_path, language, id FROM unresolved_refs WHERE status = 'pending' ${clause}`);
+  const arrays = stmt.rowsAsArrays();
+  return (a, b) => stmt.all(a, b).map(raw => {
+    const row = raw as UnresolvedRefRow;
+    const [fromNodeId, referenceName, referenceKind, line, column, json, filePath, language, rowId] =
+      arrays ? raw as [string, string, string, number, number, string | null, string, string, number]
+        : [row.from_node_id, row.reference_name, row.reference_kind, row.line, row.col, row.candidates, row.file_path, row.language, row.id] as const;
+    return {
+      fromNodeId, referenceName, referenceKind: referenceKind as EdgeKind, line, column,
+      candidates: json ? safeJsonParse(json, undefined) : undefined, filePath, language: language as Language, rowId,
+    };
+  });
+}
+
 /**
  * Convert database row to Node object
  */
@@ -565,10 +583,10 @@ export class QueryBuilder {
     insertUnresolved?: SqliteStatement;
     deleteUnresolvedByNode?: SqliteStatement;
     getUnresolvedByName?: SqliteStatement;
+    containedMethods?: NodeStatement;
     getNodesByName?: NodeStatement;
     getNodesByNamePrefix?: SqliteStatement;
     fileHasExportedNode?: SqliteStatement;
-    existingNodeIdsFull?: SqliteStatement;
     getExportedNodesByFile?: SqliteStatement;
     getNodesByFileAndName?: NodeStatement;
     getNodeIdentitiesByFile?: SqliteStatement;
@@ -580,10 +598,10 @@ export class QueryBuilder {
     getCobolIncludesByMember?: SqliteStatement;
     getCobolFilesByStem?: SqliteStatement;
     getUnresolvedCount?: SqliteStatement;
-    getUnresolvedBatch?: SqliteStatement;
-    getUnresolvedBatchAfter?: SqliteStatement;
-    getUnresolvedPrerequisitesAfter?: SqliteStatement;
-    getUnresolvedDependentsAfter?: SqliteStatement;
+    getUnresolvedBatch?: RefPage;
+    getUnresolvedBatchAfter?: RefPage;
+    getUnresolvedPrerequisitesAfter?: RefPage;
+    getUnresolvedDependentsAfter?: RefPage;
     deleteRefsByRowIdsFull?: SqliteStatement;
     getAllFilePaths?: SqliteStatement;
     getAllNodeNames?: SqliteStatement;
@@ -623,7 +641,7 @@ export class QueryBuilder {
    * Run `rows` through a multi-row `INSERT` built as `head + (tuple,)*n`,
    * decomposed greedily into the cached batch sizes. Preserves row order.
    */
-  private runBatched(kind: string, head: string, tuple: string, rows: unknown[][]): void {
+  private runBatched(kind: string, head: string, tuple: string, rows: unknown[][], tail = ''): void {
     if (rows.length === 0) return;
     let i = 0;
     for (const size of QueryBuilder.BATCH_SIZES) {
@@ -631,7 +649,7 @@ export class QueryBuilder {
         const key = `${kind}:${size}`;
         let stmt = this.batchStmts.get(key);
         if (!stmt) {
-          stmt = this.db.prepare(head + new Array(size).fill(tuple).join(','));
+          stmt = this.db.prepare(head + new Array(size).fill(tuple).join(',') + tail);
           this.batchStmts.set(key, stmt);
         }
         if (size === 1) {
@@ -990,9 +1008,7 @@ export class QueryBuilder {
    * file-order commit discipline is unchanged: callers still invoke it in file
    * order, and row order within is input order).
    *
-   * Edges MUST already be endpoint-filtered by the caller (the store path
-   * filters to the file's own inserted node ids), so the per-file existence
-   * SELECT that insertEdges() pays is skipped here.
+   * Bundle edges have already been filtered to the inserted node ids.
    */
   storeFileBundle(bundle: {
     nodes: Node[];
@@ -1002,26 +1018,7 @@ export class QueryBuilder {
   }): void {
     this.db.transaction(() => {
       this.insertNodes(bundle.nodes);
-      if (bundle.edges.length > 0) {
-        const rows: unknown[][] = [];
-        for (const edge of bundle.edges) {
-          rows.push([
-            edge.source,
-            edge.target,
-            edge.kind,
-            edge.metadata ? JSON.stringify(edge.metadata) : null,
-            edge.line ?? null,
-            edge.column ?? null,
-            edge.provenance ?? null,
-          ]);
-        }
-        this.runBatched(
-          'insertEdges',
-          'INSERT OR IGNORE INTO edges (source, target, kind, metadata, line, col, provenance) VALUES ',
-          '(?,?,?,?,?,?,?)',
-          rows
-        );
-      }
+      this.writeEdges(bundle.edges, true);
       if (bundle.refs.length > 0) this.insertUnresolvedRefsBatch(bundle.refs);
       this.upsertFile(bundle.file);
     })();
@@ -1424,32 +1421,6 @@ export class QueryBuilder {
         this.cacheNode(node);
       }
     }
-    return out;
-  }
-
-  private getExistingNodeIds(ids: readonly string[]): Set<string> {
-    const out = new Set<string>();
-    if (ids.length === 0) return out;
-
-    const uniqueIds = [...new Set(ids)];
-    for (let i = 0; i < uniqueIds.length; i += SQLITE_PARAM_CHUNK_SIZE) {
-      const chunk = uniqueIds.slice(i, i + SQLITE_PARAM_CHUNK_SIZE);
-      // Every edge insert checks its endpoints here, a chunk at a time: the
-      // full-size statement is prepared once, the final partial chunk ad hoc.
-      let stmt: SqliteStatement;
-      if (chunk.length === SQLITE_PARAM_CHUNK_SIZE) {
-        stmt = this.stmts.existingNodeIdsFull ??= this.db.prepare(
-          `SELECT id FROM nodes WHERE id IN (${new Array(SQLITE_PARAM_CHUNK_SIZE).fill('?').join(',')})`
-        );
-      } else {
-        stmt = this.db.prepare(`SELECT id FROM nodes WHERE id IN (${chunk.map(() => '?').join(',')})`);
-      }
-      const rows = stmt.all(...chunk) as { id: string }[];
-      for (const row of rows) {
-        out.add(row.id);
-      }
-    }
-
     return out;
   }
 
@@ -1906,6 +1877,17 @@ export class QueryBuilder {
     return !!this.db.prepare(
       `SELECT 1 FROM nodes WHERE kind = 'function' AND language = ? AND decorators LIKE ? LIMIT 1`
     ).get(language, `%"${decorator}"%`);
+  }
+
+  /** Same order and multiplicity as outgoing contains edges, without a lookup per child. */
+  getContainedMethods(id: string): Node[] {
+    this.stmts.containedMethods ??= prepareNodeStatement(this.db, `
+      SELECT child.* FROM nodes parent
+      CROSS JOIN edge_rows e ON e.source = parent.pk
+      CROSS JOIN nodes child ON child.pk = e.target
+      WHERE parent.id = ? AND e.kind = 'contains' AND child.kind = 'method'
+      ORDER BY child.id, e.line, e.col`);
+    return this.stmts.containedMethods.all(id);
   }
 
   /**
@@ -3050,38 +3032,25 @@ export class QueryBuilder {
    * Insert multiple edges in a transaction
    */
   insertEdges(edges: Edge[]): void {
-    if (edges.length === 0) return;
+    if (edges.length) this.db.transaction(() => this.writeEdges(edges, false))();
+  }
 
-    this.db.transaction(() => {
-      const endpointIds = new Set<string>();
-      for (const edge of edges) {
-        endpointIds.add(edge.source);
-        endpointIds.add(edge.target);
-      }
-      const existingNodeIds = this.getExistingNodeIds([...endpointIds]);
-
-      const rows: unknown[][] = [];
-      for (const edge of edges) {
-        if (!existingNodeIds.has(edge.source) || !existingNodeIds.has(edge.target)) {
-          continue;
-        }
-        rows.push([
-          edge.source,
-          edge.target,
-          edge.kind,
-          edge.metadata ? JSON.stringify(edge.metadata) : null,
-          edge.line ?? null,
-          edge.column ?? null,
-          edge.provenance ?? null,
-        ]);
-      }
-      this.runBatched(
-        'insertEdges',
-        'INSERT OR IGNORE INTO edges (source, target, kind, metadata, line, col, provenance) VALUES ',
-        '(?,?,?,?,?,?,?)',
-        rows
-      );
-    })();
+  private writeEdges(edges: Edge[], strict: boolean): void {
+    // Resolve both endpoints once, in input order. Missing bundle endpoints
+    // must still fail their foreign key. Other callers skip missing pairs.
+    const rows = edges.map(edge => [
+      edge.source, edge.target, edge.kind, edge.metadata ? JSON.stringify(edge.metadata) : null,
+      edge.line ?? null, edge.column ?? null, edge.provenance ?? null,
+    ]);
+    const join = strict ? 'LEFT JOIN' : 'CROSS JOIN';
+    this.runBatched(
+      strict ? 'bundleEdges' : 'insertEdges',
+      'WITH batch(src, dst, kind, metadata, line, col, provenance) AS (VALUES ',
+      '(?,?,?,?,?,?,?)', rows,
+      `) INSERT OR IGNORE INTO edge_rows (source, target, kind, metadata, line, col, provenance)
+        SELECT IFNULL(s.pk, 0), IFNULL(t.pk, 0), b.kind, b.metadata, b.line, b.col, b.provenance
+        FROM batch b ${join} nodes s ON s.id = b.src ${join} nodes t ON t.id = b.dst`
+    );
   }
 
   /**
@@ -4959,15 +4928,16 @@ export class QueryBuilder {
           ref.line,
           ref.column,
           ref.candidates ? JSON.stringify(ref.candidates) : null,
-          ref.filePath ?? '',
           ref.language ?? 'unknown',
         ]);
       }
       this.runBatched(
         'insertUnresolvedRefs',
-        'INSERT INTO unresolved_refs (from_node_id, reference_name, reference_kind, line, col, candidates, file_path, language) VALUES ',
-        '(?,?,?,?,?,?,?,?)',
-        rows
+        'WITH batch(src, name, kind, line, col, candidates, language) AS (VALUES ',
+        '(?,?,?,?,?,?,?)', rows,
+        `) INSERT INTO unresolved_ref_rows (from_node, reference_name, reference_kind, line, col, candidates, language)
+          SELECT IFNULL(n.pk, 0), b.name, b.kind, b.line, b.col, b.candidates, NULLIF(b.language, n.language)
+          FROM batch b LEFT JOIN nodes n ON n.id = b.src`
       );
     });
     insert();
@@ -5103,22 +5073,9 @@ export class QueryBuilder {
       // still pending, which is only exact under a stable enumeration. (A plain
       // scan and the status index both return rowid order anyway — this pins
       // it.)
-      this.stmts.getUnresolvedBatch = this.db.prepare(
-        "SELECT * FROM unresolved_refs WHERE status = 'pending' ORDER BY id LIMIT ? OFFSET ?"
-      );
+      this.stmts.getUnresolvedBatch = prepareRefPage(this.db, 'ORDER BY id LIMIT ? OFFSET ?');
     }
-    const rows = this.stmts.getUnresolvedBatch.all(limit, offset) as UnresolvedRefRow[];
-    return rows.map((row) => ({
-      fromNodeId: row.from_node_id,
-      referenceName: row.reference_name,
-      referenceKind: row.reference_kind as EdgeKind,
-      line: row.line,
-      column: row.col,
-      candidates: row.candidates ? safeJsonParse(row.candidates, undefined) : undefined,
-      filePath: row.file_path,
-      language: row.language as Language,
-      rowId: row.id,
-    }));
+    return this.stmts.getUnresolvedBatch(limit, offset);
   }
 
   /**
@@ -5139,22 +5096,9 @@ export class QueryBuilder {
     if (!this.stmts[key]) {
       const filter = prerequisites === undefined ? ''
         : ` AND reference_kind ${prerequisites ? 'IN' : 'NOT IN'} ('imports', 'extends', 'implements')`;
-      this.stmts[key] = this.db.prepare(
-        `SELECT * FROM unresolved_refs WHERE status = 'pending' AND id > ?${filter} ORDER BY id LIMIT ?`
-      );
+      this.stmts[key] = prepareRefPage(this.db, `AND id > ?${filter} ORDER BY id LIMIT ?`);
     }
-    const rows = this.stmts[key]!.all(afterRowId, limit) as UnresolvedRefRow[];
-    return rows.map((row) => ({
-      fromNodeId: row.from_node_id,
-      referenceName: row.reference_name,
-      referenceKind: row.reference_kind as EdgeKind,
-      line: row.line,
-      column: row.col,
-      candidates: row.candidates ? safeJsonParse(row.candidates, undefined) : undefined,
-      filePath: row.file_path,
-      language: row.language as Language,
-      rowId: row.id,
-    }));
+    return this.stmts[key]!(afterRowId, limit);
   }
 
   /**

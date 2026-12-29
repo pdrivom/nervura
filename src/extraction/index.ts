@@ -2613,7 +2613,8 @@ export class ExtractionOrchestrator {
     // passed for a COMPLETELY fresh database, where the main thread performs
     // no reads/writes during the parse loop, so one writer applying bundles
     // in file order preserves the #1015 determinism exactly.
-    storeWriterOpts?: { dbPath: string; fastInit: boolean } | null
+    storeWriterOpts?: { dbPath: string; fastInit: boolean } | null,
+    beforeReads?: Promise<unknown>
   ): Promise<IndexResult> {
     const tGrammar = Date.now();
     await initGrammars();
@@ -2669,6 +2670,9 @@ export class ExtractionOrchestrator {
       return { filesSkippedUnsupported: total, topUnsupportedExtensions: top };
     };
 
+
+    // Overlap Git status with discovery, but finish it before reading source.
+    await beforeReads;
 
     // A re-index over an existing DB skips unchanged-hash files at the store,
     // which would preserve wiped zero-node rows (#1541) — drop them first so
@@ -4325,27 +4329,32 @@ export class ExtractionOrchestrator {
   }
 
   /** Capture before file reads. In-flight/failed full writes must not claim freshness. */
-  beginGitIndexState(full: boolean): { head: string; stamp: string; dirty: string[] | null; sparse: string } {
+  async beginGitIndexState(full: boolean) {
     const head = getGitHeadSha(this.rootDir) ?? '';
     const stamp = this.queries.getMetadata(INDEXED_AT_COMMIT_KEY) ?? '';
-    const prior = this.indexedDirtyPaths(stamp);
-    const status = getGitChangedFiles(this.rootDir);
-    const dirty = status ? [...new Set([
-      ...(full ? [] : prior ?? []), ...status.added, ...status.modified, ...status.deleted,
-    ])] : null;
-    if (full || prior === null || dirty === null) {
+    const prior = full ? [] : this.indexedDirtyPaths(stamp);
+    const sparse = full ? sparseCheckoutStamp(this.rootDir) : '';
+    const invalidate = () => {
       this.queries.setMetadata(INDEXED_AT_COMMIT_KEY, '');
       this.queries.setMetadata('indexed_dirty_paths', '');
+    };
+    if (full) invalidate();
+    const status = full ? await this.gitChangesAsync() : getGitChangedFiles(this.rootDir);
+    const dirty = status ? [...new Set([
+      ...prior ?? [], ...status.added, ...status.modified, ...status.deleted,
+    ])] : null;
+    if (full) return { head, stamp, dirty, sparse };
+    if (prior === null || dirty === null) {
+      invalidate();
     } else {
       // Scoped writes leave the commit alone and retain dirty paths before the
       // first write, so a crash cannot forget an indexed uncommitted edit.
       this.queries.setMetadata('indexed_dirty_paths', JSON.stringify({ commit: stamp, paths: dirty }));
     }
-    return { head, stamp, dirty, sparse: full ? sparseCheckoutStamp(this.rootDir) : '' };
+    return { head, stamp, dirty, sparse };
   }
 
-  /** Once all files have been read, the second snapshot can overlap resolution. */
-  async postParseChanges(): Promise<GitChanges | null> {
+  async gitChangesAsync(): Promise<GitChanges | null> {
     try {
       const status = await gitStatusAsync(statusArgs(gitRepoPrefix(this.rootDir)), statusOptions(this.rootDir));
       return readGitChanges(this.rootDir, null, status);

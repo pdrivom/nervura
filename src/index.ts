@@ -780,7 +780,7 @@ export class CodeGraph {
         walValve.start();
       }
       try {
-        const gitState = this.orchestrator.beginGitIndexState(true);
+        const initialState = this.orchestrator.beginGitIndexState(true);
         const before = this.queries.getNodeAndEdgeCount();
         // Mark the index as in-flight BEFORE any writes: a run killed
         // mid-index (OOM, SIGKILL, the #850 liveness watchdog) leaves this
@@ -815,7 +815,8 @@ export class CodeGraph {
             // Store-writer offload is fresh-DB-only: with any pre-existing
             // data the store path must read (existing-file checks, cross-file
             // edge snapshots) and delete, which belongs on one thread.
-            freshDb ? { dbPath: this.db.getPath(), fastInit } : null
+            freshDb ? { dbPath: this.db.getPath(), fastInit } : null,
+            initialState
           );
         } finally {
           if (freshDb) {
@@ -828,7 +829,8 @@ export class CodeGraph {
           if (process.env.CODEGRAPH_SYNTH_TIMINGS) console.error(`[phase-timing] fts-rebuild: ${Date.now() - tFts}ms`);
         }
 
-        const postParse = gitState.dirty && result.success ? this.orchestrator.postParseChanges() : null;
+        const gitState = await initialState;
+        const postParse = gitState.dirty && result.success ? this.orchestrator.gitChangesAsync() : null;
 
         // Fold the parse phase's WAL BEFORE the first post-parse reads
         // (resolver re-init and resolution both read on the main thread):
@@ -1325,7 +1327,7 @@ export class CodeGraph {
         // pin frames while the WAL grew without a bound.
         const backpressure = walValve ? () => walValve!.backpressure() : undefined;
         const fullReconcile = !options.paths || options.paths.length === 0;
-        const gitState = this.orchestrator.beginGitIndexState(fullReconcile);
+        const gitState = await this.orchestrator.beginGitIndexState(fullReconcile);
 
         const pythonFilesBefore = this.pythonFilePaths();
         // An interrupted index may have absorbed its changed files before
