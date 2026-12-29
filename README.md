@@ -186,7 +186,7 @@ The [local Apple silicon bundle](docs/benchmarks/side-by-side.md#runtime-size) m
 
 Nervura’s indexes were **42–57% smaller than SpannerCG’s**. Nervura built Go in 66.41 seconds versus 95.95 seconds for SpannerCG. SpannerCG was faster on the other four repositories. Nervura used less peak process memory on Svelte, Excalidraw and Django. See [all three cold runs](docs/benchmarks/indexing.csv).
 
-After caller renames in Express, Nervura returned the new caller on the first request in 7 of 15 cases. SpannerCG needed retries in all 15. Under heavy machine load, [13 Nervura and 14 SpannerCG answers](docs/benchmarks/side-by-side.md#time-to-the-first-current-answer) were current within eight seconds.
+After caller renames in Express, Nervura returned the new caller on the first request in all 15 cases. SpannerCG needed retries in all 15. Both returned current answers within eight seconds. Under heavy machine load, [13 Nervura and 14 SpannerCG answers](docs/benchmarks/side-by-side.md#time-to-the-first-current-answer) were current within eight seconds.
 
 [See all local comparisons](docs/benchmarks/side-by-side.md), including the [questions and misses](docs/benchmarks/retrieval.csv), [build measurements](docs/benchmarks/indexing.csv), [memory lookups](docs/benchmarks/memory.csv), [project maps](docs/benchmarks/code-map.md) and limits of each test.
 

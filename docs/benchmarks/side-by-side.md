@@ -67,7 +67,7 @@ Graphify surfaced Gin’s `writeContentType` call lines through its text fallbac
 
 | CSV key | Local tool and query |
 | --- | --- |
-| nv | Nervura engine at `364cc0ee`, MCP explore |
+| nv | Current local Nervura build, MCP explore |
 | sp | SpannerCG 0.1.19, local index and MCP explore, no cloud backend |
 | cg | CodeGraph 1.6.7, MCP explore <!-- rebrand-keep --> |
 | gf | Graphify 0.9.133, update then callers or query |
@@ -83,7 +83,7 @@ Checkouts are Gin 83c3daf, Express 43fca52, Django bb4be85, Redis a69622c, ripgr
 
 ## Runtime size
 
-The local Apple silicon build at `364cc0ee` measured **61.6 MB compressed** and **269.2 MB unpacked** before indexing a project. The installed directory occupied 273.2 MB on APFS. This build includes Node, the native parser, grammars, the viewer, a 6.4 MB English word vector table and production dependencies. An installation that keeps the download alongside the extracted runtime needs space for both.
+The local Apple silicon build at `e1aee98e` measured **61.6 MB compressed** and **269.2 MB unpacked** before indexing a project. The installed directory occupied 286.9 MB on APFS. This build includes Node, the native parser, grammars, the viewer, a 6.4 MB English word vector table and production dependencies. An installation that keeps the download alongside the extracted runtime needs space for both.
 
 We counted archive bytes, summed regular file sizes, then measured the extracted directory with `du -sk` (266,804 KiB). The bundle passed the version, native parser, TypeScript caller and uninstall checks in `scripts/smoke-bundle.sh`. This is a local test build. The [release assets](https://github.com/pdrivom/nervura/releases/latest) give the download sizes for published platforms. We did not compare the sizes of packages that require a separately installed runtime.
 
@@ -115,8 +115,8 @@ We indexed Express with a new helper and one caller. We warmed the query once, t
 
 | Tool | Initial caller found | Immediate out of 5 | After 4 s out of 5 | Immediate ms |
 | --- | ---: | ---: | ---: | ---: |
-| **Nervura** | yes | 3 | 5 | 1580 |
-| SpannerCG | yes | 0 | 5 | 87 |
+| **Nervura** | yes | 5 | 5 | 459 |
+| SpannerCG | yes | 0 | 5 | 26 |
 | Graphify | yes | 0 | 0 | 138 |
 | CodeGraph <!-- rebrand-keep --> | yes | 4 | 5 | 18 |
 | Graphicle | yes | 0 | 0 | 59 |
@@ -125,7 +125,7 @@ We indexed Express with a new helper and one caller. We warmed the query once, t
 | ripgrep | yes | 5 | 5 | 11 |
 
 
-These settings test what happens without an explicit refresh or a separately started watcher. An outdated answer can arrive quickly.
+We repeated the Nervura and SpannerCG rows after machine load dropped. Under heavy load, their immediate scores were 3/5 and 0/5 respectively. These settings test what happens without an explicit refresh or a separately started watcher. An outdated answer can arrive quickly.
 
 ### Time to the first current answer
 
@@ -133,10 +133,17 @@ We repeated the Express test in three fresh projects per tool, reversing the ord
 
 | Tool | Current on first request | Current within 8 s | Total requests | Median time to current answer |
 | --- | ---: | ---: | ---: | ---: |
+| Nervura | 15/15 | 15/15 | 15 | 661 ms |
+| SpannerCG | 0/15 | 15/15 | 60 | 698 ms |
+
+In a separate [high-load run](freshness-busy.csv), the Mac’s load average exceeded 200.
+
+| Tool | Current on first request | Current within 8 s | Total requests | Median time to current answer |
+| --- | ---: | ---: | ---: | ---: |
 | Nervura | 7/15 | 13/15 | 23 | 2,878 ms |
 | SpannerCG | 0/15 | 14/15 | 72 | 2,493.5 ms |
 
-The Mac’s load average exceeded 200 during the rerun. Treat these as observations under contention. Two Nervura replies completed after the eight-second deadline and contained the new caller. One SpannerCG lookup timed out without a current answer. Medians include all successful replies, including late arrivals. [Raw requests and elapsed times](freshness.csv) record whether the answer was current when it arrived.
+Two Nervura replies completed after the eight-second deadline and contained the new caller. One SpannerCG lookup timed out without a current answer. Medians include all successful replies, including late arrivals. [Raw requests and elapsed times](freshness-busy.csv) record whether the answer was current when it arrived.
 
 ## Can a new session find the right lesson?
 
