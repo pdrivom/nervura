@@ -28,7 +28,7 @@ import { detectLanguage, isSourceFile, isLanguageSupported, isFileLevelOnlyLangu
 import { loadExtensionOverrides, loadIncludeIgnoredPatterns, loadExcludePatterns, loadIncludePatterns, PROJECT_CONFIG_FILENAME } from '../project-config';
 import { isCodeGraphDataDir } from '../directory';
 import { logDebug, logWarn } from '../errors';
-import { validatePathWithinRoot, normalizePath, isMissingPathError, escapesRoot } from '../utils';
+import { validatePathWithinRoot, normalizePath, isMissingPathError, escapesRoot, walkRealpath } from '../utils';
 import ignore, { Ignore } from 'ignore';
 import { detectFrameworks, getFrameworkResolver } from '../resolution/frameworks';
 import { declaredDependencies } from '../resolution/frameworks/package-deps';
@@ -756,22 +756,6 @@ function includeStaticRoots(patterns: string[]): string[] {
   // Collapse roots nested under a broader one (e.g. drop `a/b/` if `a/` is present).
   const all = [...roots];
   return all.filter((r) => !all.some((other) => other !== r && r.startsWith(other)));
-}
-
-/**
- * A folder's real path, for the include walk's cycle guard. The OS's realpath
- * is one call a folder, where the JS one stats every part of the path, which
- * made the walk the bulk of a `status` on a project that includes a large
- * ignored tree (#3086). Some volumes refuse the OS call where the JS one works
- * (a RAM disk, some `subst` and network drives answer EISDIR or the like), so
- * the JS one answers there; throws only when both do.
- */
-function walkRealpath(dir: string): string {
-  try {
-    return fs.realpathSync.native(dir);
-  } catch {
-    return fs.realpathSync(dir);
-  }
 }
 
 /**

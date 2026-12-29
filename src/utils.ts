@@ -206,7 +206,7 @@ export function validatePathWithinRoot(
   //    it stays consistent with the directory walk, which already followed the
   //    in-root symlink to enumerate these files (#935).
   // The indexing walk visits every file. Resolve its links in one native call on POSIX.
-  const realpath = options?.allowSymlinkEscape && process.platform !== 'win32' ? fs.realpathSync.native : fs.realpathSync;
+  const realpath = options?.allowSymlinkEscape && process.platform !== 'win32' ? walkRealpath : fs.realpathSync;
   let realRoot: string;
   try {
     realRoot = realpath(normalizedRoot);
@@ -283,6 +283,12 @@ function nativeRealPath(p: string): string | null {
   } catch {
     return null;
   }
+}
+
+// Native avoids a stat per path component. Some volumes refuse it even
+// for readable folders, so retry through Node's component walk (#3086).
+export function walkRealpath(p: string): string {
+  return nativeRealPath(p) ?? fs.realpathSync(p);
 }
 
 /**
