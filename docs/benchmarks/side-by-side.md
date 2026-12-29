@@ -2,11 +2,11 @@
 
 We measured what the tools put into context, how often the replies included the requested names, and what it took to build the indexes. We ran the same fixed inputs locally without an agent. The sample covers seven repositories for retrieval and five for indexing.
 
-**On the 20 caller questions that Nervura and git grep -p both covered completely, Nervura returned 5,252 tokens to Git’s 16,957, a 69.0% reduction.** On the eight shared short tasks Nervura used 5,120 tokens to Git’s 4,765, or 7.5% more.
+**On the 20 caller questions that Nervura and git grep -p both covered completely, Nervura returned 5,016 tokens to Git’s 16,957, a 70.4% reduction.** On the eight shared short tasks Nervura used 5,054 tokens to Git’s 4,765, or 6.1% more.
 
 These percentages apply only to tool results. One query per turn fixes the number of calls by design. Model input totals, cache reuse, tool schemas, agent reasoning, follow-up reads, time to finish a task and correctness of the final change are outside this test. Don’t compare these percentages with a multi-turn agent benchmark.
 
-We reran Nervura on all retrieval and memory questions. We reused the saved replies from the other tools. For cold builds and edit freshness we reran both Nervura and SpannerCG. We repeated edit freshness after fixing incremental synthesis. Cold builds used the same full-build path before that sync-only correction. We repeated the Django and ripgrep queries after separating calls from named references.
+We ran three fresh builds per repository for Nervura and SpannerCG, all 67 Nervura retrieval questions and the paraphrase test. Other retrieval replies, edit freshness and the remaining memory comparisons use saved measurements on the same fixtures.
 
 ## All questions, including misses
 
@@ -14,7 +14,7 @@ Each cell gives **total reply tokens / markers found / replies with all required
 
 | Tool | 11 short questions | 24 sequence turns | 32 caller questions |
 | --- | ---: | ---: | ---: |
-| **Nervura** | 8,718 / 18 / 8 | 5,320 / 180 / 21 | 10,834 / 432 / 32 |
+| **Nervura** | 8,231 / 18 / 8 | 5,320 / 180 / 21 | 9,410 / 432 / 32 |
 | git grep -p | 6,818 / 24 / 11 | 16,625 / 162 / 18 | 31,993 / 338 / 20 |
 | ripgrep | 4,680 / 19 / 8 | 11,376 / 9 / 2 | 20,389 / 13 / 1 |
 | ripgrep -B5 | 17,790 / 22 / 9 | 52,471 / 58 / 4 | 94,045 / 168 / 10 |
@@ -31,17 +31,17 @@ Each cell gives the number of questions where both tools found every required ma
 
 | Other tool | Short | Sequence | Caller |
 | --- | ---: | ---: | ---: |
-| git grep -p | 8 · 5,120 vs 4,765 | 18 · 3,468 vs 5,222 | 20 · 5,252 vs 16,957 |
-| ripgrep | 6 · 3,647 vs 2,471 | 2 · 170 vs 78 | 1 · 751 vs 262 |
-| ripgrep -B5 | 7 · 4,176 vs 10,632 | 4 · 636 vs 3,731 | 10 · 2,307 vs 9,126 |
-| SpannerCG | 3 · 790 vs 11,933 | 7 · 757 vs 26,182 | 12 · 3,234 vs 60,663 |
-| Graphify | 6 · 3,667 vs 4,492 | 12 · 3,262 vs 2,663 | 30 · 9,839 vs 11,695 |
-| Graphicle | 5 · 2,735 vs 2,795 | 12 · 3,262 vs 3,678 | 30 · 9,839 vs 14,015 |
-| CodeGraph <!-- rebrand-keep --> | 5 · 2,646 vs 19,999 | 8 · 1,163 vs 32,458 | 19 · 4,590 vs 109,806 |
-| code-review-graph | 3 · 1,193 vs 8,241 | 19 · 4,406 vs 63,283 | 32 · 10,834 vs 260,656 |
-| codebase-memory-mcp | 3 · 1,961 vs 3,600 | 19 · 4,406 vs 4,580 | 29 · 9,582 vs 13,825 |
+| git grep -p | 8 · 5,054 vs 4,765 | 18 · 3,468 vs 5,222 | 20 · 5,016 vs 16,957 |
+| ripgrep | 6 · 3,647 vs 2,471 | 2 · 170 vs 78 | 1 · 643 vs 262 |
+| ripgrep -B5 | 7 · 4,176 vs 10,632 | 4 · 636 vs 3,731 | 10 · 2,084 vs 9,126 |
+| SpannerCG | 3 · 790 vs 11,933 | 7 · 757 vs 26,182 | 12 · 2,664 vs 60,663 |
+| Graphify | 6 · 3,601 vs 4,492 | 12 · 3,262 vs 2,663 | 30 · 8,523 vs 11,695 |
+| Graphicle | 5 · 2,669 vs 2,795 | 12 · 3,262 vs 3,678 | 30 · 8,523 vs 14,015 |
+| CodeGraph <!-- rebrand-keep --> | 5 · 2,646 vs 19,999 | 8 · 1,163 vs 32,458 | 19 · 3,636 vs 109,806 |
+| code-review-graph | 3 · 1,193 vs 8,241 | 19 · 4,406 vs 63,283 | 32 · 9,410 vs 260,656 |
+| codebase-memory-mcp | 3 · 1,961 vs 3,600 | 19 · 4,406 vs 4,580 | 29 · 8,436 vs 13,825 |
 
-Graphify used 2,663 tokens to Nervura’s 3,262 on the 12 sequence turns both covered. On the 30 caller questions both covered, Nervura used 15.9% fewer tokens. Nervura missed most names for ripgrep’s `search_reader` and parts of the Redis expiry flow. All ten Django replies, two Redis replies and one Sinatra reply included recent-edit warnings despite no scripted edits. We counted all of that text. The sequence score includes names shown under uncertain references.
+Graphify used 2,663 tokens to Nervura’s 3,262 on the 12 sequence turns both covered. On the 30 caller questions both covered, Nervura used 27.1% fewer tokens. Nervura missed most names for ripgrep’s `search_reader` and parts of the Redis expiry flow. These runs included no recent-edit warnings. Such warnings can increase reply size when a sync is pending. The sequence score includes names shown under uncertain references.
 
 ### Do names appear beside the right file?
 
@@ -77,24 +77,24 @@ Graphify surfaced Gin’s `writeContentType` call lines through its text fallbac
 | git | Git 2.54, git grep -npE with enclosing function context |
 | rg, context | ripgrep 16, line numbers alone or with five preceding lines |
 
-We reran Nervura, Graphify and SpannerCG for retrieval and edit freshness. Other retrieval and freshness rows use saved outputs on the same fixtures. Text searches limit extensions by language and exclude test paths. The structured tools take the first target name and a second hop where supported. The explore tools receive the whole question. Different defaults, result caps and parsing rules matter.
+Text searches limit extensions by language and exclude test paths. The structured tools take the first target name and a second hop where supported. The explore tools receive the whole question. Different defaults, result caps and parsing rules matter.
 
 Checkouts are Gin 83c3daf, Express 43fca52, Django bb4be85, Redis a69622c, ripgrep 496a9db, Sinatra 2e3f791 and Gson e44a74a. See also [the map comparison](code-map.md).
 
 ## Runtime size
 
-The local Apple silicon build at `ccc7373a` measured **61.6 MB compressed** and **269.2 MB unpacked** before indexing a project. The installed directory occupied 273.3 MB on APFS. This build includes Node, the native parser, grammars, the viewer, a 6.4 MB English word vector table and production dependencies. An installation that keeps the download alongside the extracted runtime needs space for both.
+The local Apple silicon build at `ccd7e56b` measured **61.6 MB compressed** and **269.2 MB unpacked** before indexing a project. The installed directory occupied 273.3 MB on APFS. This build includes Node, the native parser, grammars, the viewer, a 6.4 MB English word vector table and production dependencies. An installation that keeps the download alongside the extracted runtime needs space for both.
 
 We counted archive bytes, summed regular file sizes, then measured the extracted directory with `du -sk` (266,804 KiB). The bundle passed the version, native parser, TypeScript caller and uninstall checks in `scripts/smoke-bundle.sh`. This is a local test build. The [release assets](https://github.com/pdrivom/nervura/releases/latest) give the download sizes for published platforms. We did not compare the sizes of packages that require a separately installed runtime.
 
 ## Indexing and memory
 
-Each cell shows **index MB / build seconds / peak process MB**. MB means one million bytes. Nervura and SpannerCG show medians from three fresh builds on battery power. We reversed their order on the second pass. Other jobs shared this Mac, and wall times varied substantially. For example, Nervura took 50.02, 101.99 and 66.41 seconds on Go. Other rows retain one saved run per cell on battery power, so their times are only context. A dash means no usable measurement. [Raw runs, including CPU seconds](indexing.csv).
+Each cell shows **index MB / build seconds / peak process MB**. MB means one million bytes. Nervura and SpannerCG show medians from three fresh builds on battery power. We reversed their order on the second pass. Other jobs shared this Mac. Other tools have one saved run per cell for context. A dash means no usable measurement. [Raw runs, including CPU seconds](indexing.csv).
 
 | Tool | Elk | Svelte | Excalidraw | Go src | Django |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| **Nervura** | 4.2 / 3.65 / 499 | 55.8 / 16.36 / 1212 | 32.4 / 12.17 / 1239 | 306.9 / 66.41 / 3374 | 96.4 / 27.33 / 2062 |
-| SpannerCG | 7.4 / 2.31 / 355 | 106.7 / 13.62 / 1357 | 75.7 / 10.75 / 1399 | 537.8 / 95.95 / 3205 | 167.3 / 19.99 / 2145 |
+| **Nervura** | 4.2 / 2.68 / 474 | 55.8 / 21.64 / 1082 | 32.4 / 13.89 / 1187 | 306.9 / 81.64 / 3849 | 96.4 / 45.30 / 1981 |
+| SpannerCG | 7.4 / 1.61 / 359 | 106.7 / 21.05 / 1385 | 75.7 / 12.79 / 1397 | 537.8 / 114.76 / 3399 | 167.3 / 24.14 / 2148 |
 | Graphify | 4.6 / 5.93 / 157 | 40.9 / 42.37 / 568 | 17.6 / 25.07 / 308 | — | 177.7 / 57.99 / 920 |
 | CodeGraph <!-- rebrand-keep --> | 8.1 / 2.98 / 492 | 113.4 / 18.75 / 1396 | 74.5 / 11.56 / 1452 | 614.2 / 106.06 / 3640 | 185.9 / 27.19 / 2572 |
 | Graphicle | 2.2 / 2.36 / 70 | 32.6 / 12.98 / 460 | 14.5 / 8.36 / 253 | — | 186.8 / 14.70 / 1442 |
@@ -105,9 +105,9 @@ Apple silicon, eight cores, Node 24.24.0 with --liftoff-only. Each tool started 
 
 For the three Node engines we measured the closed SQLite file. For other tools we counted output folders and isolated home files, including any reports and caches. Tools index different file sets and edge types. These are logical file sizes. The peak reported by macOS time -l is for the timed process, so workers and background services can be missed. We omit the codebase-memory-mcp launcher peak from this table because it does not represent the indexing service.
 
-**Nervura was faster on Go, one of five projects.** Its median was 30.8% lower there. Nervura took 13.2% longer on Excalidraw, 20.1% longer on Svelte, 36.7% longer on Django and 57.8% longer on Elk. It used less CPU time on Go and less peak process memory on Svelte, Excalidraw and Django. Its indexes were 42–57% smaller. The tools produced different graphs. For example, Nervura recorded 17,565 nodes on Excalidraw and SpannerCG recorded 15,098. More nodes alone do not establish better accuracy. Graphify and Graphicle each exceeded ten minutes on Go.
+**Nervura won one of five cold builds by median wall time.** It took 28.9% less time on Go. It took 2.8% longer on Svelte, 8.7% longer on Excalidraw, 66.8% longer on Elk and 87.7% longer on Django. The ordering changed across runs on Svelte, Excalidraw and Go. It used less CPU time on Go and less peak process memory on Svelte, Excalidraw and Django. Its indexes were 42–57% smaller. The tools produced different graphs. For example, Nervura recorded 17,565 nodes on Excalidraw and SpannerCG recorded 15,098. More nodes alone do not establish better accuracy. Graphify and Graphicle each exceeded ten minutes on Go.
 
-Go scope resolution searches for the next case inside the enclosing block. Full builds overlap Git status with file discovery and reference resolution. Bulk graph writes resolve node IDs in batches. The local graph comparison found identical files, nodes, edges and unresolved references on Gin, Express and Elk for both the native and WebAssembly parsers before and after the indexing changes.
+Full builds overlap Git file discovery, defer WebAssembly loading in native parser workers and skip framework extraction when a file cannot contribute routes. On all five projects, the [sorted graph fingerprints](graph-parity.csv) from the first run matched the pre-optimization baseline. We hashed files, nodes, edges and unresolved references with the repository’s `scripts/dump-graph.mjs` after timing stopped. This checks for changes in graph content. The separate caller test checks accuracy against expected answers.
 
 ## Immediately after edits
 
