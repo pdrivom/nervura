@@ -2,11 +2,11 @@
 
 We measured what the tools put into context, how often the replies included the requested names, and what it took to build the indexes. We ran the same fixed inputs locally without an agent. The sample covers seven repositories for retrieval and five for indexing.
 
-**On the 20 caller questions that Nervura and git grep -p both covered completely, Nervura returned 5,012 tokens to Git’s 16,957, a 70.4% reduction.** On the eight shared short tasks Nervura used 5,120 tokens to Git’s 4,765, or 7.5% more.
+**On the 20 caller questions that Nervura and git grep -p both covered completely, Nervura returned 5,252 tokens to Git’s 16,957, a 69.0% reduction.** On the eight shared short tasks Nervura used 5,120 tokens to Git’s 4,765, or 7.5% more.
 
 These percentages apply only to tool results. One query per turn fixes the number of calls by design. Model input totals, cache reuse, tool schemas, agent reasoning, follow-up reads, time to finish a task and correctness of the final change are outside this test. Don’t compare these percentages with a multi-turn agent benchmark.
 
-We reran Nervura on all retrieval and memory questions. We reused the saved replies from the other tools. For cold builds and edit freshness we reran both Nervura and SpannerCG. We repeated edit freshness after fixing incremental synthesis. The cold and retrieval runs used the same full-build path before that sync-only correction.
+We reran Nervura on all retrieval and memory questions. We reused the saved replies from the other tools. For cold builds and edit freshness we reran both Nervura and SpannerCG. We repeated edit freshness after fixing incremental synthesis. Cold builds used the same full-build path before that sync-only correction. We repeated the Django and ripgrep queries after separating calls from named references.
 
 ## All questions, including misses
 
@@ -14,7 +14,7 @@ Each cell gives **total reply tokens / markers found / replies with all required
 
 | Tool | 11 short questions | 24 sequence turns | 32 caller questions |
 | --- | ---: | ---: | ---: |
-| **Nervura** | 8,718 / 18 / 8 | 5,308 / 180 / 21 | 9,394 / 432 / 32 |
+| **Nervura** | 8,718 / 18 / 8 | 5,320 / 180 / 21 | 10,834 / 432 / 32 |
 | git grep -p | 6,818 / 24 / 11 | 16,625 / 162 / 18 | 31,993 / 338 / 20 |
 | ripgrep | 4,680 / 19 / 8 | 11,376 / 9 / 2 | 20,389 / 13 / 1 |
 | ripgrep -B5 | 17,790 / 22 / 9 | 52,471 / 58 / 4 | 94,045 / 168 / 10 |
@@ -31,17 +31,17 @@ Each cell gives the number of questions where both tools found every required ma
 
 | Other tool | Short | Sequence | Caller |
 | --- | ---: | ---: | ---: |
-| git grep -p | 8 · 5,120 vs 4,765 | 18 · 3,468 vs 5,222 | 20 · 5,012 vs 16,957 |
-| ripgrep | 6 · 3,647 vs 2,471 | 2 · 170 vs 78 | 1 · 639 vs 262 |
-| ripgrep -B5 | 7 · 4,176 vs 10,632 | 4 · 628 vs 3,731 | 10 · 2,080 vs 9,126 |
-| SpannerCG | 3 · 790 vs 11,933 | 7 · 757 vs 26,182 | 12 · 2,656 vs 60,663 |
-| Graphify | 6 · 3,667 vs 4,492 | 12 · 3,262 vs 2,663 | 30 · 8,511 vs 11,695 |
-| Graphicle | 5 · 2,735 vs 2,795 | 12 · 3,262 vs 3,678 | 30 · 8,511 vs 14,015 |
-| CodeGraph <!-- rebrand-keep --> | 5 · 2,646 vs 19,999 | 8 · 1,155 vs 32,458 | 19 · 3,628 vs 109,806 |
-| code-review-graph | 3 · 1,193 vs 8,241 | 19 · 4,406 vs 63,283 | 32 · 9,394 vs 260,656 |
-| codebase-memory-mcp | 3 · 1,961 vs 3,600 | 19 · 4,406 vs 4,580 | 29 · 8,424 vs 13,825 |
+| git grep -p | 8 · 5,120 vs 4,765 | 18 · 3,468 vs 5,222 | 20 · 5,252 vs 16,957 |
+| ripgrep | 6 · 3,647 vs 2,471 | 2 · 170 vs 78 | 1 · 751 vs 262 |
+| ripgrep -B5 | 7 · 4,176 vs 10,632 | 4 · 636 vs 3,731 | 10 · 2,307 vs 9,126 |
+| SpannerCG | 3 · 790 vs 11,933 | 7 · 757 vs 26,182 | 12 · 3,234 vs 60,663 |
+| Graphify | 6 · 3,667 vs 4,492 | 12 · 3,262 vs 2,663 | 30 · 9,839 vs 11,695 |
+| Graphicle | 5 · 2,735 vs 2,795 | 12 · 3,262 vs 3,678 | 30 · 9,839 vs 14,015 |
+| CodeGraph <!-- rebrand-keep --> | 5 · 2,646 vs 19,999 | 8 · 1,163 vs 32,458 | 19 · 4,590 vs 109,806 |
+| code-review-graph | 3 · 1,193 vs 8,241 | 19 · 4,406 vs 63,283 | 32 · 10,834 vs 260,656 |
+| codebase-memory-mcp | 3 · 1,961 vs 3,600 | 19 · 4,406 vs 4,580 | 29 · 9,582 vs 13,825 |
 
-Graphify used 2,663 tokens to Nervura’s 3,262 on the 12 sequence turns both covered. On the 30 caller questions both covered, Nervura used 27.2% fewer tokens. Nervura missed most names for ripgrep’s `search_reader` and parts of the Redis expiry flow. Two Redis replies and one Sinatra reply included recent-edit warnings despite no scripted edits. We counted all of that text. The sequence score includes names shown under uncertain references.
+Graphify used 2,663 tokens to Nervura’s 3,262 on the 12 sequence turns both covered. On the 30 caller questions both covered, Nervura used 15.9% fewer tokens. Nervura missed most names for ripgrep’s `search_reader` and parts of the Redis expiry flow. All ten Django replies, two Redis replies and one Sinatra reply included recent-edit warnings despite no scripted edits. We counted all of that text. The sequence score includes names shown under uncertain references.
 
 ### Do names appear beside the right file?
 
@@ -83,7 +83,7 @@ Checkouts are Gin 83c3daf, Express 43fca52, Django bb4be85, Redis a69622c, ripgr
 
 ## Runtime size
 
-The local Apple silicon build at `e1aee98e` measured **61.6 MB compressed** and **269.2 MB unpacked** before indexing a project. The installed directory occupied 286.9 MB on APFS. This build includes Node, the native parser, grammars, the viewer, a 6.4 MB English word vector table and production dependencies. An installation that keeps the download alongside the extracted runtime needs space for both.
+The local Apple silicon build at `ccc7373a` measured **61.6 MB compressed** and **269.2 MB unpacked** before indexing a project. The installed directory occupied 273.3 MB on APFS. This build includes Node, the native parser, grammars, the viewer, a 6.4 MB English word vector table and production dependencies. An installation that keeps the download alongside the extracted runtime needs space for both.
 
 We counted archive bytes, summed regular file sizes, then measured the extracted directory with `du -sk` (266,804 KiB). The bundle passed the version, native parser, TypeScript caller and uninstall checks in `scripts/smoke-bundle.sh`. This is a local test build. The [release assets](https://github.com/pdrivom/nervura/releases/latest) give the download sizes for published platforms. We did not compare the sizes of packages that require a separately installed runtime.
 

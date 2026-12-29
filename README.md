@@ -162,15 +162,15 @@ Recall does not run models, scan transcripts for import or run earlier commands.
 
 ### How much context does a caller lookup save?
 
-On 32 caller questions in Gin, Django and Redis, Nervura returned **432 of 432 expected caller names** in 9,394 tokens. Graphify returned 427 in 12,053 tokens. A stricter [file and caller check](docs/benchmarks/side-by-side.md#do-names-appear-beside-the-right-file) found 457 of 457 expected pairs for Nervura and 441 for Graphify. Both tools also returned names outside the reference set.
+On 32 caller questions in Gin, Django and Redis, Nervura returned **432 of 432 expected caller names** in 10,834 tokens. Graphify returned 427 in 12,053 tokens. A stricter [file and caller check](docs/benchmarks/side-by-side.md#do-names-appear-beside-the-right-file) found 457 of 457 expected pairs for Nervura and 441 for Graphify. Both tools also returned names outside the reference set.
 
 For a closer comparison, keep only questions where **both** tools returned every expected name. Each row covers a different subset.
 
 | Compared with | Shared complete answers | Nervura tokens | Other tokens | Fewer tokens |
 | --- | ---: | ---: | ---: | ---: |
-| git grep -p | 20 | 5,012 | 16,957 | 70.4% |
-| Graphify | 30 | 8,511 | 11,695 | 27.2% |
-| SpannerCG, local | 12 | 2,656 | 60,663 | 95.6% |
+| git grep -p | 20 | 5,252 | 16,957 | 69.0% |
+| Graphify | 30 | 9,839 | 11,695 | 15.9% |
+| SpannerCG, local | 12 | 3,234 | 60,663 | 94.7% |
 
 These are **tool reply tokens** measured locally. We checked names in the results. We did not grade agent answers or measure whole-session savings. On eight short questions both tools covered, Nervura used 7.5% more tokens than git grep. Graphify returned less text on the 12 sequence turns both covered.
 
