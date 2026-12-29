@@ -811,6 +811,7 @@ export class CodeGraph {
         // and rebuild each in one scan afterwards. Incremental runs keep them
         // — they delete per-file rows mid-phase through the file_path indexes.
         if (freshDb) this.db.beginBulkParseLoad();
+        const sources = freshDb ? new Map<string, Uint8Array>() : undefined;
         let result: IndexResult;
         try {
           result = await this.orchestrator.indexAll(
@@ -821,7 +822,7 @@ export class CodeGraph {
             // Store-writer offload is fresh-DB-only: with any pre-existing
             // data the store path must read (existing-file checks, cross-file
             // edge snapshots) and delete, which belongs on one thread.
-            freshDb ? { dbPath: this.db.getPath(), fastInit } : null,
+            freshDb ? { dbPath: this.db.getPath(), fastInit, sources } : null,
             initialState
           );
         } finally {
@@ -858,6 +859,7 @@ export class CodeGraph {
           // Cross-file finalization (e.g. NestJS RouterModule prefixes). Runs
           // before resolution so updated names show up in subsequent reads.
           this.resolver.runPostExtract();
+          if (sources?.size) this.resolver.adoptProjectScans({ sources });
           if (process.env.CODEGRAPH_SYNTH_TIMINGS) console.error(`[phase-timing] resolver-reinit: ${Date.now() - tReinit}ms`);
         }
 
@@ -1043,6 +1045,7 @@ export class CodeGraph {
         result.durationMs = Date.now() - startedAt;
         return result;
       } finally {
+        this.resolver.adoptProjectScans({});
         // Restore the auto-checkpoint interval AFTER the fold-up above so the
         // next ordinary write doesn't inherit a giant inline checkpoint. On
         // the error path the WAL may still be large; correctness is unchanged

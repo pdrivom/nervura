@@ -499,6 +499,7 @@ export class ReferenceResolver {
   private namedInFile = new WeakMap<Node[], Map<string, Node[]>>();
   /** How often each file outside nodeCache was asked for a name's nodes since the caches were cleared. */
   private namedLookups = new Map<string, number>();
+  private sources?: ProjectScans['sources'];
   private fileCache: LRUCache<string, string | null>; // per-file content cache
   private importMappingCache: LRUCache<string, ImportMapping[]>;
   private reExportCache: LRUCache<string, ReExport[]>;
@@ -831,6 +832,7 @@ export class ReferenceResolver {
 
   /** Take another thread's reads of the whole project instead of making them here. */
   adoptProjectScans(scans: ProjectScans): void {
+    this.sources = scans.sources;
     adoptProjectScans(this.context, scans, this.fileExistsMemo);
   }
 
@@ -965,6 +967,11 @@ export class ReferenceResolver {
     return this.goModules;
   }
 
+  private snapshot(filePath: string): Buffer | undefined {
+    const bytes = this.sources?.get(filePath);
+    return bytes && Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  }
+
   /** `readFile` through the LRU content cache (null = read failed, also cached). */
   private readFileCached(filePath: string): string | null {
     if (this.fileCache.has(filePath)) {
@@ -976,7 +983,7 @@ export class ReferenceResolver {
       // for example). Reject anything extraction would not accept before UTF-8
       // decoding can multiply a large binary blob into gigabytes of V8 heap.
       // Read for names, never for a megabyte of hex (see withoutLongRuns).
-      const source = readSourceText(fullPath);
+      const source = this.snapshot(filePath)?.toString('utf8') ?? readSourceText(fullPath);
       const content = source === null ? null : withoutLongRuns(source);
       this.fileCache.set(filePath, content);
       return content;
@@ -1006,6 +1013,8 @@ export class ReferenceResolver {
 
   private fileContainsNow(filePath: string, needle: string): boolean {
     if (this.fileCache.has(filePath)) return this.fileCache.get(filePath)?.includes(needle) ?? false;
+    const bytes = this.snapshot(filePath);
+    if (bytes) return bytes.includes(needle);
     const fullPath = path.join(this.projectRoot, filePath);
     try {
       const stats = fs.statSync(fullPath);
@@ -1020,7 +1029,7 @@ export class ReferenceResolver {
   private scanFile(filePath: string): string | null {
     if (this.fileCache.has(filePath)) return this.fileCache.get(filePath) ?? null;
     try {
-      const source = readSourceText(path.join(this.projectRoot, filePath), 'latin1');
+      const source = this.snapshot(filePath)?.toString('latin1') ?? readSourceText(path.join(this.projectRoot, filePath), 'latin1');
       return source === null ? null : withoutLongRuns(source);
     } catch {
       return null;
@@ -3032,7 +3041,8 @@ export class ReferenceResolver {
       if (p && parallel.shareFrameworks) {
         const scans = this.projectScans();
         if (process.env.CODEGRAPH_SYNTH_TIMINGS) console.error(`[pool-timing] project scans: ${scans.cpp ? 'shared' : 'none'}`);
-        if (scans.cpp) p.shareScans(scans);
+        if (this.sources) scans.sources = this.sources;
+        if (scans.cpp || scans.sources) p.shareScans(scans);
       }
       p?.ready().then(
         () => {

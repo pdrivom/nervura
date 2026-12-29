@@ -2630,7 +2630,7 @@ export class ExtractionOrchestrator {
     // passed for a COMPLETELY fresh database, where the main thread performs
     // no reads/writes during the parse loop, so one writer applying bundles
     // in file order preserves the #1015 determinism exactly.
-    storeWriterOpts?: { dbPath: string; fastInit: boolean } | null,
+    storeWriterOpts?: { dbPath: string; fastInit: boolean; sources?: Map<string, Uint8Array> } | null,
     beforeReads?: Promise<unknown>
   ): Promise<IndexResult> {
     const tGrammar = Date.now();
@@ -2999,6 +2999,10 @@ export class ExtractionOrchestrator {
       }
     };
 
+    // Keep a bounded snapshot of accepted inputs for all resolution threads.
+    const sources = storeWriterOpts?.sources;
+    const arena = sources ? new Uint8Array(new SharedArrayBuffer(Math.min(files.length * 16_384, 16 * 1024 * 1024))) : null;
+    let used = 0;
     const tParseLoop = Date.now();
     for (let i = 0; i < files.length; i += FILE_IO_BATCH_SIZE) {
       if (signal?.aborted) { aborted = true; break; }
@@ -3029,6 +3033,11 @@ export class ExtractionOrchestrator {
             // and never decoded or parsed.
             if (isMpegTsBytes(fp, bytes)) {
               return { filePath: fp, content: null as string | null, stats: null as fs.Stats | null, error: null as Error | null, skipped: true };
+            }
+            if (arena && sources && sources.size < 12_000 && bytes.length <= arena.length - used) {
+              arena.set(bytes, used);
+              sources.set(fp, arena.subarray(used, used + bytes.length));
+              used += bytes.length;
             }
             const content = bytes.toString('utf-8');
             return { filePath: fp, content, stats, error: null as Error | null };

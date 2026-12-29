@@ -42,6 +42,21 @@ describe('project scans', () => {
       cg = await CodeGraph.init(root, { index: true });
     });
 
+    it('shares only the accepted byte range and falls back for uncached files', () => {
+      const reader = fresh();
+      const bytes = new Uint8Array(new SharedArrayBuffer(32));
+      bytes.set(Buffer.from('xxcaféyy'));
+      reader.adoptProjectScans(structuredClone({ sources: new Map([['main.cc', bytes.subarray(2, 7)]]) }));
+      const ctx = reader.getResolutionContext();
+      expect(ctx.scanFile!('main.cc')).toBe(Buffer.from('café').toString('latin1'));
+      expect(ctx.fileContains!('main.cc', 'xx')).toBe(false);
+      expect(ctx.readFile('main.cc')).toBe('café');
+      expect(ctx.readFile('include/names.h')).toContain('namespace py');
+      reader.adoptProjectScans({});
+      reader.clearCaches();
+      expect(ctx.readFile('main.cc')).toContain('int main');
+    });
+
     it('gives a worker what reading gives it', () => {
       const reader = fresh();
       const scans = readProjectScans(reader.getResolutionContext(), queries(), new Map());
