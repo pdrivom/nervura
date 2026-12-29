@@ -42,7 +42,7 @@ export class SynthesisStage {
           );
         END;
       `);
-      this.queries = new QueryBuilder(this.db);
+      this.queries = new QueryBuilder(this.db, 'staged');
     } catch (error) {
       this.db.close();
       throw error;

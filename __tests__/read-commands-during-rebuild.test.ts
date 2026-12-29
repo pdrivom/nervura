@@ -197,17 +197,12 @@ describe('read commands while another process writes the index (#2913)', () => {
       const edgeCount = (): number => (db.prepare('SELECT COUNT(*) AS n FROM edges').get() as { n: number }).n;
       const before = edgeCount();
       const queries = new QueryBuilder(db);
-      // The endpoint read is private; hook it as the issue's reproduction did.
-      const hooked = queries as unknown as { getExistingNodeIds: (ids: readonly string[]) => Set<string> };
-      const readEndpoints = hooked.getExistingNodeIds.bind(queries);
-      hooked.getExistingNodeIds = (endpointIds) => {
-        const existing = readEndpoints(endpointIds);
+      // Pin the read snapshot explicitly now that the write joins both endpoints.
+      expect(() => queries.runInTransaction(() => {
+        expect(db.prepare('SELECT id FROM nodes WHERE id IN (?, ?)').all(ids[0], ids[1])).toHaveLength(2);
         observe();
-        return existing;
-      };
-      // Read-write, the command recreated the dropped indexes in between, and
-      // this insert failed with SQLITE_BUSY_SNAPSHOT (517).
-      expect(() => queries.insertEdges([{ source: ids[0]!, target: ids[1]!, kind: 'references', line: edgeLine }])).not.toThrow();
+        queries.insertEdges([{ source: ids[0]!, target: ids[1]!, kind: 'references', line: edgeLine }]);
+      })).not.toThrow();
       expect(edgeCount()).toBe(before + 1);
       const afterInsert = edgeIndexes(writer);
       await writer.endBulkEdgeLoad();

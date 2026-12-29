@@ -667,7 +667,7 @@ export class QueryBuilder {
     }
   }
 
-  constructor(db: SqliteDatabase) {
+  constructor(db: SqliteDatabase, private readonly edgeStorage: 'main' | 'staged' = 'main') {
     this.db = db;
     // Detect FTS5 availability once (#1532)
     try {
@@ -1881,7 +1881,10 @@ export class QueryBuilder {
 
   /** Same order and multiplicity as outgoing contains edges, without a lookup per child. */
   getContainedMethods(id: string): Node[] {
-    this.stmts.containedMethods ??= prepareNodeStatement(this.db, `
+    this.stmts.containedMethods ??= prepareNodeStatement(this.db, this.edgeStorage === 'staged' ? `
+      SELECT child.* FROM edges e JOIN nodes child ON child.id = e.target
+      WHERE e.source = ? AND e.kind = 'contains' AND child.kind = 'method'
+      ORDER BY child.id, e.line, e.col` : `
       SELECT child.* FROM nodes parent
       CROSS JOIN edge_rows e ON e.source = parent.pk
       CROSS JOIN nodes child ON child.pk = e.target
@@ -3042,6 +3045,17 @@ export class QueryBuilder {
       edge.source, edge.target, edge.kind, edge.metadata ? JSON.stringify(edge.metadata) : null,
       edge.line ?? null, edge.column ?? null, edge.provenance ?? null,
     ]);
+    // Incremental synthesis shadows edges until publish. Never write through to main.
+    if (this.edgeStorage === 'staged') {
+      this.runBatched(
+        'stagedEdges',
+        'WITH batch(src, dst, kind, metadata, line, col, provenance) AS (VALUES ',
+        '(?,?,?,?,?,?,?)', rows,
+        `) INSERT OR IGNORE INTO edges (source, target, kind, metadata, line, col, provenance)
+          SELECT b.* FROM batch b CROSS JOIN nodes s ON s.id = b.src CROSS JOIN nodes t ON t.id = b.dst`
+      );
+      return;
+    }
     const join = strict ? 'LEFT JOIN' : 'CROSS JOIN';
     this.runBatched(
       strict ? 'bundleEdges' : 'insertEdges',
