@@ -184,7 +184,7 @@ On a [separate 500-note test](docs/benchmarks/paraphrases.csv), the intended not
 
 The [local Apple silicon bundle](docs/benchmarks/side-by-side.md#runtime-size) measured 61.6 MB compressed and 269.2 MB unpacked. Each checkout adds its own index.
 
-Nervura’s indexes were **42–57% smaller than SpannerCG’s**. Nervura had the lower median cold build time on **two of five projects**. Go took 43.756 seconds against SpannerCG’s 63.888 and Django took 15.847 against 17.090. Django won only one of the three paired runs. SpannerCG had lower medians on Elk, Excalidraw and Svelte. Nervura used less peak process memory on Svelte, Excalidraw and Django. All five [graph fingerprints](docs/benchmarks/graph-parity.csv) matched the baseline. See [all three cold runs](docs/benchmarks/indexing.csv).
+Nervura’s indexes were **42–57% smaller than SpannerCG’s**. Nervura had the lower median cold build time on **two of five projects**. Go took 45.744 seconds versus 73.482 for SpannerCG, and Svelte took 9.627 versus 10.447. SpannerCG led by 14 ms on Excalidraw, 527 ms on Elk and 2.370 seconds on Django. Nervura used less peak process memory on Svelte, Excalidraw and Django. All five [graph fingerprints](docs/benchmarks/graph-parity.csv) matched the baseline. See [all three cold runs](docs/benchmarks/indexing.csv) and [where the time went](docs/benchmarks/side-by-side.md#where-the-time-went).
 
 After caller renames in Express, Nervura returned the new caller on the first request in all 15 cases. SpannerCG needed retries in all 15. Both returned current answers within eight seconds. Under heavy machine load, [13 Nervura and 14 SpannerCG answers](docs/benchmarks/side-by-side.md#time-to-the-first-current-answer) were current within eight seconds.
 
