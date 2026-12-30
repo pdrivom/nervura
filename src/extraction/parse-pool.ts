@@ -63,7 +63,7 @@ const MAX_PARSE_POOL_SIZE = 16;
 /** Parses a worker performs before it's recycled to reclaim WASM heap. */
 const DEFAULT_RECYCLE_INTERVAL = 250;
 /** Time an average file takes to parse, in ms, until a run has measured its own. */
-const TYPICAL_PARSE_MS = 3.5;
+const TYPICAL_PARSE_MS = 1.7;
 /** Parses to measure before trusting them. A worker's first isn't measured: it runs cold. */
 const PARSES_TO_MEASURE = 8;
 /**
@@ -200,6 +200,7 @@ export interface ParseWorkerPoolOptions {
    * some; left out, it grows to `size` as work queues.
    */
   expectedParses?: number;
+  nativeFirst?: boolean;
   /**
    * Pre-read grammar WASM bytes keyed by language, forwarded to every worker's
    * `load-grammars` message so a spawn/respawn loads grammars from memory
@@ -230,10 +231,12 @@ export class ParseWorkerPool {
   private parsesDone = 0;
   private parsesMeasured = 0;
   private parseMsMeasured = 0;
+  private longestParseMs = 0;
 
   private readonly languages: Language[];
   private readonly maxSize: number;
   private readonly expectedParses?: number;
+  private readonly initialParseMs: number;
   private readonly recycleInterval: number;
   private readonly parseTimeoutMs: number;
   private readonly createWorker: () => ParsePoolWorker;
@@ -246,6 +249,8 @@ export class ParseWorkerPool {
     this.grammarBuffers = opts.grammarBuffers;
     this.maxSize = Math.max(1, Math.min(opts.size, MAX_PARSE_POOL_SIZE));
     this.expectedParses = opts.expectedParses;
+    // Native parses need fewer cold workers. Actual samples take over after startup.
+    this.initialParseMs = opts.nativeFirst ? 0.35 : TYPICAL_PARSE_MS;
     this.recycleInterval = opts.recycleInterval ?? DEFAULT_RECYCLE_INTERVAL;
     this.parseTimeoutMs = opts.parseTimeoutMs ?? DEFAULT_PARSE_TIMEOUT_MS;
     this.loadSettleMs = opts.loadSettleMs ?? GRAMMAR_LOAD_SETTLE_MS;
@@ -287,7 +292,10 @@ export class ParseWorkerPool {
   private wantedSize(): number {
     if (this.expectedParses === undefined) return this.maxSize;
     const left = Math.max(0, this.expectedParses - this.parsesDone);
-    const each = this.parsesMeasured >= PARSES_TO_MEASURE ? this.parseMsMeasured / this.parsesMeasured : TYPICAL_PARSE_MS;
+    // A single slow file has already finished. Grow only for work likely to recur.
+    const each = this.parsesMeasured >= PARSES_TO_MEASURE
+      ? (this.parseMsMeasured - this.longestParseMs) / (this.parsesMeasured - 1)
+      : this.initialParseMs;
     return workersWorthStarting(left * each, this.maxSize);
   }
 
@@ -326,7 +334,7 @@ export class ParseWorkerPool {
     }
     this.workers.add(w);
     this.pending.add(w);
-    this.parseCounts.set(w, 0);
+
     let settle!: () => void;
     const settled = new Promise<void>((resolve) => { settle = resolve; });
     this.loads.set(w, { settled, settle });
@@ -353,9 +361,10 @@ export class ParseWorkerPool {
       if (!job || (m.id !== undefined && m.id !== job.id)) return; // stale (post-recycle)
       this.inflight.delete(w);
       this.parsesDone++;
-      if (typeof m.parseMs === 'number' && this.parseCounts.get(w) !== 1) {
+      if (typeof m.parseMs === 'number' && this.parseCounts.has(w)) {
         this.parsesMeasured++;
         this.parseMsMeasured += m.parseMs;
+        this.longestParseMs = Math.max(this.longestParseMs, m.parseMs);
       }
       if (job.timerExpired) {
         // The base timer fired before this result was processed. That almost
@@ -373,6 +382,8 @@ export class ParseWorkerPool {
             : ` (parse genuinely took ${parseMs}ms)`;
         this.log(`Late parse-result accepted: ${job.task.filePath}${detail}`);
       }
+      // Native buffer results never entered WASM and cannot grow its heap.
+      this.parseCounts.set(w, (this.parseCounts.get(w) ?? 0) + (m.result?.kernelBuffers ? 0 : 1));
       // Recycle the worker once it's done enough parses to have grown its WASM
       // heap; otherwise return it to the idle set for the next job.
       if ((this.parseCounts.get(w) ?? 0) >= this.recycleInterval) {
@@ -444,7 +455,6 @@ export class ParseWorkerPool {
 
   private dispatch(w: ParsePoolWorker, job: ParseJob): void {
     this.inflight.set(w, job);
-    this.parseCounts.set(w, (this.parseCounts.get(w) ?? 0) + 1);
     // Scale the timeout for large files: base + 10s per 100KB (matches the
     // original single-worker formula so pathological-file behaviour is unchanged).
     const timeoutMs = resolveParseBudgetMs(this.parseTimeoutMs, job.task.content.length);

@@ -1,6 +1,7 @@
 import { createDatabase, type SqliteDatabase } from './sqlite-adapter';
 import { QueryBuilder } from './queries';
 import { createYielder } from '../resolution/cooperative-yield';
+import { ScanMemo, scanKey, type KnownFile } from '../resolution/scan-memo';
 
 // Ownership is independent of provenance: Go method containment is structural.
 export const SYNTHESIZED_EDGE = "CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.synthesizedBy') END IS NOT NULL";
@@ -42,14 +43,28 @@ export class SynthesisStage {
           );
         END;
       `);
-      this.queries = new QueryBuilder(this.db);
+      this.queries = new QueryBuilder(this.db, 'staged');
     } catch (error) {
       this.db.close();
       throw error;
     }
   }
 
-  async publish(backpressure?: () => Promise<void> | null): Promise<void> {
+  /** What earlier syncs found each file does not hold, for the files whose text is still the one they read. */
+  readScans(): ScanMemo {
+    const files = new Map<string, KnownFile>();
+    const rows = this.db.prepare(`SELECT f.path, f.content_hash, s.text_key, s.known
+      FROM main.files f LEFT JOIN main.synthesis_scans s ON s.file_path = f.path`).all() as Array<{
+      path: string; content_hash: string; text_key: string | null; known: number | null;
+    }>;
+    for (const row of rows) {
+      const known = row.text_key === scanKey(row.content_hash) ? row.known ?? 0 : 0;
+      files.set(row.path, { contentHash: row.content_hash, known });
+    }
+    return new ScanMemo(files);
+  }
+
+  async publish(scans: ScanMemo, backpressure?: () => Promise<void> | null): Promise<void> {
     await backpressure?.();
     const yieldToLoop = createYielder();
     // Keep the replacement atomic for other connections. Yield between bounded
@@ -78,6 +93,13 @@ export class SynthesisStage {
       this.db.exec(`DELETE FROM main.synthesis_inputs;
         INSERT INTO main.synthesis_inputs (file_path)
           SELECT file_path FROM temp.synthesis_inputs WHERE file_path IN (SELECT path FROM main.files)`);
+      const keep = this.db.prepare(`INSERT OR REPLACE INTO main.synthesis_scans (file_path, text_key, known)
+        SELECT path, ?, ? FROM main.files WHERE path = ?`);
+      let kept = 0;
+      for (const { file, key, known } of scans.unsaved()) {
+        keep.run(key, known, file);
+        if ((++kept & 1023) === 0) await yieldToLoop();
+      }
       this.db.exec('COMMIT');
     } catch (error) {
       this.db.exec('ROLLBACK');

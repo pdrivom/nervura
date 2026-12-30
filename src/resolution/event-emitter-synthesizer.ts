@@ -39,6 +39,7 @@ import { FN_KINDS } from './synth-utils';
 import { resolveImportPath } from './import-resolver';
 import { isManualMockHiddenFrom } from './name-matcher';
 import { nodesAroundLineIn, nodesNamedIn } from './nodes-around';
+import { SCAN, textToScan } from './scan-memo';
 
 /** `.on('e', handler)`: 1 the event; 2 an inline `function name`, or 3 `this.` and 4 a name. */
 const ON_RE = /\.(?:on|once|addListener)\(\s*['"]([^'"]+)['"]\s*,\s*(?:function\s+(\w+)|(this\.)?(\w+))/g;
@@ -121,6 +122,9 @@ interface Env {
   typeEdges: Map<string, Edge[]>;
 }
 
+const mayEmit = (text: string): boolean => text.includes('.emit(') || text.includes('.fire(') || text.includes('.dispatchEvent(');
+const mayListen = (text: string): boolean => text.includes('.on(') || text.includes('.once(') || text.includes('.addListener(');
+
 export async function eventEmitterEdges(queries: QueryBuilder, ctx: ResolutionContext, onYield: MaybeYield): Promise<Edge[]> {
   const env: Env = {
     ctx, queries, fnRefs: new Map(), owners: new Map(), ancestors: new Map(), exportNames: new Map(), fields: new Map(), typeEdges: new Map(),
@@ -131,11 +135,10 @@ export async function eventEmitterEdges(queries: QueryBuilder, ctx: ResolutionCo
   let scanned = 0;
   for (const file of ctx.getAllFiles()) {
     if ((++scanned & 15) === 0) await onYield();
-    const content = ctx.readFile(file);
+    const content = textToScan(ctx, file, SCAN.emitter, (text) => mayEmit(text) || mayListen(text));
     if (!content) continue;
-    const hasEmit = content.includes('.emit(') || content.includes('.fire(') || content.includes('.dispatchEvent(');
-    const hasOn = content.includes('.on(') || content.includes('.once(') || content.includes('.addListener(');
-    if (!hasEmit && !hasOn) continue;
+    const hasEmit = mayEmit(content);
+    const hasOn = mayListen(content);
     const facts = fileFacts(ctx, file, content);
 
     if (hasEmit) {

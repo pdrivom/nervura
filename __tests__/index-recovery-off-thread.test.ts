@@ -32,7 +32,9 @@ beforeAll(() => {
 
 /** The indexes the resolution phase's ref and edge windows drop. */
 const WINDOW_INDEXES = [
-  'idx_unresolved_name', 'idx_unresolved_from_name', 'idx_unresolved_failed_tail', 'idx_edges_kind', 'idx_edges_target_kind',
+  'idx_unresolved_name', 'idx_unresolved_from_name', 'idx_unresolved_failed_tail',
+  'idx_unresolved_failed_import_tail', 'idx_unresolved_failed_module_name', 'idx_unresolved_failed_module_member',
+  'idx_edges_kind', 'idx_edges_target_kind',
   'idx_edges_provenance', 'idx_edges_synthesis_site',
 ];
 

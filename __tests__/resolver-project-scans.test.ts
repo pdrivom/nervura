@@ -33,6 +33,21 @@ describe('project scans', () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
+  it('shares an empty workspace only for the current snapshot', async () => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-workspace-scan-'));
+    cg = await CodeGraph.init(root);
+    const worker = fresh();
+    const empty = fresh().getWorkspaceFingerprint();
+    fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ workspaces: ['packages/*'] }));
+    fs.mkdirSync(path.join(root, 'packages/lib'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'packages/lib/package.json'), JSON.stringify({ name: 'local-lib' }));
+    worker.adoptProjectScans({ noPackages: true });
+    expect(worker.getWorkspaceFingerprint()).toBe(empty);
+    worker.initialize([]);
+    expect(worker.getWorkspaceFingerprint()).not.toBe(empty);
+    expect(worker.getWorkspaceFingerprint()).toBe(fresh().getWorkspaceFingerprint());
+  });
+
   describe('of a C++ project', () => {
     beforeEach(async () => {
       root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-project-scans-'));
@@ -40,6 +55,21 @@ describe('project scans', () => {
       fs.writeFileSync(path.join(root, 'include/names.h'), '#define MY_NAMESPACE acme\nnamespace py = pybind11;\nclass Base {};\n');
       fs.writeFileSync(path.join(root, 'main.cc'), '#include "include/names.h"\n#include <string>\nint main() { return 0; }\n');
       cg = await CodeGraph.init(root, { index: true });
+    });
+
+    it('shares only the accepted byte range and falls back for uncached files', () => {
+      const reader = fresh();
+      const bytes = new Uint8Array(new SharedArrayBuffer(32));
+      bytes.set(Buffer.from('xxcaféyy'));
+      reader.adoptProjectScans(structuredClone({ sources: new Map([['main.cc', bytes.subarray(2, 7)]]) }));
+      const ctx = reader.getResolutionContext();
+      expect(ctx.scanFile!('main.cc')).toBe(Buffer.from('café').toString('latin1'));
+      expect(ctx.fileContains!('main.cc', 'xx')).toBe(false);
+      expect(ctx.readFile('main.cc')).toBe('café');
+      expect(ctx.readFile('include/names.h')).toContain('namespace py');
+      reader.adoptProjectScans({});
+      reader.clearCaches();
+      expect(ctx.readFile('main.cc')).toContain('int main');
     });
 
     it('gives a worker what reading gives it', () => {

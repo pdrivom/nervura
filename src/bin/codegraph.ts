@@ -44,7 +44,8 @@ import { requestedViewerCommand, viewerEnabled } from './viewer-gate';
 // Persist V8 compile artifacts across runs. Every invocation — and every worker
 // thread, which re-requires the whole extraction module graph — skips
 // recompiling unchanged sources.
-import '../compile-cache';
+import { enableWorkerCache } from '../compile-cache';
+enableWorkerCache();
 
 import { Command } from 'commander';
 import * as path from 'path';
@@ -894,6 +895,24 @@ program
   .option('-y, --yes', 'Non-interactive: skip every prompt and take the defaults (for scripts / CI / container bootstraps)')
   .action(async (pathArg: string | undefined, options: { index?: boolean; force?: boolean; verbose?: boolean; yes?: boolean }) => {
     await runInit(path.resolve(pathArg || process.cwd()), options);
+  });
+
+program
+  .command('cleanup [path]')
+  .description('Review linked worktrees and local index space. Preview only by default.')
+  .option('--base <ref>', 'Check whether worktree commits are merged into this local ref', 'main')
+  .option('--sizes', 'Walk linked worktrees to measure files including ignored output')
+  .option('--prune-indexes', 'Remove only orphaned Nervura indexes across all projects')
+  .option('-j, --json', 'Output as JSON')
+  .action(async (dir: string | undefined, options: { base: string; sizes?: boolean; pruneIndexes?: boolean; json?: boolean }) => {
+    try {
+      const { cleanupReport, formatCleanup } = await import('../cleanup');
+      const report = cleanupReport(path.resolve(dir ?? '.'), options);
+      console.log(options.json ? JSON.stringify(report, null, 2) : printable(formatCleanup(report)));
+    } catch (err) {
+      error(printable(err instanceof Error ? err.message : String(err)));
+      process.exitCode = 1;
+    }
   });
 
 /**

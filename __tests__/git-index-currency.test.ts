@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { CodeGraph } from '../src';
+import { startGitSnapshot } from '../src/git';
 import { gitCommand } from './git-args';
 
 // Wrap only I/O entry points for deterministic failure injection; all other
@@ -56,6 +57,37 @@ describe('git index currency across commits and restores (#1829)', () => {
     expect((await cg.indexAll()).success).toBe(true);
   });
   afterEach(() => { reinstateIo(); vi.restoreAllMocks(); cg?.close(); fs.rmSync(root, { recursive: true, force: true }); });
+
+  it('remembers early reads restored before Git finishes checking the checkout', async () => {
+    const dir = path.join(root, 'nested');
+    fs.mkdirSync(dir);
+    const run = (...args: string[]) => cp.execFileSync('git', args, { cwd: dir });
+    run('init');
+    const file = path.join(dir, 'source.ts');
+    const original = 'export const original = 1;\n';
+    fs.writeFileSync(file, original);
+    fs.writeFileSync(path.join(dir, 'same.ts'), 'export const same = "😀";\n');
+    run('add', '.');
+    run('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-m', 'base');
+    const graph = CodeGraph.initSync(dir);
+    try {
+      const snapshot = startGitSnapshot(dir)!;
+      await snapshot.status;
+      let finish!: (status: string) => void;
+      snapshot.status = new Promise(resolve => { finish = resolve; });
+      (graph as any).initialSnapshot = snapshot;
+      fs.writeFileSync(file, 'export const temporary = 2;\n');
+      const result = await graph.indexAll({ onProgress(p) {
+        if (p.phase === 'parsing' && p.current === p.total && p.total > 0) {
+          fs.writeFileSync(file, original);
+          finish('');
+        }
+      } });
+      expect(result.success).toBe(true);
+      expect(snapshot.recheck).toEqual(['source.ts']);
+      expect(graph.getChangedFiles().modified).toEqual(['source.ts']);
+    } finally { graph.close(); }
+  });
 
   it.each(['index', 'sync', 'scoped'] as const)('sees a restored indexed dirty edit after %s', async mode => {
     write('source.ts', 'dirtyVersion');

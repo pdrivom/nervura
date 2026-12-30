@@ -115,6 +115,20 @@ describe('deleteResolvedReferences (chunking)', () => {
     if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
   });
 
+  it('preserves mixed ref languages and rolls back missing bundle endpoints', () => {
+    const file = { path: 'a.ts', contentHash: 'abc', size: 10, indexedAt: 1, modifiedAt: 1, nodeCount: 1, language: 'typescript' as const };
+    const nodes = [makeNode('a')];
+    const edges: Edge[] = [{ source: 'a', target: 'missing', kind: 'calls' }];
+    expect(() => q.storeFileBundle({ file, nodes, edges, refs: [] })).toThrow(/foreign key/i);
+    expect(q.getNodeById('a')).toBeFalsy();
+    q.insertNodes(nodes);
+    const ref = { fromNodeId: 'a', referenceName: 'fn', referenceKind: 'calls' as const, line: 1, column: 0 };
+    q.insertUnresolvedRefsBatch([{ ...ref, language: 'typescript' }, { ...ref, language: 'javascript' }]);
+    expect(q.getUnresolvedReferencesBatchAfter(0, 10).map(r => r.language)).toEqual(['typescript', 'javascript']);
+    expect(() => q.insertUnresolvedRefsBatch([ref, { ...ref, fromNodeId: 'missing' }])).toThrow(/foreign key/i);
+    expect(q.getUnresolvedReferencesCount()).toBe(2);
+  });
+
   it('deletes unresolved refs for more ids than the SQLite parameter limit (#1001)', () => {
     // Regression: this method bound every id as one parameter in a single
     // IN (...), so passing more ids than SQLITE_MAX_VARIABLE_NUMBER (32766 on
@@ -335,11 +349,11 @@ describe('migration v6: dedup edges + add identity index on upgrade (#1034)', ()
     toSchema17(raw);
     raw.exec('DROP INDEX IF EXISTS idx_edges_identity');
     raw.prepare('DELETE FROM schema_versions WHERE version >= 6').run();
-    q.insertEdges([
-      { source: 'A', target: 'B', kind: 'references', line: 153, column: 12, metadata: { resolvedBy: 'exact-match' } },
-      { source: 'A', target: 'B', kind: 'references', line: 153, column: 12, metadata: { resolvedBy: 'exact-match' } },
-      { source: 'A', target: 'B', kind: 'calls', line: 200, column: 4 },
-    ]);
+    // Seed through the public columns. The bulk writer needs the migrated tables.
+    const edge: Edge = { source: 'A', target: 'B', kind: 'references', line: 153, column: 12, metadata: { resolvedBy: 'exact-match' } };
+    q.insertEdge(edge);
+    q.insertEdge(edge);
+    q.insertEdge({ source: 'A', target: 'B', kind: 'calls', line: 200, column: 4 });
     const count = () => (raw.prepare('SELECT count(*) AS c FROM edges').get() as { c: number }).c;
     expect(count()).toBe(3); // duplicate admitted while the index was absent
 

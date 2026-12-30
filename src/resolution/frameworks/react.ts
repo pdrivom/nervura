@@ -160,6 +160,8 @@ export const reactResolver: FrameworkResolver = {
     return null;
   },
 
+  mayExtract: (_, content) => ROUTER_CALL.test(content) || /<Route\b/.test(content),
+
   extract(filePath, content) {
     const nodes: Node[] = [];
     const references: UnresolvedRef[] = [];

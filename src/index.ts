@@ -6,6 +6,8 @@
  */
 
 import * as fs from 'fs';
+import { startGitSnapshot, type GitSnapshot } from './git';
+import { enableWorkerCache, flushWorkerCache } from './compile-cache';
 import * as path from 'path';
 import {
   Node,
@@ -208,6 +210,7 @@ export class CodeGraph {
   private fileLock: FileLock;
   // Only recreate() hands us an acquired lock, for the first indexAll() call.
   private hasRebuildLock: boolean;
+  private initialSnapshot?: GitSnapshot;
 
   // File watcher for auto-sync on file changes
   private watcher: FileWatcher | null = null;
@@ -483,6 +486,12 @@ export class CodeGraph {
     // Create directory structure
     createDirectory(resolvedRoot);
 
+    // Fresh CLI and API installs now have a private home. Let parser and
+    // resolver workers reuse the engine bytecode compiled by this thread.
+    if (options.index) enableWorkerCache();
+    const snapshot = options.index && fs.existsSync(path.join(resolvedRoot, '.git'))
+      ? startGitSnapshot(resolvedRoot) : undefined;
+
     // Initialize database
     const dbPath = getDatabasePath(resolvedRoot);
     const db = DatabaseConnection.initialize(dbPath);
@@ -492,6 +501,8 @@ export class CodeGraph {
 
     // Run initial indexing if requested
     if (options.index) {
+      instance.initialSnapshot = snapshot;
+      flushWorkerCache();
       await instance.indexAll({ onProgress: options.onProgress });
     }
 
@@ -780,7 +791,9 @@ export class CodeGraph {
         walValve.start();
       }
       try {
-        const gitState = this.orchestrator.beginGitIndexState(true);
+        const snapshot = freshDb ? this.initialSnapshot : undefined;
+        const initialState = this.orchestrator.beginGitIndexState(true, snapshot);
+        this.initialSnapshot = undefined;
         const before = this.queries.getNodeAndEdgeCount();
         // Mark the index as in-flight BEFORE any writes: a run killed
         // mid-index (OOM, SIGKILL, the #850 liveness watchdog) leaves this
@@ -805,6 +818,7 @@ export class CodeGraph {
         // and rebuild each in one scan afterwards. Incremental runs keep them
         // — they delete per-file rows mid-phase through the file_path indexes.
         if (freshDb) this.db.beginBulkParseLoad();
+        const sources = freshDb ? new Map<string, Uint8Array>() : undefined;
         let result: IndexResult;
         try {
           result = await this.orchestrator.indexAll(
@@ -815,7 +829,8 @@ export class CodeGraph {
             // Store-writer offload is fresh-DB-only: with any pre-existing
             // data the store path must read (existing-file checks, cross-file
             // edge snapshots) and delete, which belongs on one thread.
-            freshDb ? { dbPath: this.db.getPath(), fastInit } : null
+            freshDb ? { dbPath: this.db.getPath(), fastInit, sources, snapshot } : null,
+            initialState
           );
         } finally {
           if (freshDb) {
@@ -827,6 +842,9 @@ export class CodeGraph {
           this.db.endBulkNodeLoad();
           if (process.env.CODEGRAPH_SYNTH_TIMINGS) console.error(`[phase-timing] fts-rebuild: ${Date.now() - tFts}ms`);
         }
+
+        const gitState = await initialState;
+        const postParse = gitState.dirty && result.success ? this.orchestrator.gitChangesAsync() : null;
 
         // Fold the parse phase's WAL BEFORE the first post-parse reads
         // (resolver re-init and resolution both read on the main thread):
@@ -848,6 +866,7 @@ export class CodeGraph {
           // Cross-file finalization (e.g. NestJS RouterModule prefixes). Runs
           // before resolution so updated names show up in subsequent reads.
           this.resolver.runPostExtract();
+          if (sources?.size) this.resolver.adoptProjectScans({ sources });
           if (process.env.CODEGRAPH_SYNTH_TIMINGS) console.error(`[phase-timing] resolver-reinit: ${Date.now() - tReinit}ms`);
         }
 
@@ -957,7 +976,7 @@ export class CodeGraph {
           // maintenance checkpoint don't contend for the checkpointer lock
           // (the loser would silently no-op and leave the WAL unfolded).
           if (walValve) { walValve.stop(); await walValve.drain(); }
-          await this.db.runMaintenance(true);
+          await this.db.runMaintenance();
           if (process.env.CODEGRAPH_SYNTH_TIMINGS) console.error(`[phase-timing] maintenance: ${Date.now() - tMaint}ms`);
         }
 
@@ -993,7 +1012,7 @@ export class CodeGraph {
 
         if (result.success && result.filesErrored === 0 &&
           (result.filesDiscovered === undefined || result.filesIndexed + result.filesSkipped >= result.filesDiscovered)) {
-          this.orchestrator.finishGitIndexState(gitState, true);
+          this.orchestrator.finishGitIndexState(gitState, true, snapshot?.recheck, await postParse);
         }
 
         // Reconcile the scan's ground truth against what the pipeline
@@ -1033,6 +1052,7 @@ export class CodeGraph {
         result.durationMs = Date.now() - startedAt;
         return result;
       } finally {
+        this.resolver.adoptProjectScans({});
         // Restore the auto-checkpoint interval AFTER the fold-up above so the
         // next ordinary write doesn't inherit a giant inline checkpoint. On
         // the error path the WAL may still be large; correctness is unchanged
@@ -1323,7 +1343,7 @@ export class CodeGraph {
         // pin frames while the WAL grew without a bound.
         const backpressure = walValve ? () => walValve!.backpressure() : undefined;
         const fullReconcile = !options.paths || options.paths.length === 0;
-        const gitState = this.orchestrator.beginGitIndexState(fullReconcile);
+        const gitState = await this.orchestrator.beginGitIndexState(fullReconcile);
 
         const pythonFilesBefore = this.pythonFilePaths();
         // An interrupted index may have absorbed its changed files before

@@ -31,7 +31,12 @@ function recordRealpaths(): string[] {
     asked.push(String(p));
     return real(p, ...rest);
   }) as typeof fs.realpathSync);
-  Object.assign(fs.realpathSync, { native: real.native });
+  // Failed native lookups are recorded by the fallback above.
+  Object.assign(fs.realpathSync, { native: (p: string) => {
+    const resolved = real.native(p);
+    asked.push(p);
+    return resolved;
+  } });
   return asked;
 }
 

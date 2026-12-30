@@ -82,6 +82,13 @@ class B:
     def render(self):
         return "b"
 `, 'A::show'],
+  ['TypeScript (second receiver on a long line)', 'a.ts', `export class A {
+  render() { return "a"; }
+${filler('  //')}
+  show() { const other = { render: 0 }; ${' '.repeat(4000)}return this?.render(); }
+}
+export class B { render() { return "b"; } }
+`, 'A::show'],
   ['TypeScript (this.)', 'a.ts', `export class A {
   render() { return "a"; }
 ${filler('  //')}

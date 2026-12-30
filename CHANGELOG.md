@@ -11,6 +11,18 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.1.8
+
+### Highlights
+
+- Indexing uses native JavaScript, TypeScript and Python binding checks. Large minified files avoid repeated scans from the start of the line.
+- Index updates reuse negative link searches for unchanged files and check them again after edits. Existing indexes migrate on open.
+- Review worktrees and local disk use with the [cleanup guide](docs/cleanup.md).
+- Ask for a project overview or where to start to see the main folders, their connections and the source of each description.
+- Use `nervura impact` and `nervura affected` to see the closest tests first. Pass `--all` for the full list.
+- Large projects do less work when answering a question or updating the index after an edit.
+- The [installation guide](README.md#antigravity) covers the Antigravity desktop app and CLI.
+
 ### New Features
 
 - `nervura history auto status` now shows, for Claude Code and Codex, when a finished turn was last seen and imported, what is still waiting and why. It also answers while history is being indexed. (#19)
@@ -33,6 +45,7 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A file with thousands of blank lines in a row no longer takes minutes to index.
 - Updating the index after an edit takes less time in a project of more than about a thousand files, which it used to read from disk several times over for one edit. The index is the same.
 - Indexing, and updating the index after an edit, takes less time in JavaScript and TypeScript projects: finding calls through lookup tables, HTTP clients and queues no longer tries every name in every file. The index is the same.
+- Updating the index after an edit takes less time, most of all in JavaScript and TypeScript projects: Nervura remembers which files hold nothing it links by, and does not search them again until they change. The index is the same.
 
 ## 0.1.7
 

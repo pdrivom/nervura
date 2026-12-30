@@ -7,6 +7,7 @@
  * read. Whether a note still fits is decided when it is read, against the
  * source of the checkout that asks, since branches differ.
  */
+import { termSimilarity } from './recall';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -478,8 +479,19 @@ export function matchByWords<T>(
   for (const item of corpus) {
     for (const stem of wordsFor(item).stems) df.set(stem, (df.get(stem) ?? 0) + 1);
   }
+  const similarity = termSimilarity();
+  // Bound vector work on long prompts. Literal matching still sees every word.
+  const cues = [...q.exact].slice(0, 16);
+  const related = new Map<string, Map<string, number>>();
+  // Score each vocabulary pair once per prompt, even on repetitive note sets.
+  function affinity(cue: string, word: string): number {
+    let scores = related.get(cue);
+    if (!scores) related.set(cue, scores = new Map());
+    if (!scores.has(word)) scores.set(word, similarity(cue, word));
+    return scores.get(word)!;
+  }
   const rareLimit = docCount <= 3 ? 1 : Math.max(2, Math.ceil(docCount * 0.15));
-  const scored: Array<{ item: T; score: number; index: number }> = [];
+  const scored: Array<{ item: T; score: number; index: number; overlap: number; literal: number }> = [];
   for (let i = 0; i < items.length; i++) {
     const item = items[i]!;
     const doc = wordsFor(item);
@@ -490,14 +502,54 @@ export function matchByWords<T>(
       if (!doc.stems.has(stem)) continue;
       matched++;
       const freq = df.get(stem) ?? 0;
-      if (freq <= rareLimit) hasRare = true;
+      if (freq <= rareLimit && freq <= limit) hasRare = true;
       score += Math.log(1 + docCount / (freq || 1));
     }
-    if (matched < 2 && !(matched === 1 && hasRare)) continue;
+    const literal = matched;
+    if (literal < 2 && q.stems.size >= 2) {
+      // Match two distinct concepts. A weaker prompt word must not steal
+      // the only good match from a later one. Only the best two per cue can win.
+      const pairs: Array<{ cue: string; stem: string; weight: number }> = [];
+      const anchor = cues.find(cue => doc.stems.has(stemWord(cue)));
+      let best = 0;
+      for (const cue of cues) {
+        if (doc.stems.has(stemWord(cue)) || (anchor && affinity(anchor, cue) > 0.45)) continue;
+        const candidates = new Map<string, number>();
+        for (const word of doc.exact) {
+          const stem = stemWord(word);
+          if (q.stems.has(stem) || (docCount > 3 && df.get(stem)! > docCount / 2)) continue;
+          const weight = affinity(cue, word);
+          if (weight < (doc.stems.size > 2 ? 0.4 : 0.26)) continue;
+          if (literal) best = Math.max(best, weight);
+          else candidates.set(stem, Math.max(weight, candidates.get(stem) ?? 0));
+        }
+        for (const [stem, weight] of [...candidates].sort((a, b) => b[1] - a[1]).slice(0, 2)) {
+          for (const pair of pairs) {
+            if (pair.stem !== stem && stemWord(pair.cue) !== stemWord(cue) && affinity(pair.cue, cue) <= 0.45) {
+              best = Math.max(best, pair.weight + weight);
+            }
+          }
+          pairs.push({ cue, stem, weight });
+        }
+      }
+      if (best >= (literal ? 0.26 : 0.75)) {
+        matched = 2;
+        score += best;
+      }
+    }
+    if (matched < 2 && !hasRare) continue;
     for (const word of q.exact) if (doc.exact.has(word)) score += 0.15;
-    scored.push({ item, score, index: i });
+    scored.push({ item, score, index: i, overlap: matched, literal });
   }
-  return scored.sort((a, b) => b.score - a.score || a.index - b.index).slice(0, limit).map((entry) => entry.item);
+  // Prefer literal coverage. Keep near ties for ambiguous paraphrases.
+  const strong = scored.filter(hit => hit.overlap > 1);
+  const hits = (strong.length ? strong : scored).sort((a, b) =>
+    b.literal - a.literal || b.score - a.score || a.index - b.index);
+  const first = hits[0];
+  const relevant = first && strong.length
+    ? hits.filter(hit => hit.literal >= 2 || (hit.literal === first.literal && hit.score >= first.score - 0.1))
+    : hits;
+  return relevant.slice(0, limit).map(entry => entry.item);
 }
 
 /** Pick unshown project notes matching a user prompt. */

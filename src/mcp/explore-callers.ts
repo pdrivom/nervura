@@ -122,14 +122,14 @@ const byPlace = (a: Site, b: Site) => a.filePath.localeCompare(b.filePath) || a.
 const callerName = (owner: Node | null) => (owner === null ? '(top level)' : owner.kind === 'component' ? owner.name : shortName(owner));
 
 /** `path — App.run:12,40 | ~App.stop:51`, one line a file. */
-export function fileLines(sites: readonly Site[]): string[] {
+export function fileLines(sites: readonly Site[], maxChars?: number): string[] {
   return [...groupBy([...sites].sort(byPlace), (site) => site.filePath)].map(([filePath, inFile]) => {
     const label = (site: Site) => (site.guess ? '~' : '') + (site.inner ? [site.owner && callerName(site.owner), site.inner].filter(Boolean).join('.') : callerName(site.owner));
     const callers = [...groupBy(inFile, label)].map(([name, all]) => {
       const lines = [...new Set(all.map((site) => `${site.line}${site.named ? '*' : ''}`))];
       return `${name}:${lines.join(',')}`;
     });
-    return listLine(filePath, callers);
+    return listLine(filePath, callers, maxChars);
   });
 }
 
@@ -313,7 +313,11 @@ export function renderCallers(ctx: OutlineContext, targets: CallerTargets): { te
   };
   const addSites = (sites: readonly Site[]) => {
     for (const [, inFile] of groupBy([...sites].sort(byPlace), (site) => site.filePath)) {
-      if (!add(fileLines(inFile)[0]!)) leftOut.push(...inFile);
+      // A single busy file can use the remaining answer budget. Keep the
+      // smaller per-file limit for follow-up callers and grep hints.
+      const available = room - used - 1;
+      const line = fileLines(inFile, available > 100 ? available : undefined)[0]!;
+      if (!add(line)) leftOut.push(...inFile);
     }
   };
 
@@ -323,8 +327,12 @@ export function renderCallers(ctx: OutlineContext, targets: CallerTargets): { te
     const { def, sites, testSites, importedOnly, inherited } = section;
     const line = readLines(def.filePath)?.[def.startLine - 1]?.trim();
     const listed = sites.length > 0 ? sites : testSites;
+    const named = listed.filter(site => site.named).length;
+    const counts = named
+      ? `${plural(listed.length - named, 'call site')}, ${plural(named, 'non-call reference')}`
+      : `Called from ${plural(listed.length, 'place')}`;
     const headed = add(`${out.length > 0 ? '\n' : ''}${clip(`${shortName(def)} — ${def.filePath}:${def.startLine}-${def.endLine}${line ? `  ${line}` : ''}`, 300)}\n${listed.length === 0 ? 'No call in the index is tied to it.'
-      : `Called from ${plural(listed.length, 'place')} in ${plural(new Set(listed.map((site) => site.filePath)).size, 'file')}${sites.length === 0 ? ', all in tests' : ''}:`}`);
+      : `${counts} in ${plural(new Set(listed.map((site) => site.filePath)).size, 'file')}${sites.length === 0 ? ', all in tests' : ''}:`}`);
     // Without its heading, a place would read as a call of the definition above.
     if (!headed) {
       unnamed.push(section);
@@ -332,7 +340,17 @@ export function renderCallers(ctx: OutlineContext, targets: CallerTargets): { te
       continue;
     }
     addSites(listed);
-    if (sites.length > 0 && testSites.length > 0 && !add(listLine(`Tests, ${plural(testSites.length, 'place')}`, [...new Set(testSites.map((site) => site.filePath))], 300))) leftOut.push(...testSites);
+    if (sites.length > 0 && testSites.length > 0) {
+      const byFile = groupBy(testSites, (site) => site.filePath);
+      const entries = [...byFile].map(([file, calls]) => {
+        const names = new Set(calls.flatMap(({ owner }) => owner ? [owner.name] : []));
+        return names.size ? `${file} (${[...names].join(', ')})` : file;
+      });
+      const label = `Tests, ${plural(testSites.length, 'place')}`;
+      const detailed = `${label} — ${entries.join(' | ')}`;
+      const showNames = detailed.length <= 500 && detailed.length < room - used;
+      if (!add(showNames ? detailed : listLine(label, [...byFile.keys()], 300))) leftOut.push(...testSites);
+    }
     if (importedOnly.length > 0) add(listLine('Imported, with no call found', importedOnly, 300));
     for (const { base, sites: through } of inherited) {
       if (through.length === 0) continue;
@@ -340,11 +358,15 @@ export function renderCallers(ctx: OutlineContext, targets: CallerTargets): { te
       else leftOut.push(...through);
     }
   }
+  // A test-only definition can share a name with several production methods.
+  for (const { def, testSites } of onlyInTests) {
+    if (add(`\n${shortName(def)} — ${def.filePath}:${def.startLine}, all in tests:`)) addSites(testSites);
+    else leftOut.push(...testSites);
+  }
   const nextLevelCut = sections.length === 1 && !nextCallers(ctx, sections[0]!.sites).every(add);
 
   const everySite = read.flatMap((section) => [...section.sites, ...section.inherited.flatMap((i) => i.sites)]);
   const closing = [
-    onlyInTests.length > 0 ? listLine(`Called only in tests (${onlyInTests.length})`, placesOf(onlyInTests), 300) : '',
     uncalled.length > 0 ? listLine(`No call tied to (${uncalled.length})`, placesOf(uncalled), 300) : '',
     definitions.length > MAX_DEFINITIONS ? `Incomplete: ${definitions.length - MAX_DEFINITIONS} more definitions were not read.` : '',
     leftOut.length > 0 ? listLine(`Incomplete: ${plural(leftOut.length, 'place')} not listed, for size`,
@@ -353,7 +375,11 @@ export function renderCallers(ctx: OutlineContext, targets: CallerTargets): { te
     nextLevelCut ? 'Incomplete: who calls those is cut, for size.' : '',
     loose.length + unread > 0 ? listLine(`May or may not be it, the index cannot tell, tests left out (${loose.length}${unread > 0 ? ` of the first ${MAX_UNLINKED} read, ${unread} more` : ''})`,
       [...groupBy(loose, ([, written]) => (/^[\p{L}\p{N}_$.:?!>-]+$/u.test(written) ? `${clip(written, 60)} ` : ''))]
-        .map(([written, all]) => `${written}${all[0]![0].filePath}:${all[0]![0].line}${all.length > 1 ? ` +${all.length - 1}` : ''}`), 400) : '',
+        .map(([written, all]) => {
+          const [first] = all[0]!;
+          const names = new Set(all.flatMap(([site]) => site.owner ? [site.owner.name] : []));
+          return `${written}${first.filePath}:${first.line}${all.length > 1 ? ` +${all.length - 1}` : ''}${names.size ? ` (${[...names].join(', ')})` : ''}`;
+        }), 400) : '',
     legend(everySite),
   ].filter(Boolean);
   const files = [...new Set([...definitions, ...everySite, ...read.flatMap((s) => s.testSites), ...loose.map(([site]) => site)].map((at) => at.filePath))]
@@ -365,7 +391,7 @@ export function renderCallers(ctx: OutlineContext, targets: CallerTargets): { te
 
 function legend(sites: readonly Site[]): string {
   return [
-    'Function:line of every place the index holds.',
+    'Function:line for indexed callers.',
     sites.some((site) => site.guess) ? '~ = a guess, from how the call is written.' : '',
     sites.some((site) => site.named) ? '* = named there, not called.' : '',
   ].filter(Boolean).join(' ');

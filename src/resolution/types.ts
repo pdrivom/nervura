@@ -5,6 +5,7 @@
  */
 
 import { EdgeKind, Language, Node, ReferenceKind } from '../types';
+import type { ScanMemo } from './scan-memo';
 
 /**
  * An unresolved reference from extraction
@@ -129,6 +130,8 @@ export interface ResolutionContext {
   fileExists(filePath: string): boolean;
   /** Read file content */
   readFile(filePath: string): string | null;
+  /** In a sync's linking passes: what each file was found not to hold (see scan-memo.ts). */
+  scans?: ScanMemo;
   /** Record a project-relative file resolution read its answer from, for sync to watch (see `getModuleConfigSnapshot`). */
   noteModuleConfigFile?(filePath: string): void;
   /** `readFile(filePath)?.includes(needle) ?? false` for an ASCII `needle`, without decoding a file that lacks it. */
@@ -425,6 +428,10 @@ export interface FrameworkResolver {
    * pipeline; the framework's own `resolve()` is one of the strategies tried.
    */
   extract?(filePath: string, content: string): FrameworkExtractionResult;
+
+  /** A cheap necessary condition for extract to add anything. False keeps
+   * the native buffer path. Omit when a file cannot be ruled out. */
+  mayExtract?(filePath: string, content: string): boolean;
   /**
    * Cross-file finalization pass, called once after all per-file extraction
    * completes (and again on every incremental sync). Used by frameworks where

@@ -784,7 +784,8 @@ from store.rows import (Row, Col)
   });
 
   describe('Framework Detection', () => {
-    it('should detect React framework', () => {
+    it('reads the file list once per detection pass and detects React', () => {
+      let reads = 0;
       const context: ResolutionContext = {
         getNodesInFile: () => [],
         getNodesByName: () => [],
@@ -800,11 +801,14 @@ from store.rows import (Row, Col)
           return null;
         },
         getProjectRoot: () => '/test',
-        getAllFiles: () => ['package.json', 'src/App.tsx'],
+        getAllFiles: () => { reads++; return ['package.json', 'src/App.tsx']; },
       };
 
       const frameworks = detectFrameworks(context);
       expect(frameworks.some((f) => f.name === 'react')).toBe(true);
+      expect(reads).toBe(1);
+      detectFrameworks(context);
+      expect(reads).toBe(2);
     });
 
     it('should detect Express framework', () => {
@@ -2394,6 +2398,8 @@ func main() {
       const resolver = (cg as unknown as { resolver: ReferenceResolver }).resolver;
       const ctx = (resolver as unknown as { context: ResolutionContext }).context;
 
+      resolver.warmCaches();
+      expect(ctx.getMethodMatches!('Logger', 'missing', 'typescript')).toEqual([]);
       const first = ctx.getMethodMatches!('Logger', 'log', 'typescript');
       const second = ctx.getMethodMatches!('Logger', 'log', 'typescript');
       expect(first.map((n) => n.qualifiedName)).toEqual(['Logger::log']);

@@ -88,7 +88,7 @@ describe('who calls a method whose name others share', () => {
     const text = await explore('Cart reset callers');
     expect(text).toContain('src/plugin.ts — ~plug:2');
     expect(text).toContain('~ = a guess');
-    expect(text).toMatch(/the index cannot tell, tests left out \(1\) — host\.deep\.stack\.reset src\/plugin\.ts:5/);
+    expect(text).toMatch(/the index cannot tell, tests left out \(1\) — host\.deep\.stack\.reset src\/plugin\.ts:5 \(other\)/);
   });
 
   it('goes one level further up while that is short', async () => {
@@ -260,4 +260,29 @@ it('counts two untied calls on one line as the one place it lists', async () => 
     'src/z.ts': 'declare const o: any;\nexport function go() { o.a.cart.reset(); o.b.cart.reset(); }\n',
   });
   expect(await explore('Cart reset callers')).toContain('Called from 2 places in 2 files:');
+});
+
+it('uses available space for a busy file and names callers in test helpers separately', async () => {
+  const calls = Array.from({ length: 60 }, (_, i) =>
+    `export function longDescriptiveName${i}() { return sharedTarget(); }`);
+  await index({
+    'src/logic.ts': ['export function sharedTarget() { return 1; }', ...calls].join('\n'),
+    'tests/utils.ts': "import { sharedTarget } from '../src/logic';\nexport function helper() { return sharedTarget(); }",
+  });
+  const reply = await explore('Who calls sharedTarget?');
+  expect(reply).toContain('longDescriptiveName59:61');
+  expect(reply).toContain('Tests, 1 place — tests/utils.ts (helper)');
+  expect(reply.length).toBeLessThanOrEqual(DEFAULT_EXPLORE_CAP_CHARS);
+});
+
+it('separates a destructured reference from the actual call', async () => {
+  await index({
+    'src/reminder.ts': 'export function showReminder() { return 1; }',
+    'src/session.ts': `export function start() {
+  const { showReminder } = require('./reminder') as typeof import('./reminder');
+  return showReminder();
+}`,
+  });
+  const text = await explore('Who calls showReminder?');
+  expect(text).toContain('1 call site, 1 non-call reference in 1 file');
 });

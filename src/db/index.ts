@@ -369,6 +369,10 @@ export class DatabaseConnection {
   private static readonly BULK_REF_INDEX_NAMES = [
     'idx_unresolved_name',
     'idx_unresolved_from_name',
+    // Retry indexes serve later syncs. Build them once after parking the failures.
+    'idx_unresolved_failed_import_tail',
+    'idx_unresolved_failed_module_name',
+    'idx_unresolved_failed_module_member',
     'idx_unresolved_failed_tail',
   ] as const;
 
@@ -891,11 +895,8 @@ export class DatabaseConnection {
    *     unboundedly between automatic checkpoints (auto-fires at 1000
    *     pages by default; large indexAll runs blow past that).
    *
-   * And before both, `VACUUM`, after a full index (`fullIndex`) or once a
-   * quarter of the file is free pages. A full index deletes the references it
-   * resolved from among the ones it keeps, which leaves the file about a twentieth
-   * larger than its rows need; a migration that copies tables leaves the
-   * originals' pages. A sync frees too little to be worth rewriting the file.
+   * Repack only when a quarter of the pages are free. A new index
+   * typically saves little from rewriting every page.
    *
    * Runs on a WORKER THREAD with its own connection: on a multi-GB index
    * these pragmas are minutes of synchronous IO (a 95k-file kernel index
@@ -912,7 +913,7 @@ export class DatabaseConnection {
    * and SKIPS the checkpoint (the final close() checkpoints after the
    * CLI has already disarmed its watchdog).
    */
-  async runMaintenance(fullIndex = false): Promise<void> {
+  async runMaintenance(): Promise<void> {
     // In-memory / test databases: nothing worth a worker round-trip.
     if (!this.dbPath || this.dbPath === ':memory:') {
       try { this.db.exec('PRAGMA optimize'); } catch { /* ignore */ }
@@ -920,7 +921,7 @@ export class DatabaseConnection {
       return;
     }
     await this.runPragmasOffThread(
-      [...(fullIndex || this.isQuarterFree() ? ['VACUUM'] : []), 'PRAGMA analysis_limit=1000', 'PRAGMA optimize', 'PRAGMA wal_checkpoint(PASSIVE)'],
+      [...(this.isQuarterFree() ? ['VACUUM'] : []), 'PRAGMA analysis_limit=1000', 'PRAGMA optimize', 'PRAGMA wal_checkpoint(PASSIVE)'],
       // Worker threads unavailable — bounded in-line fallback, no checkpoint.
       ['PRAGMA analysis_limit=1000', 'PRAGMA optimize']
     );
