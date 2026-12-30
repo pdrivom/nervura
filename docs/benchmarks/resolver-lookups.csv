@@ -1,7 +1,7 @@
 repo,build,name_queries,qualified_name_queries,total
-elk,control,1123,492,1615
+elk,control,648,46,694
 elk,current,648,46,694
-excalidraw,control,6767,6128,12895
-excalidraw,current,3286,1177,4463
-django,control,17006,43608,60614
-django,current,9119,16210,25329
+excalidraw,control,3285,1175,4460
+excalidraw,current,3251,1193,4444
+django,control,9137,15534,24671
+django,current,9195,16572,25767

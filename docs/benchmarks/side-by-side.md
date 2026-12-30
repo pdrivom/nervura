@@ -6,7 +6,7 @@ We measured what the tools put into context, how often the replies included the 
 
 These percentages apply only to tool results. One query per turn fixes the number of calls by design. Model input totals, cache reuse, tool schemas, agent reasoning, follow-up reads, time to finish a task and correctness of the final change are outside this test. Don’t compare these percentages with a multi-turn agent benchmark.
 
-We ran three fresh builds per repository for Nervura and SpannerCG, all 67 Nervura retrieval questions and the paraphrase test. Other retrieval replies, edit freshness and the remaining memory comparisons use saved measurements on the same fixtures.
+We ran three fresh builds per repository for Nervura and SpannerCG, all 67 Nervura retrieval questions, the timed Express rename test and the paraphrase test. Other retrieval replies, the fixed-delay edit test and the remaining memory comparisons use saved measurements on the same fixtures.
 
 ## All questions, including misses
 
@@ -83,45 +83,41 @@ Checkouts are Gin 83c3daf, Express 43fca52, Django bb4be85, Redis a69622c, ripgr
 
 ## Runtime size
 
-The local Apple silicon build at `b2471357` measured **61.7 MB compressed** and **269.3 MB unpacked** before indexing a project. The installed directory occupied 285.7 MB on APFS. This build includes Node, the native parser, grammars, the viewer, a 6.4 MB English word vector table and production dependencies. An installation that keeps the download alongside the extracted runtime needs space for both.
+The local Apple silicon build at `1c2fb885` measured **61.7 MB compressed** and **269.3 MB unpacked** before indexing a project. The installed directory occupied 273.4 MB on APFS. This build includes Node, the native parser, grammars, the viewer, a 6.4 MB English word vector table and production dependencies. An installation that keeps the download alongside the extracted runtime needs space for both.
 
-We counted archive bytes, summed regular file sizes, then measured the extracted directory with `du -sk` (266,888 KiB). The bundle passed the version, native parser, TypeScript caller and uninstall checks in `scripts/smoke-bundle.sh`. This is a local test build. The [release assets](https://github.com/pdrivom/nervura/releases/latest) give the download sizes for published platforms. We did not compare the sizes of packages that require a separately installed runtime.
+We counted archive bytes, summed regular file sizes, then measured the extracted directory with `du -sk` (266,956 KiB). The bundle passed the version, native parser, TypeScript caller and uninstall checks in `scripts/smoke-bundle.sh`. This is a local test build. The [release assets](https://github.com/pdrivom/nervura/releases/latest) give the download sizes for published platforms. We did not compare the sizes of packages that require a separately installed runtime.
 
 ## Indexing and memory
 
-Each cell shows **index MB / build seconds / peak process MB**. MB means one million bytes. Nervura and SpannerCG show medians from three fresh builds. We reversed their order on the second pass. Other jobs shared this Mac. Other tools have one saved run per cell for context. A dash means no usable measurement. [Raw runs, including CPU seconds](indexing.csv).
+Each cell shows **index MB / build seconds / peak process MB**. MB means one million bytes. Nervura and SpannerCG show medians from three fresh builds. Each group ran the regression control, Nervura and SpannerCG sequentially. The middle pass reversed that order. The table compares the current build with SpannerCG. Other jobs shared this Mac. Other tools have one saved run per cell for context. A dash means no usable measurement. [Raw runs, including CPU seconds](indexing.csv).
 
 | Tool | Elk | Svelte | Excalidraw | Go src | Django |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| **Nervura** | 4.2 / 0.921 / 337 | 55.8 / 5.277 / 1049 | 32.4 / 3.727 / 1036 | 306.9 / 27.214 / 4298 | 96.4 / 9.089 / 1979 |
-| SpannerCG | 7.4 / 0.865 / 358 | 106.7 / 6.495 / 1434 | 75.7 / 4.375 / 1451 | 537.8 / 47.272 / 3657 | 167.3 / 9.415 / 2146 |
+| **Nervura** | 4.2 / 1.326 / 277 | 55.8 / 8.752 / 1097 | 32.3 / 6.478 / 1034 | 306.8 / 45.846 / 3753 | 96.4 / 15.602 / 1986 |
+| SpannerCG | 7.4 / 1.106 / 365 | 106.7 / 10.769 / 1380 | 75.7 / 7.129 / 1402 | 537.8 / 76.078 / 3444 | 167.3 / 15.639 / 2161 |
 | Graphify | 4.6 / 5.93 / 157 | 40.9 / 42.37 / 568 | 17.6 / 25.07 / 308 | — | 177.7 / 57.99 / 920 |
 | CodeGraph <!-- rebrand-keep --> | 8.1 / 2.98 / 492 | 113.4 / 18.75 / 1396 | 74.5 / 11.56 / 1452 | 614.2 / 106.06 / 3640 | 185.9 / 27.19 / 2572 |
 | Graphicle | 2.2 / 2.36 / 70 | 32.6 / 12.98 / 460 | 14.5 / 8.36 / 253 | — | 186.8 / 14.70 / 1442 |
 | code-review-graph | 12.8 / 3.21 / 111 | 232.6 / 27.42 / 206 | 286.6 / 39.90 / 226 | 1231.4 / 101.54 / 801 | 721.5 / 69.66 / 454 |
 | codebase-memory-mcp | 54.1 / 2.50 / — | 192.3 / 8.43 / — | 159.7 / 6.77 / — | 1288.8 / 42.68 / — | 432.8 / 16.51 / — |
 
-Apple silicon, eight cores, Node 24.24.0 with --liftoff-only. Each tool started in a fresh copy with a separate home and temporary directory. OS caches could stay warm. For Nervura and SpannerCG we timed a fresh Node process from startup through `CodeGraph.init(root, {index: true})`, statistics, database close and exit. Checkout and installation were outside the timer. Projects were Elk 8b6ffc7, Svelte 3e8a773, Excalidraw 65d0ecd, the Go 1.27.1 src directory and Django bb4be85.
+Apple M3 on battery, eight cores, Node 24.24.0 with --liftoff-only. Each tool started in a fresh copy with a separate home and temporary directory. OS caches could stay warm. For Nervura and SpannerCG we timed a fresh Node process from startup through `CodeGraph.init(root, {index: true})`, statistics, database close and exit. Checkout and installation were outside the timer. Projects were Elk 8b6ffc7, Svelte 3e8a773, Excalidraw 65d0ecd, the Go 1.27.1 src directory and Django bb4be85.
 
 For the three Node engines we measured the closed SQLite file. For other tools we counted output folders and isolated home files, including any reports and caches. Tools index different file sets and edge types. These are logical file sizes. The peak reported by macOS time -l is for the timed process, so workers and background services can be missed. We omit the codebase-memory-mcp launcher peak from this table because it does not represent the indexing service.
 
-**Nervura built four of five indexes faster.** It won all three pairs on Go (42.4% lower median time), Svelte (18.8%), Excalidraw (14.8%) and Django (3.5%). SpannerCG won all three on Elk. Nervura took 56 ms longer by median, a 6.5% gap.
+**Nervura had the lower median time on four of five repositories.** It won all three pairs on Go (39.7% lower median time), Svelte (18.7%) and Excalidraw (9.1%). On Django it won two pairs. The 37 ms difference between medians (0.2%) was small compared with the variation across runs. SpannerCG won every Elk pair by 153–252 ms. The difference between medians was 220 ms.
 
-The one-minute load average at process launch ranged from 31 to 167 with a median of 80 on this shared eight-core Mac. The three pairs describe this machine and workload. Small differences such as Django’s need replication on an idle host. [All 30 builds with load, CPU, elapsed time and peak memory](cold-runs.csv).
+The one-minute load average at process launch ranged from 9.1 to 27.3 with a median of 11.6 across the [30 comparison runs](cold-runs.csv). These are local results on a shared machine.
 
-Nervura used less median CPU time on Go and Svelte. On Elk, Excalidraw and Django it used 7.2%, 1.1% and 6.4% more respectively. Peak process memory was lower on four projects and 17.5% higher on Go. Nervura’s indexes were 42–57% smaller. The tools produced different graphs. For example, Nervura recorded 3,371 nodes on Elk and SpannerCG recorded 2,887. Node counts alone cannot establish accuracy. Graphify and Graphicle each exceeded ten minutes on Go.
+Nervura used less median CPU time on Go, Svelte and Elk. It used 6.9% more on Excalidraw and 11.3% more on Django. Its indexes were 42–57% smaller. Peak process memory was lower on four projects and 8.9% higher on Go. The tools produced different graphs. Nervura recorded 3,371 nodes on Elk and SpannerCG recorded 2,887. Node counts alone cannot establish accuracy. Graphify and Graphicle each exceeded ten minutes on Go.
 
 ### Where the time went
 
-In separate diagnostic runs we timed startup through the start of resolution, the parse loop within that interval, and resolution itself. Values are **Nervura / SpannerCG** in milliseconds. These single runs on a busy machine were much slower than the timed comparison and are excluded from its medians. Excalidraw even changed winners. Use these figures to locate work, not to predict elapsed time.
+Elk is the smallest checkout. The next performance question is how much startup and JavaScript resolution can be reduced without missing callers. The parser pool ignores the single slowest completed parse when estimating how many more workers to start. TypeScript annotations such as `item: ns.Widget` no longer trigger parameter-name checks for the type itself.
 
-| Project | Time to resolution | Parse loop alone | Reference resolution |
-| --- | ---: | ---: | ---: |
-| Elk | 11,026 / 6,725 | 4,815 / 4,136 | 6,765 / 1,289 |
-| Excalidraw | 11,102 / 12,445 | 7,235 / 9,891 | 33,217 / 10,632 |
-| Django | 20,651 / 34,591 | 14,452 / 30,933 | 48,712 / 41,435 |
+During bulk resolution, Nervura defers three SQLite indexes used to retry unresolved references. It rebuilds them before returning and repairs an interrupted build on reopen. Workers share the result of an empty workspace scan. When many classes share a Python base name, the resolver reads the written qualifier once and checks each candidate against the import.
 
-The largest remaining difference on Elk was reference resolution. In a separate [query count](resolver-lookups.csv), calls to SQLite for exact names and qualified names fell from 1,615 to 694 on Elk, 12,895 to 4,463 on Excalidraw and 60,614 to 25,329 on Django against a control without the shared lookup tables. These counts exclude the symbol scan and other queries. They do not measure total SQL time.
+A separate [lookup trace](resolver-lookups.csv) counted SQLite queries by exact name and qualified name across workers. Elk stayed at 694. Excalidraw went from 4,460 to 4,444 and Django from 24,671 to 25,767. Worker scheduling affects cache reuse, so these one-off counts do not establish a general reduction in SQL work.
 
 Nervura starts checking Git status while the indexing engine loads. When the committed file list arrives first, parsing can start before status finishes. Nervura compares early reads with Git blobs from the captured commit and records uncertain or changed paths for the next sync. That catches an edit restored before Git sees it. If the commit or listing is unavailable, the parser waits for the snapshot.
 
@@ -133,9 +129,7 @@ All 67 retrieval replies matched the baseline text and token counts. On all five
 
 ### Regression results
 
-The full suite recorded 12,881 passes, one timeout, two expected failures and 44 skips. The daemon rebuild test timed out waiting for a connection-loss message. Both active tests in that file passed on serial retry with unchanged limits.
-
-The gate checked 172 projects and 171 growth cases. Two speed checks exceeded their budgets and failed again on individual retry. The engine fixture took 56.2 seconds against 55 allowed, and the minified ECharts fixture took 18.4 against 17. Their retries took 80.4 and 41.3 seconds respectively. All other checks passed. The macOS Arm bundle passed its smoke test.
+The full suite recorded 12,894 passes, two expected failures and 44 skips. The gate passed all 172 projects and 171 growth cases, including the unchanged 55-second Engine and 17-second minified ECharts checks. The macOS Arm bundle passed its smoke test.
 
 ## Immediately after edits
 
@@ -161,8 +155,8 @@ We repeated the Express test in three fresh projects per tool, reversing the ord
 
 | Tool | Current on first request | Current within 8 s | Total requests | Median time to current answer |
 | --- | ---: | ---: | ---: | ---: |
-| Nervura | 15/15 | 15/15 | 15 | 661 ms |
-| SpannerCG | 0/15 | 15/15 | 60 | 698 ms |
+| Nervura | 15/15 | 15/15 | 15 | 317 ms |
+| SpannerCG | 0/15 | 15/15 | 60 | 431 ms |
 
 In a separate [high-load run](freshness-busy.csv), the Mac’s load average exceeded 200.
 
