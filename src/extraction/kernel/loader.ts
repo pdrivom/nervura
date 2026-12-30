@@ -92,6 +92,7 @@ export interface KernelModule {
   cfnptrScanFiles?(files: CfnptrFileIn[]): CfnptrFactsOut[];
   /** Native `stripCommentsForRegex(text, 'python')`, for well-formed text. OPTIONAL: absent on older binaries. */
   stripPython?(text: string): string;
+  JsBindingIndex?: new (code: string) => { occurrences(name: string): number[] };
   /** Native `stripCommentsForRegex(text, 'c')` — differential-oracle hook. */
   cfnptrStripC?(text: string): string;
 }

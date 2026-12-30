@@ -1,3 +1,4 @@
+import { getKernel } from '../extraction/kernel/loader';
 /**
  * Name Matcher
  *
@@ -27199,6 +27200,7 @@ function resolveAwaitedCallType(
  * Per name, the bindings jsBindingSites finds.
  */
 interface JsScopeFile extends LocalBindingSites {
+  bindingIndex?: { occurrences(name: string): number[] } | null;
   code: string;
   lineStarts: number[];
   scopes: { start: number; end: number; parent: number }[];
@@ -27386,12 +27388,28 @@ function jsBindingSites(name: string, file: JsScopeFile): JsBindingSite[] {
     fn.lastIndex = at;
     if (fn.test(code)) sites.push({ ...blockOf(at), at, kind: 'function' });
   }
+  // Amortize building the native index over repeated lookups. Keep very
+  // large files on the bounded, single-name path.
+  if (file.bindingIndex === undefined && file.bindings.size >= 4 && code.length <= 131072) {
+    const Index = process.env.CODEGRAPH_KERNEL === '0' ? undefined : getKernel()?.JsBindingIndex;
+    file.bindingIndex = Index ? new Index(code) : null;
+  }
+  const hits = JS_BINDING_NAME.test(name) ? file.bindingIndex?.occurrences(name) : undefined;
   let tried = -1;
-  for (let at = code.indexOf(name); at !== -1; at = code.indexOf(name, at + 1)) {
-    // A whole name, and no member's (`el.root`), though a rest parameter's (`...root`) is one.
-    if ((at > 0 && /[\w$]/.test(code[at - 1]!)) || /[\w$]/.test(code[at + name.length] ?? '') ||
-        (code[at - 1] === '.' && code.slice(Math.max(0, at - 3), at) !== '...')) continue;
-    const open = enclosingOpenParen(code, at);
+  for (let i = 0, at = -1; ; i += 2) {
+    let open: number;
+    if (hits) {
+      if (i >= hits.length) break;
+      at = hits[i]!;
+      open = hits[i + 1]!;
+    } else {
+      at = code.indexOf(name, at + 1);
+      if (at < 0) break;
+      // Whole names only, excluding member accesses but keeping rest parameters.
+      if ((at > 0 && /[\w$]/.test(code[at - 1]!)) || /[\w$]/.test(code[at + name.length] ?? '') ||
+          (code[at - 1] === '.' && code.slice(Math.max(0, at - 3), at) !== '...')) continue;
+      open = enclosingOpenParen(code, at);
+    }
     // A control-flow head, `if (root) {`, binds nothing.
     if (open >= 0 && /\b(?:if|while|for|switch|with)\s*$/.test(code.slice(Math.max(0, open - 12), open))) continue;
     if (open < 0) {
