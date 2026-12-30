@@ -110,8 +110,7 @@ export function startGitSnapshot(root: string): GitSnapshot | undefined {
   try {
     const head = getGitHeadSha(root) ?? '';
     const options = statusOptions(root);
-    const args = statusArgs(changeArgs(''), git(filterConfig, options));
-    const status = gitAsync(args, options).catch(() => null);
+    const status = gitStatusAsync(changeArgs(''), options).catch(() => null);
     // Compare early reads to HEAD, never to the staging area (which can itself be dirty).
     const blobs = /^[a-f0-9]{40}$/.test(head)
       ? gitAsync(['ls-tree', '-rz', head], { ...options, maxBuffer: 8 * 1024 * 1024 }).then(output => {

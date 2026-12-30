@@ -16178,7 +16178,7 @@ function jsCodeWordSites(code: string): Map<string, JsWordSites> {
       own((word = code.slice(start, end))).declared.push(keywordEnd - keywordLength);
     }
     if ((start === 0 || before >= 128 || before === 40 || before === 44 || before === 46 || isJsBlank(before)) &&
-        open.length > 0 && jsParameterMayFollow(code, end)) {
+        open.length > 0 && jsParameterMayFollow(code, end) && !afterTypeSeparator(code, start)) {
       const lists = own((word ??= code.slice(start, end))).lists;
       const list = open[open.length - 1]!;
       if (lists[lists.length - 1] !== list) lists.push(list);
@@ -16194,6 +16194,12 @@ function jsCodeWordSites(code: string): Map<string, JsWordSites> {
 
 /** ASCII `\s`. Past ASCII, `\s` is left to the patterns. */
 const isJsBlank = (code: number): boolean => code === 32 || (code >= 9 && code <= 13);
+
+/** In (value: ns.Type) neither ns nor Type is a parameter name. Keep rest parameters. */
+function afterTypeSeparator(code: string, start: number): boolean {
+  while (start > 0 && isJsBlank(code.charCodeAt(start - 1))) start--;
+  return code[start - 1] === ':' || (code[start - 1] === '.' && code[start - 2] !== '.');
+}
 
 /** Whether the mention of `name` that ends at `end` is followed as a parameter's name is: `?`, `:`, `=`, `,` or `)`. */
 function jsParameterMayFollow(text: string, end: number): boolean {

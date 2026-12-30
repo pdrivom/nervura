@@ -178,6 +178,15 @@ describe('ParseWorkerPool', () => {
     await pool.destroy();
   });
 
+  it('does not expand for a single expensive file', async () => {
+    let calls = 0;
+    const { pool } = makePool(8, () => ({ result: result(), parseMs: ++calls === 7 ? 500 : 0.1 }), { expectedParses: 100 });
+    pool.prewarm();
+    await Promise.all(Array.from({ length: 60 }, (_, i) => pool.requestParse(task(`f${i}.ts`))));
+    expect(pool.liveWorkers).toBe(3);
+    await pool.destroy();
+  });
+
   it('starts fewer native workers and grows when actual parses are slow', async () => {
     const { pool } = makePool(8, () => ({ result: result(), parseMs: 200 }), { expectedParses: 400, nativeFirst: true });
     pool.prewarm();

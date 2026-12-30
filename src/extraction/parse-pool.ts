@@ -231,6 +231,7 @@ export class ParseWorkerPool {
   private parsesDone = 0;
   private parsesMeasured = 0;
   private parseMsMeasured = 0;
+  private longestParseMs = 0;
 
   private readonly languages: Language[];
   private readonly maxSize: number;
@@ -291,7 +292,10 @@ export class ParseWorkerPool {
   private wantedSize(): number {
     if (this.expectedParses === undefined) return this.maxSize;
     const left = Math.max(0, this.expectedParses - this.parsesDone);
-    const each = this.parsesMeasured >= PARSES_TO_MEASURE ? this.parseMsMeasured / this.parsesMeasured : this.initialParseMs;
+    // A single slow file has already finished. Grow only for work likely to recur.
+    const each = this.parsesMeasured >= PARSES_TO_MEASURE
+      ? (this.parseMsMeasured - this.longestParseMs) / (this.parsesMeasured - 1)
+      : this.initialParseMs;
     return workersWorthStarting(left * each, this.maxSize);
   }
 
@@ -360,6 +364,7 @@ export class ParseWorkerPool {
       if (typeof m.parseMs === 'number' && this.parseCounts.has(w)) {
         this.parsesMeasured++;
         this.parseMsMeasured += m.parseMs;
+        this.longestParseMs = Math.max(this.longestParseMs, m.parseMs);
       }
       if (job.timerExpired) {
         // The base timer fired before this result was processed. That almost

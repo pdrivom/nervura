@@ -220,6 +220,9 @@ export function describeBiometrics(OsBiometrics: unknown): string {
 `,
       // An anonymous IIFE's calls are the file's own: only the file's view of
       // its bindings sees the parameter, after a function-typed one.
+      'src/typed.ts': `function Widget() {}
+export function typed(item: ns.Widget) { Widget(); }
+export function shadow(item: ns.Widget, Widget: () => void) { Widget(); }`,
       'src/iife.ts': `((done: () => void, compare: (a: number, b: number) => number) => {
   compare(1, 2);
   done();
@@ -247,6 +250,11 @@ export function describeBiometrics(OsBiometrics: unknown): string {
       return `${target.filePath}:${target.qualifiedName}`;
     });
   };
+
+  it('distinguishes a qualified type from a later parameter of the same name', () => {
+    expect(callsFrom('src/typed.ts', 'typed')).toContain('src/typed.ts:Widget');
+    expect(callsFrom('src/typed.ts', 'shadow')).not.toContain('src/typed.ts:Widget');
+  });
 
   it('a parameter typed as a function, or defaulted to one, calls what it is given', () => {
     expect(callsFrom('src/use.ts', 'pick')).toEqual([]);
