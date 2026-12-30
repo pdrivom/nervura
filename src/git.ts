@@ -9,6 +9,7 @@
  *   - content filters, which status runs (see {@link gitStatus});
  *   - fetching what a partial clone lacks, through the transport it names.
  */
+import { createHash } from 'crypto';
 import { execFile, execFileSync, type ExecFileSyncOptions } from 'child_process';
 
 /** Always with a timeout: a stuck git would hang the server's main thread (#1139). */
@@ -81,6 +82,8 @@ export const statusOptions = (cwd: string) => ({ cwd, timeout: 10000, maxBuffer:
 export interface GitSnapshot {
   head: string;
   status: Promise<string | null>;
+  blobs?: Promise<Map<string, string> | null>;
+  recheck: string[];
 }
 
 /** Start the root checkout snapshot before loading the indexing engine.
@@ -90,8 +93,30 @@ export function startGitSnapshot(root: string): GitSnapshot | undefined {
     const head = getGitHeadSha(root) ?? '';
     const options = statusOptions(root);
     const args = statusArgs(changeArgs(''), git(filterConfig, options));
-    return { head, status: gitAsync(args, options).catch(() => null) };
+    const status = gitAsync(args, options).catch(() => null);
+    // Compare early reads to HEAD, never to the staging area (which can itself be dirty).
+    const blobs = /^[a-f0-9]{40}$/.test(head)
+      ? gitAsync(['ls-tree', '-rz', head], { ...options, maxBuffer: 8 * 1024 * 1024 }).then(output => {
+        const ids = new Map<string, string>();
+        for (const entry of output.split('\0')) {
+          const blob = /^100[0-7]{3} blob ([a-f0-9]{40})\t/.exec(entry);
+          if (blob) ids.set(entry.slice(blob[0].length), blob[1]!);
+        }
+        return ids;
+      }).catch(() => null) : undefined;
+    return { head, status, blobs, recheck: [] };
   } catch {
     return undefined;
+  }
+}
+
+// Git blob IDs are computed over the bytes on disk with their length header.
+// Filters or line ending conversions can add a recheck, never hide an edit.
+export function matchesGitBlob(bytes: Buffer, id: string | undefined): boolean {
+  if (!id) return false;
+  try {
+    return createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex') === id;
+  } catch {
+    return false;
   }
 }

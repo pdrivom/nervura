@@ -9,7 +9,7 @@ import * as fsp from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
 import * as crypto from 'crypto';
-import { getGitHeadSha, git, gitAsync, gitStatus, gitStatusAsync, changeArgs as statusArgs, statusOptions, type GitSnapshot } from '../git';
+import { matchesGitBlob, getGitHeadSha, git, gitAsync, gitStatus, gitStatusAsync, changeArgs as statusArgs, statusOptions, type GitSnapshot } from '../git';
 import {
   Language,
   FileRecord,
@@ -2622,7 +2622,7 @@ export class ExtractionOrchestrator {
     // passed for a COMPLETELY fresh database, where the main thread performs
     // no reads/writes during the parse loop, so one writer applying bundles
     // in file order preserves the #1015 determinism exactly.
-    storeWriterOpts?: { dbPath: string; fastInit: boolean; sources?: Map<string, Uint8Array> } | null,
+    storeWriterOpts?: { dbPath: string; fastInit: boolean; sources?: Map<string, Uint8Array>; snapshot?: GitSnapshot } | null,
     beforeReads?: Promise<unknown>
   ): Promise<IndexResult> {
     const tGrammar = Date.now();
@@ -2742,9 +2742,17 @@ export class ExtractionOrchestrator {
     }
 
     let frameworkNames: string[];
+    const snapshot = storeWriterOpts?.snapshot;
+    let early: Map<string, string> | null = null;
     try {
-      // Parser boot needs only file names. Wait for Git before reading project sources.
-      await beforeReads;
+      // If Git is still checking files, retain every early read not proven
+      // identical to HEAD. Even an edit restored before status sees it survives.
+      if (snapshot?.blobs && beforeReads) {
+        early = await Promise.race([beforeReads.then(() => null), snapshot.blobs]);
+        delete snapshot.blobs;
+        if (early) void beforeReads.then(() => { early = null; }, () => { early = null; });
+      }
+      if (!early) await beforeReads;
 
       // A re-index over an existing DB skips unchanged-hash files at the store,
       // which would preserve wiped zero-node rows (#1541) — drop them first so
@@ -3016,6 +3024,7 @@ export class ExtractionOrchestrator {
       // Read files in parallel (with path validation before any I/O)
       const fileContents = await Promise.all(
         batch.map(async (fp) => {
+          const committed = early;
           try {
             // Indexing read: follow in-root symlinks the directory walk already
             // descended into (the `../` guard still applies) so files reached
@@ -3029,6 +3038,7 @@ export class ExtractionOrchestrator {
             // without ever being read or decoded (#1910), so ten oversize
             // fixtures in one I/O batch no longer cost their size in RSS.
             const { stats, bytes } = await readBoundedSource(fullPath);
+            if (committed && (!bytes || !matchesGitBlob(bytes, committed.get(fp)))) snapshot!.recheck.push(fp);
             if (bytes === null) {
               return { filePath: fp, content: oversizeStamp(stats.size), stats, error: null as Error | null };
             }
@@ -3046,6 +3056,7 @@ export class ExtractionOrchestrator {
             const content = bytes.toString('utf-8');
             return { filePath: fp, content, stats, error: null as Error | null };
           } catch (err) {
+            if (committed) snapshot!.recheck.push(fp);
             // Nothing at the path is not a file that could not be read (#2904):
             // git keeps listing a tracked file deleted from the working tree
             // until the deletion is staged, a symlink can point at nothing (the

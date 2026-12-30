@@ -791,7 +791,8 @@ export class CodeGraph {
         walValve.start();
       }
       try {
-        const initialState = this.orchestrator.beginGitIndexState(true, freshDb ? this.initialSnapshot : undefined);
+        const snapshot = freshDb ? this.initialSnapshot : undefined;
+        const initialState = this.orchestrator.beginGitIndexState(true, snapshot);
         this.initialSnapshot = undefined;
         const before = this.queries.getNodeAndEdgeCount();
         // Mark the index as in-flight BEFORE any writes: a run killed
@@ -828,7 +829,7 @@ export class CodeGraph {
             // Store-writer offload is fresh-DB-only: with any pre-existing
             // data the store path must read (existing-file checks, cross-file
             // edge snapshots) and delete, which belongs on one thread.
-            freshDb ? { dbPath: this.db.getPath(), fastInit, sources } : null,
+            freshDb ? { dbPath: this.db.getPath(), fastInit, sources, snapshot } : null,
             initialState
           );
         } finally {
@@ -1011,7 +1012,7 @@ export class CodeGraph {
 
         if (result.success && result.filesErrored === 0 &&
           (result.filesDiscovered === undefined || result.filesIndexed + result.filesSkipped >= result.filesDiscovered)) {
-          this.orchestrator.finishGitIndexState(gitState, true, [], await postParse);
+          this.orchestrator.finishGitIndexState(gitState, true, snapshot?.recheck, await postParse);
         }
 
         // Reconcile the scan's ground truth against what the pipeline
