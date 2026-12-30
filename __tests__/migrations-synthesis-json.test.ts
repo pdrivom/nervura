@@ -72,7 +72,7 @@ describe('synthesis metadata JSON boundaries and migration', () => {
         metadata: { synthesizedBy: 'new-pass' } });
       stage.queries.insertEdge({ source: 'a', target: 'b', kind: 'calls', line: 3,
         metadata: { synthesizedBy: 'new-pass', registeredAt: 'new.ts:1' } });
-      await stage.publish();
+      await stage.publish(stage.readScans());
     } finally { stage.close(); }
     expect(connection.getDb().prepare('SELECT line, metadata FROM edges ORDER BY line').all()).toEqual([
       { line: 1, metadata: 'broken json {{{' },

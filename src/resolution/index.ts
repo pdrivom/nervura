@@ -3575,8 +3575,10 @@ export class ReferenceResolver {
     const stage = new SynthesisStage(dbPath);
     try {
       const fresh = new ReferenceResolver(this.projectRoot, stage.queries, { forSynthesis: true });
+      const scans = stage.readScans();
+      fresh.context.scans = scans;
       const count = await synthesizeCallbackEdges(stage.queries, fresh.context, onProgress, null, backpressure);
-      await stage.publish(backpressure);
+      await stage.publish(scans, backpressure);
       return count;
     } finally {
       stage.close();
