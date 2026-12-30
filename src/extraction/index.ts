@@ -19,7 +19,7 @@ import {
   UnresolvedReference,
 } from '../types';
 import { QueryBuilder, NodeIdentity } from '../db/queries';
-import { extractFromSource } from './tree-sitter';
+import { applyFrameworkExtractors, extractFromSource } from './tree-sitter';
 import { ParseWorkerPool, parseWindowSize, resolveParsePoolSize, resolveParseTimeoutMs } from './parse-pool';
 import { StoreWriter, StoreBundle, finalizeStoreBundle } from './store-writer';
 import { materializeKernelResult } from './kernel';
@@ -2817,6 +2817,12 @@ export class ExtractionOrchestrator {
           && (fw.mayExtract?.(filePath, content) ?? true);
       });
       if (!pool) return Promise.resolve(extractFromSource(filePath, content, language, names));
+      // Small route hooks can use the already-loaded registry here instead
+      // of loading the entire resolver graph in each parser worker.
+      if (names.length && content.length <= 65536 && names.every(n => n === 'nuxt' || n === 'vue-router' || n === 'nextjs')) {
+        return pool.requestParse({ filePath, content, language }).then(result =>
+          applyFrameworkExtractors(materializeKernelResult(result, filePath, language), filePath, content, language, names));
+      }
       return pool.requestParse({ filePath, content, language, frameworkNames: names });
     };
 

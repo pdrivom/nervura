@@ -11169,7 +11169,12 @@ export function extractFromSource(
     }
   }
 
-  // Framework-specific extraction (routes, middleware, etc.)
+  return applyFrameworkExtractors(result, filePath, source, detectedLanguage, frameworkNames);
+}
+
+export function applyFrameworkExtractors(
+  result: ExtractionResult, filePath: string, source: string, detectedLanguage: Language, frameworkNames?: string[]
+): ExtractionResult {
   if (frameworkNames && frameworkNames.length > 0) {
     const { getAllFrameworkResolvers, getApplicableFrameworks } = frameworks();
     const allResolvers = getAllFrameworkResolvers();
