@@ -182,9 +182,9 @@ On a [separate 500-note test](docs/benchmarks/paraphrases.csv), the intended not
 
 ### How fast is it, and how much space does it use?
 
-The [local Apple silicon bundle](docs/benchmarks/side-by-side.md#runtime-size) measured 61.6 MB compressed and 269.2 MB unpacked. Each checkout adds its own index.
+The [local Apple silicon bundle](docs/benchmarks/side-by-side.md#runtime-size) measured 61.7 MB compressed and 269.3 MB unpacked. Each checkout adds its own index.
 
-Nervura’s indexes were **42–57% smaller than SpannerCG’s**. In the lower-load comparison, Nervura had the lower median cold build time on **two of five projects**. Go took 51.127 seconds versus 81.815 for SpannerCG, and Svelte took 10.353 versus 11.105. SpannerCG led by 159 ms on Excalidraw, 451 ms on Elk and 1.403 seconds on Django. Nervura used less peak process memory on Svelte, Excalidraw and Django. All five [graph fingerprints](docs/benchmarks/graph-parity.csv) matched the baseline. See [both batches of cold builds](docs/benchmarks/cold-runs.csv) and [where the time went](docs/benchmarks/side-by-side.md#where-the-time-went).
+Nervura built **four of five indexes faster than SpannerCG** in [three paired local runs](docs/benchmarks/cold-runs.csv) per project. Median time fell by 42.4% on Go, 18.8% on Svelte, 14.8% on Excalidraw and 3.5% on Django. SpannerCG won every Elk pair, with a median of 865 ms against Nervura’s 921 ms. Nervura’s indexes were **42–57% smaller**. Peak process memory was lower on four projects and 17.5% higher on Go. All five [graph fingerprints](docs/benchmarks/graph-parity.csv) and all 67 retrieval replies matched the baseline. See [where the time went](docs/benchmarks/side-by-side.md#where-the-time-went).
 
 After caller renames in Express, Nervura returned the new caller on the first request in all 15 cases. SpannerCG needed retries in all 15. Both returned current answers within eight seconds. Under heavy machine load, [13 Nervura and 14 SpannerCG answers](docs/benchmarks/side-by-side.md#time-to-the-first-current-answer) were current within eight seconds.
 

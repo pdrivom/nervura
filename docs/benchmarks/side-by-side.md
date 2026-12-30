@@ -83,18 +83,18 @@ Checkouts are Gin 83c3daf, Express 43fca52, Django bb4be85, Redis a69622c, ripgr
 
 ## Runtime size
 
-The local Apple silicon build at `4ea62449` measured **61.6 MB compressed** and **269.2 MB unpacked** before indexing a project. The installed directory occupied 273.3 MB on APFS. This build includes Node, the native parser, grammars, the viewer, a 6.4 MB English word vector table and production dependencies. An installation that keeps the download alongside the extracted runtime needs space for both.
+The local Apple silicon build at `b2471357` measured **61.7 MB compressed** and **269.3 MB unpacked** before indexing a project. The installed directory occupied 285.7 MB on APFS. This build includes Node, the native parser, grammars, the viewer, a 6.4 MB English word vector table and production dependencies. An installation that keeps the download alongside the extracted runtime needs space for both.
 
 We counted archive bytes, summed regular file sizes, then measured the extracted directory with `du -sk` (266,888 KiB). The bundle passed the version, native parser, TypeScript caller and uninstall checks in `scripts/smoke-bundle.sh`. This is a local test build. The [release assets](https://github.com/pdrivom/nervura/releases/latest) give the download sizes for published platforms. We did not compare the sizes of packages that require a separately installed runtime.
 
 ## Indexing and memory
 
-Each cell shows **index MB / build seconds / peak process MB**. MB means one million bytes. Nervura and SpannerCG show medians from three fresh builds on battery power. We reversed their order on the second pass. Other jobs shared this Mac. Other tools have one saved run per cell for context. A dash means no usable measurement. [Raw runs, including CPU seconds](indexing.csv).
+Each cell shows **index MB / build seconds / peak process MB**. MB means one million bytes. Nervura and SpannerCG show medians from three fresh builds. We reversed their order on the second pass. Other jobs shared this Mac. Other tools have one saved run per cell for context. A dash means no usable measurement. [Raw runs, including CPU seconds](indexing.csv).
 
 | Tool | Elk | Svelte | Excalidraw | Go src | Django |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| **Nervura** | 4.2 / 1.678 / 446 | 55.8 / 10.353 / 1122 | 32.4 / 7.879 / 1099 | 306.9 / 51.127 / 3560 | 96.4 / 18.714 / 2008 |
-| SpannerCG | 7.4 / 1.227 / 361 | 106.7 / 11.105 / 1383 | 75.7 / 7.720 / 1399 | 537.8 / 81.815 / 3160 | 167.3 / 17.311 / 2140 |
+| **Nervura** | 4.2 / 0.921 / 337 | 55.8 / 5.277 / 1049 | 32.4 / 3.727 / 1036 | 306.9 / 27.214 / 4298 | 96.4 / 9.089 / 1979 |
+| SpannerCG | 7.4 / 0.865 / 358 | 106.7 / 6.495 / 1434 | 75.7 / 4.375 / 1451 | 537.8 / 47.272 / 3657 | 167.3 / 9.415 / 2146 |
 | Graphify | 4.6 / 5.93 / 157 | 40.9 / 42.37 / 568 | 17.6 / 25.07 / 308 | — | 177.7 / 57.99 / 920 |
 | CodeGraph <!-- rebrand-keep --> | 8.1 / 2.98 / 492 | 113.4 / 18.75 / 1396 | 74.5 / 11.56 / 1452 | 614.2 / 106.06 / 3640 | 185.9 / 27.19 / 2572 |
 | Graphicle | 2.2 / 2.36 / 70 | 32.6 / 12.98 / 460 | 14.5 / 8.36 / 253 | — | 186.8 / 14.70 / 1442 |
@@ -105,33 +105,37 @@ Apple silicon, eight cores, Node 24.24.0 with --liftoff-only. Each tool started 
 
 For the three Node engines we measured the closed SQLite file. For other tools we counted output folders and isolated home files, including any reports and caches. Tools index different file sets and edge types. These are logical file sizes. The peak reported by macOS time -l is for the timed process, so workers and background services can be missed. We omit the codebase-memory-mcp launcher peak from this table because it does not represent the indexing service.
 
-**Nervura had the lower median cold build time on two of five projects in the lower-load batch.** Go took 37.5% less time and won all three pairs. Svelte took 6.8% less time and won two pairs. Nervura took 2.1% longer on Excalidraw, 8.1% longer on Django and 36.8% longer on Elk. SpannerCG won two pairs on Excalidraw and all three on Django and Elk.
+**Nervura built four of five indexes faster.** It won all three pairs on Go (42.4% lower median time), Svelte (18.8%), Excalidraw (14.8%) and Django (3.5%). SpannerCG won all three on Elk. Nervura took 56 ms longer by median, a 6.5% gap.
 
-We repeated the complete comparison because the Mac’s one-minute load average reached 245 during the first batch. Median load at process launch was 94 in the first batch and 44 in the repeat. Both were busy for an eight-core machine. The table uses the entire repeat. Under heavier load Nervura had lower medians on Elk, Excalidraw and Go. Only Go and Django had the same winner in both batches. Treat the results as local measurements. [All 60 builds with load, CPU, elapsed time and peak memory](cold-runs.csv).
+The one-minute load average at process launch ranged from 31 to 167 with a median of 80 on this shared eight-core Mac. The three pairs describe this machine and workload. Small differences such as Django’s need replication on an idle host. [All 30 builds with load, CPU, elapsed time and peak memory](cold-runs.csv).
 
-Nervura used less median CPU time on Go and Svelte. On Elk, Excalidraw and Django it used 15.3%, 4.1% and 12.3% more respectively. Peak process memory was lower on Svelte, Excalidraw and Django, and higher on Elk and Go. Nervura’s indexes were 42–57% smaller. The tools produced different graphs. For example, Nervura recorded 17,565 nodes on Excalidraw and SpannerCG recorded 15,098. More nodes alone do not establish better accuracy. Graphify and Graphicle each exceeded ten minutes on Go.
+Nervura used less median CPU time on Go and Svelte. On Elk, Excalidraw and Django it used 7.2%, 1.1% and 6.4% more respectively. Peak process memory was lower on four projects and 17.5% higher on Go. Nervura’s indexes were 42–57% smaller. The tools produced different graphs. For example, Nervura recorded 3,371 nodes on Elk and SpannerCG recorded 2,887. Node counts alone cannot establish accuracy. Graphify and Graphicle each exceeded ten minutes on Go.
 
 ### Where the time went
 
-We traced one additional cold build per tool on each project where SpannerCG led. The table shows **Nervura / SpannerCG** in milliseconds. These runs include tracing overhead and are excluded from the medians. Time to resolution starts at process launch and includes startup, Git checks, parsing and database preparation. The parse loop is part of that interval.
+In separate diagnostic runs we timed startup through the start of resolution, the parse loop within that interval, and resolution itself. Values are **Nervura / SpannerCG** in milliseconds. These single runs on a busy machine were much slower than the timed comparison and are excluded from its medians. Excalidraw even changed winners. Use these figures to locate work, not to predict elapsed time.
 
 | Project | Time to resolution | Parse loop alone | Reference resolution |
 | --- | ---: | ---: | ---: |
-| Elk | 1,180 / 940 | 443 / 488 | 654 / 350 |
-| Excalidraw | 3,141 / 3,588 | 1,336 / 2,723 | 7,423 / 5,549 |
-| Django | 6,095 / 8,549 | 3,471 / 6,812 | 20,493 / 12,691 |
+| Elk | 11,026 / 6,725 | 4,815 / 4,136 | 6,765 / 1,289 |
+| Excalidraw | 11,102 / 12,445 | 7,235 / 9,891 | 33,217 / 10,632 |
+| Django | 20,651 / 34,591 | 14,452 / 30,933 | 48,712 / 41,435 |
 
-Both engines use Node, SQLite and worker threads. In these separate traces both disabled their resolver pools on Excalidraw and Django because their memory budgets were too low. The parse loop was faster for Nervura on all three projects, but resolution took longer. We did not record pool decisions in the timed batches.
+The largest remaining difference on Elk was reference resolution. In a separate [query count](resolver-lookups.csv), calls to SQLite for exact names and qualified names fell from 1,615 to 694 on Elk, 12,895 to 4,463 on Excalidraw and 60,614 to 25,329 on Django against a control without the shared lookup tables. These counts exclude the symbol scan and other queries. They do not measure total SQL time.
 
-Nervura starts parser workers during Git status and waits for the initial working-tree snapshot before reading source. A dirty file can revert during indexing, so dropping the snapshot could leave a stale graph that appears current.
+Nervura starts checking Git status while the indexing engine loads. When the committed file list arrives first, parsing can start before status finishes. Nervura compares early reads with Git blobs from the captured commit and records uncertain or changed paths for the next sync. That catches an edit restored before Git sees it. If the commit or listing is unavailable, the parser waits for the snapshot.
 
-For fresh indexes of up to 65,536 nodes, Nervura builds two shared lookup tables after framework passes finish updating declarations. The tables together use up to 2 MiB, plus file paths and per-worker caches. When a name points to one cached file, the resolver checks the exact spelling there. Ambiguous names, uncached files and files with more than 128 visible nodes go to SQLite. Python alias and shadow checks share local bindings. TypeScript receivers only need a scope check for casts when an assignment could supply one.
+The Rust kernel indexes JavaScript and TypeScript binding sites and enclosing parameter lists in UTF-16 offsets. It also finds Python statement boundaries for binding checks. The TypeScript resolver retains the final scope decision and handles missing native methods. Parser workers can send small route results to the main thread, which already has the framework code loaded.
 
-In separate instrumented builds, we counted calls to `getNodesByName` and `getNodesByQualifiedNameExact` across the main thread and resolver workers. Against a control build without the resolver changes, the combined count fell from 1,615 to 694 on Elk, 12,876 to 4,471 on Excalidraw and 60,332 to 25,638 on Django. Both builds used the native parser on the same number of files per project. These [lookup counts](resolver-lookups.csv) cover two query types. They exclude the initial symbol scan and do not measure total SQL time or wall-clock savings.
+Fresh builds share up to 16 MiB of source bytes among resolver workers. For graphs up to 65,536 nodes, two shared tables use up to 2 MiB to narrow symbol lookups. The resolver compares the exact spelling in a cached file and falls back to SQLite for ambiguous or uncached files and those with more than 128 visible nodes.
 
-Fresh builds share up to 16 MiB of source bytes across resolver workers. Each worker reads one SQLite snapshot per chunk of references. Vue, Svelte and Astro scripts use the native parser where available and fall back to WebAssembly. All 67 retrieval replies matched the baseline text and token counts. On all five projects, the [sorted graph fingerprints](graph-parity.csv) from the first run matched the pre-optimization baseline. We hashed files, nodes, edges and unresolved references with the repository’s `scripts/dump-graph.mjs` after timing stopped. This checks for changes in graph content. The separate caller test checks accuracy against expected answers.
+All 67 retrieval replies matched the baseline text and token counts. On all five projects, the [sorted graph fingerprints](graph-parity.csv) from the first run matched the pre-optimization baseline. We hashed files, nodes, edges and unresolved references with the repository’s `scripts/dump-graph.mjs` after timing stopped. The separate caller test checks accuracy against expected answers.
 
-The full suite recorded 12,875 passes, four failures, two expected failures and 44 skips. One daemon test timed out and three grep-hook subprocesses returned no exit code. All 105 tests in those two suites passed on serial retry with unchanged limits. The regression gate passed all 172 projects and 171 growth cases.
+### Regression results
+
+The full suite recorded 12,881 passes, one timeout, two expected failures and 44 skips. The daemon rebuild test timed out waiting for a connection-loss message. Both active tests in that file passed on serial retry with unchanged limits.
+
+The gate checked 172 projects and 171 growth cases. Two speed checks exceeded their budgets and failed again on individual retry. The engine fixture took 56.2 seconds against 55 allowed, and the minified ECharts fixture took 18.4 against 17. Their retries took 80.4 and 41.3 seconds respectively. All other checks passed. The macOS Arm bundle passed its smoke test.
 
 ## Immediately after edits
 
