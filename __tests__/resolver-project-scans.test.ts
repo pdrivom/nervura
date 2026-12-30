@@ -33,6 +33,21 @@ describe('project scans', () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
+  it('shares an empty workspace only for the current snapshot', async () => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-workspace-scan-'));
+    cg = await CodeGraph.init(root);
+    const worker = fresh();
+    const empty = fresh().getWorkspaceFingerprint();
+    fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ workspaces: ['packages/*'] }));
+    fs.mkdirSync(path.join(root, 'packages/lib'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'packages/lib/package.json'), JSON.stringify({ name: 'local-lib' }));
+    worker.adoptProjectScans({ noPackages: true });
+    expect(worker.getWorkspaceFingerprint()).toBe(empty);
+    worker.initialize([]);
+    expect(worker.getWorkspaceFingerprint()).not.toBe(empty);
+    expect(worker.getWorkspaceFingerprint()).toBe(fresh().getWorkspaceFingerprint());
+  });
+
   describe('of a C++ project', () => {
     beforeEach(async () => {
       root = fs.mkdtempSync(path.join(os.tmpdir(), 'nervura-project-scans-'));

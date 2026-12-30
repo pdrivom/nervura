@@ -21,6 +21,8 @@ import { adoptCppNamespaceScans, cppNamespaceScans, cppScannedFileCount, type Cp
 import type { ResolutionContext } from './types';
 
 export interface ProjectScans {
+  /** A completed manifest walk with no workspace packages. Omit when unknown. */
+  noPackages?: true;
   symbols?: import('./symbol-index').SymbolIndex;
   sources?: Map<string, Uint8Array>;
   cpp?: {

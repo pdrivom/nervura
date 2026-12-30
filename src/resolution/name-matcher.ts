@@ -652,14 +652,12 @@ function pythonBaseList(cls: Node, context: ResolutionContext): string | undefin
   return undefined;
 }
 
-/**
- * Whether the base `sup` of Python class `cls` comes from outside the project,
- * so that `decl`, the project class of that name, isn't it. A dotted base is
- * bound through its first word: `enum.Enum` through `import enum`.
- */
-function isPythonBaseFromOutside(cls: Node, sup: string, decl: Node, context: ResolutionContext): boolean {
+/** Resolve the written base once for all same-named declarations. Dotted bases bind through the first word. */
+function pythonLocalBases(cls: Node, sup: string, context: ResolutionContext): Node[] {
   const written = new RegExp(`(?<![\\w.])([\\w.]*\\.)?${escapeRegExp(sup)}\\b`).exec(pythonBaseList(cls, context) ?? '');
-  return isPythonNameFromOutside(written?.[1]?.split('.')[0] ?? sup, cls.filePath, decl, context);
+  const name = written?.[1]?.split('.')[0] ?? sup;
+  return context.getNodesByName(sup).filter(n =>
+    n.language === 'python' && isMethodOwnerKind(n) && !isPythonNameFromOutside(name, cls.filePath, n, context));
 }
 
 /** The project classes a Python class names as its bases, in the order written, read as from the class's own line. */
@@ -26495,8 +26493,7 @@ function findInheritedClassMethod(classes: Node[], owners: string, name: string,
       for (const sup of declaredSupertypes(cls, context)) {
         // A base's import binding is the same for every method lookup.
         const candidates = cls.language === 'python'
-          ? pythonNameScan(context, `local-bases\0${cls.id}\0${sup}`, () => context.getNodesByName(sup).filter(
-              n => n.language === 'python' && isMethodOwnerKind(n) && !isPythonBaseFromOutside(cls, sup, n, context)))
+          ? pythonNameScan(context, `local-bases\0${cls.id}\0${sup}`, () => pythonLocalBases(cls, sup, context))
           : context.getNodesByName(sup);
         for (const decl of candidates) {
           if (decl.language !== cls.language || !isMethodOwnerKind(decl) || seen.has(decl.id)) continue;

@@ -854,6 +854,7 @@ export class ReferenceResolver {
   adoptProjectScans(scans: ProjectScans): void {
     this.sources = scans.sources;
     this.symbols = scans.symbols;
+    if (scans.noPackages) this.workspacePackages = null;
     adoptProjectScans(this.context, scans, this.fileExistsMemo);
   }
 
@@ -3065,7 +3066,10 @@ export class ReferenceResolver {
       if (p && parallel.shareFrameworks) {
         const scans = this.projectScans();
         if (process.env.CODEGRAPH_SYNTH_TIMINGS) console.error(`[pool-timing] project scans: ${scans.cpp ? 'shared' : 'none'}`);
-        if (this.sources) scans.sources = this.sources;
+        if (this.sources) {
+          scans.sources = this.sources;
+          if (this.context.getWorkspacePackages?.() === null) scans.noPackages = true;
+        }
         if (this.symbols) scans.symbols = this.symbols;
         if (scans.cpp || scans.sources || scans.symbols) p.shareScans(scans);
       }
