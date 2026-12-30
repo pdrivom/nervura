@@ -15,6 +15,9 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Highlights
 
+- Indexing uses native JavaScript, TypeScript and Python binding checks. Large minified files avoid repeated scans from the start of the line.
+- Index updates reuse negative link searches for unchanged files and check them again after edits. Existing indexes migrate on open.
+- Review worktrees and local disk use with the [cleanup guide](docs/cleanup.md).
 - Ask for a project overview or where to start to see the main folders, their connections and the source of each description.
 - Use `nervura impact` and `nervura affected` to see the closest tests first. Pass `--all` for the full list.
 - Large projects do less work when answering a question or updating the index after an edit.
