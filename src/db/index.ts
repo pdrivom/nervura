@@ -369,6 +369,10 @@ export class DatabaseConnection {
   private static readonly BULK_REF_INDEX_NAMES = [
     'idx_unresolved_name',
     'idx_unresolved_from_name',
+    // Retry indexes serve later syncs. Build them once after parking the failures.
+    'idx_unresolved_failed_import_tail',
+    'idx_unresolved_failed_module_name',
+    'idx_unresolved_failed_module_member',
     'idx_unresolved_failed_tail',
   ] as const;
 
