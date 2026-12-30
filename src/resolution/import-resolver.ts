@@ -2324,7 +2324,7 @@ export function extractImportMappings(
     // whole SFC (markup + styles included) is safe.
     return extractJSImports(content);
   } else if (language === 'python') {
-    return extractPythonImports(stripCommentsForRegex(content, 'python'));
+    return extractPythonImports(content);
   } else if (language === 'go') {
     return extractGoImports(content);
   } else if (language === 'java' || language === 'kotlin') {
@@ -2922,6 +2922,9 @@ export function extractReExports(content: string, language: Language): ReExport[
     return [];
   }
   const out: ReExport[] = [];
+
+  // A slash can start a comment between any two tokens of the export.
+  if (!/export\s*(?:type\s*)?[{*/]/.test(content) || !content.includes('from')) return out;
 
   // Pre-strip block comments + line comments so a commented-out
   // `// export { x } from '...'` doesn't produce a phantom edge.

@@ -98,8 +98,9 @@ Setup reports the indexed file count and any warnings. Ask “Use Nervura to sho
 - **Short answers.** Multi-symbol and question outlines are built to about 3,000 characters (`CODEGRAPH_EXPLORE_MAX_CHARS` overrides the cap). Each answer shows the source you named without its comments, who calls it, and compact `→ name file:line` callee summaries prioritizing domain calls over shared utilities; a long function comes as its calls, conditions and returns.
 - **A map for broad questions.** "Project architecture overview" or "where do I start" gets the main folders, what each does, how they connect and where to start, in about 3,000 characters. Descriptions are quoted from the project's own comments and READMEs, with the file named; a folder without one says so. It is sent only when asked for, in English. Nervura tells the agent to ask for it. [See the map token counts](docs/benchmarks/code-map.md), including a case where reading the repository directly was shorter.
 - **Post-compaction continuity.** After a compaction (`SessionStart` with `source: "compact"`), the session hook lists the functions already opened earlier in that session with their current line ranges from the index (up to 1,500 characters, nothing stored).
-- **No stale answers after an edit.** A question asked right after an edit waits for that file to be indexed.
+- **After an edit.** Nervura checks for file changes. A slow sync can still leave a reply stale. See the [edit benchmark](docs/benchmarks/side-by-side.md#immediately-after-edits).
 - **Cheap worktrees.** A new git worktree starts from a copy of another worktree's index. It then reads only the files that differ, instead of building everything again.
+- **[Disk cleanup](docs/cleanup.md).** Run `nervura cleanup --base main --sizes` to review merged worktrees, ignored files and large directories. Use `nervura cleanup --prune-indexes` to clear orphaned indexes across projects. Worktree removal stays in Git. The session hook reminds agents to review disk space, worktrees and open or draft PRs when space is low or worktrees accumulate.
 - **Help inside a search.** When an agent greps for a name or a few, a hook adds a short note saying which function each call stands in, so the agent does not open the files to find out. It stays silent when it has nothing to add. It never blocks or changes a tool call; the agent waits about half a second for it, longer on a busy computer, and 5 seconds at the very most. `CODEGRAPH_NO_GREP_HOOK=1` turns it off. In Codex you approve it once with `/hooks`. Antigravity has no way for a hook to add a note, so it has none there.
 - **Notes for the next agent.** `nervura note add parseToken "ids arrive padded"` keeps a short note on a function, `nervura note add --project "use pnpm, not npm"` one on the project, and `nervura note add --replace <id>` atomically replaces an existing note with a fresh id (adding another note on the same symbol prints a hint with existing ids). The next agent gets the first when it searches for, reads or asks about that function (including partial-pattern greps and callers), marked "check again" once the code has changed, and the second at session start or when a prompt matches an unshown project note. On `Stop` in Claude Code and Codex, Nervura also keeps short local redacted session conclusions in `~/.nervura/sessions` (no model call, no project files). These files live in your home folder, shared by the repository's worktrees (a submodule has its own) and by Claude Code and Codex. In Antigravity only the notes on functions arrive, with the answers of `nervura_explore`.
 - **Nothing in the way.** No blocked tools, no telemetry, no background model calls.
@@ -161,25 +162,31 @@ Recall does not run models, scan transcripts for import or run earlier commands.
 
 ### How much context does a caller lookup save?
 
-On 32 caller questions in Gin, Django and Redis, Nervura returned **416 of 432 expected caller names** in 8,807 tokens. Graphify returned 427 in 12,053 tokens. Only code-review-graph returned all 432, in 260,656 tokens.
+On 32 caller questions in Gin, Django and Redis, Nervura returned **432 of 432 expected caller names** in 9,410 tokens. Graphify returned 427 in 12,053 tokens. A stricter [file and caller check](docs/benchmarks/side-by-side.md#do-names-appear-beside-the-right-file) found 457 of 457 expected pairs for Nervura and 441 for Graphify. Both tools also returned names outside the reference set.
 
 For a closer comparison, keep only questions where **both** tools returned every expected name. Each row covers a different subset.
 
 | Compared with | Shared complete answers | Nervura tokens | Other tokens | Fewer tokens |
 | --- | ---: | ---: | ---: | ---: |
-| git grep -p | 20 | 4,627 | 16,957 | 72.7% |
-| Graphify | 27 | 7,171 | 10,101 | 29.0% |
-| SpannerCG, local | 11 | 1,978 | 56,112 | 96.5% |
+| git grep -p | 20 | 5,016 | 16,957 | 70.4% |
+| Graphify | 30 | 8,523 | 11,695 | 27.1% |
+| SpannerCG, local | 12 | 2,664 | 60,663 | 95.6% |
 
-These are **tool reply tokens** measured locally. We checked names in the results. We did not grade agent answers or measure whole-session savings. On eight short questions both tools covered, Nervura used 5.1% more tokens than git grep. Graphify returned less text on the 12 sequence turns both covered.
+These are **tool reply tokens** measured locally. We checked names in the results. We did not grade agent answers or measure whole-session savings. On eight short questions both tools covered, Nervura used 6.1% more tokens than git grep. Graphify returned less text on the 12 sequence turns both covered.
 
 ### Does it remember the right lesson?
 
-We gave Nervura 500 project notes, then asked about 12 policies. It supplied all 12 IDs in an average of **548 tokens per case**, including session startup. Loading every note took 7,425 tokens, so selective recall used **92.6% fewer**. When we replaced one word with a synonym, recall fell to **4 of 12**. Searching for the exact two-word key took just 15 tokens when we already knew it. In a separate code test, Nervura returned all eight relevant function notes and flagged all three changed functions for review.
+Nervura found **12 of 12 policy IDs** among 500 notes with both exact and reworded prompts. The exact prompts averaged 449 tokens including session startup, **94.0% fewer** than reading all 7,425 tokens. Searching for the exact two-word key took 15 tokens. The [reworded prompts](docs/benchmarks/side-by-side.md#how-the-same-500-notes-compare) averaged 482.5 tokens and covered three substitutions.
 
-### How heavy is the index?
+On a [separate 500-note test](docs/benchmarks/paraphrases.csv), the intended note appeared in the **top five for 20 of 20 paraphrases** and **ranked first for 17**. All ten controls stayed silent. The matcher uses a 6.4 MB local English vector table and requires two cues for semantic recall. In a separate code test, Nervura returned all eight relevant function notes and flagged all three changed functions for review.
 
-Nervura’s indexes were **45–59% smaller than SpannerCG’s** across five checkouts. SpannerCG built all five faster. Graphify produced smaller indexes on Svelte and Excalidraw and used less peak process memory wherever it finished. In an Express edit test, Nervura and ripgrep both found all five new caller names immediately. Their median replies took 346 ms and 11 ms respectively.
+### How fast is it, and how much space does it use?
+
+The [local Apple silicon bundle](docs/benchmarks/side-by-side.md#runtime-size) measured 61.7 MB compressed and 269.3 MB unpacked. Each checkout adds its own index.
+
+Nervura had a **lower median indexing time than SpannerCG on four of five projects** in [three local comparisons per project](docs/benchmarks/cold-runs.csv). Median time was 39.7% lower on Go, 18.7% on Svelte and 9.1% on Excalidraw. Django’s 37 ms lead was within the observed variation. SpannerCG won every Elk pair, with a median of 1.106 seconds against Nervura’s 1.326. Nervura’s indexes were **42–57% smaller**. Peak process memory was lower on four projects and 8.9% higher on Go. All five [graph fingerprints](docs/benchmarks/graph-parity.csv) and all 67 retrieval replies matched the baseline. See [the indexing measurements](docs/benchmarks/side-by-side.md#indexing-and-memory).
+
+After caller renames in Express, Nervura returned the new caller on the first request in all 15 cases. SpannerCG needed retries in all 15. Both returned current answers within eight seconds. Under heavy machine load, [13 Nervura and 14 SpannerCG answers](docs/benchmarks/side-by-side.md#time-to-the-first-current-answer) were current within eight seconds.
 
 [See all local comparisons](docs/benchmarks/side-by-side.md), including the [questions and misses](docs/benchmarks/retrieval.csv), [build measurements](docs/benchmarks/indexing.csv), [memory lookups](docs/benchmarks/memory.csv), [project maps](docs/benchmarks/code-map.md) and limits of each test.
 

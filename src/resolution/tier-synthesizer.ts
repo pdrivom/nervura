@@ -53,6 +53,7 @@ import { isTestPath } from '../search/query-utils';
 import { HOLE, readStringAt } from './frameworks/expo-router';
 import { anchoredScan, enclosingFn, enclosingValue, makeLineAt } from './synth-utils';
 import { sameLanguageFamily } from './name-matcher';
+import { SCAN, textToScan } from './scan-memo';
 
 const JS_FILE = /\.(?:[cm]?[jt]sx?)$/;
 
@@ -578,7 +579,11 @@ function clientFor(
   return null;
 }
 
-function collectHttpSites(ctx: ResolutionContext, facts: FileFacts, sites: HttpSite[], cache: Map<string, FileFacts | null>): void {
+/** What a request's first argument can open with, right after the `(`: a string, options, or `new URL(` (see `leadingString`). */
+const PATH_OR_OPTIONS = /\s*(?:\{|(?:\(\s*)?(?:["'`]|new\s+URL\s*\())/y;
+
+/** Each `collect…` says whether the file's own text holds a shape it reads, whatever the graph then makes of it. */
+function collectHttpSites(ctx: ResolutionContext, facts: FileFacts, sites: HttpSite[], cache: Map<string, FileFacts | null>): boolean {
   const { safe, lineOf } = facts;
   const add = (index: number, open: number, verb: string | null, baseURL: string | null): void => {
     const line = lineOf(index);
@@ -606,20 +611,30 @@ function collectHttpSites(ctx: ResolutionContext, facts: FileFacts, sites: HttpS
     sites.push({ fn, file: facts.file, line, column: facts.columnOf(index), callee, method, segs: path.segs, suffix: path.suffix, display: path.display });
   };
 
+  let held = false;
+  const readable = (call: RegExpExecArray): boolean => {
+    PATH_OR_OPTIONS.lastIndex = call.index + call[0].length;
+    return PATH_OR_OPTIONS.test(safe);
+  };
   BARE_CLIENT_CALL.lastIndex = 0;
   let m: RegExpExecArray | null;
   while ((m = BARE_CLIENT_CALL.exec(safe)) !== null) {
     // `this.fetch(…)` / `repo.fetch(…)` is a project method, not the platform's.
     const before = safe[m.index - 1];
     if (before === '.' && !/^(?:window|globalThis|global)\s*\./.test(m[0])) continue;
+    if (!readable(m)) continue;
+    held = true;
     add(m.index, m.index + m[0].length - 1, null, null);
   }
   for (m = MEMBER_CLIENT_CALL.next(safe, 0); m; m = MEMBER_CLIENT_CALL.next(safe, m.index + m[0].length)) {
+    if (!readable(m)) continue;
+    held = true;
     const client = clientFor(ctx, facts, m[1]!, cache);
     if (!client) continue;
     const verb = m[2]!.replace(/^\$/, '').toUpperCase();
     add(m.index, m.index + m[0].length - 1, verb === 'REQUEST' ? null : verb, client.baseURL);
   }
+  return held;
 }
 
 // =============================================================================
@@ -721,10 +736,12 @@ function decoratedMethod(facts: FileFacts, end: number, cls: Node | null): Node 
   );
 }
 
-function collectQueue(ctx: ResolutionContext, facts: FileFacts, producers: QueueProducer[], consumers: QueueConsumer[], cache: Map<string, FileFacts | null>): void {
+function collectQueue(ctx: ResolutionContext, facts: FileFacts, producers: QueueProducer[], consumers: QueueConsumer[], cache: Map<string, FileFacts | null>): boolean {
   const { safe, lineOf } = facts;
+  let held = false;
   let m: RegExpExecArray | null;
   for (m = QUEUE_ADD.next(safe, 0); m; m = QUEUE_ADD.next(safe, m.index + m[0].length)) {
+    held = true;
     const receiver = m[1]!;
     const queue = queueFor(ctx, facts, receiver, cache);
     const last = receiver.replace(/\s+/g, '').split('.').pop()!;
@@ -738,6 +755,7 @@ function collectQueue(ctx: ResolutionContext, facts: FileFacts, producers: Queue
   // Nest: `@Processor('email')` on a class; `@Process('welcome')` on its methods,
   // or a WorkerHost's `process(job)`.
   for (const proc of decorators(safe, 'Processor')) {
+    held = true;
     const queue = firstLiteral(proc.args);
     const cls = classAfter(facts, proc.end);
     if (!cls) continue;
@@ -759,6 +777,7 @@ function collectQueue(ctx: ResolutionContext, facts: FileFacts, producers: Queue
   // BullMQ: `new Worker('email', handler)`.
   NEW_WORKER.lastIndex = 0;
   while ((m = NEW_WORKER.exec(safe)) !== null) {
+    held = true;
     const line = lineOf(m.index);
     const node = handlerNode(ctx, facts, safe.slice(m.index + m[0].length, m.index + m[0].length + 200), line, cache);
     if (!node) continue;
@@ -767,6 +786,7 @@ function collectQueue(ctx: ResolutionContext, facts: FileFacts, producers: Queue
 
   // Bull: `queue.process('welcome', handler)` / `queue.process(handler)`.
   for (m = QUEUE_PROCESS.next(safe, 0); m; m = QUEUE_PROCESS.next(safe, m.index + m[0].length)) {
+    held = true;
     const receiver = m[1]!;
     const queue = queueFor(ctx, facts, receiver, cache);
     const last = receiver.replace(/\s+/g, '').split('.').pop()!;
@@ -776,6 +796,7 @@ function collectQueue(ctx: ResolutionContext, facts: FileFacts, producers: Queue
     if (!node) continue;
     consumers.push({ node, file: facts.file, line, queue, job: m[3] ?? null });
   }
+  return held;
 }
 
 function pairQueue(producers: readonly QueueProducer[], consumers: readonly QueueConsumer[], edges: Edge[], seen: Set<string>): void {
@@ -859,26 +880,30 @@ function shapeOf(receiver: string): 'bus' | 'socket' | null {
   return null;
 }
 
-function collectEvents(ctx: ResolutionContext, facts: FileFacts, dispatches: Dispatch[], handlers: Handler[], cache: Map<string, FileFacts | null>): void {
+function collectEvents(ctx: ResolutionContext, facts: FileFacts, dispatches: Dispatch[], handlers: Handler[], cache: Map<string, FileFacts | null>): boolean {
   const { safe, lineOf } = facts;
+  let held = false;
   const side: 'server' | 'client' = facts.socketServer ? 'server' : 'client';
   let m: RegExpExecArray | null;
   EMIT.lastIndex = 0;
   while ((m = EMIT.exec(safe)) !== null) {
     const shape = shapeOf(m[1]!);
     if (!shape || GENERIC_EVENT.test(m[4]!)) continue;
+    held = true;
     const line = lineOf(m.index);
     const fn = enclosingFn(facts.nodes, line);
     if (!fn) continue;
     dispatches.push({ fn, file: facts.file, line, column: facts.columnOf(m.index), callee: `${m[1]!.replace(/\s+/g, '')}.${m[2]!}`, event: m[4]!, shape, side });
   }
   for (const d of decorators(safe, 'OnEvent')) {
+    held = true;
     const method = decoratedMethod(facts, d.end, null);
     if (!method) continue;
     const patterns = d.args.trimStart().startsWith('[') ? allLiterals(d.args) : [firstLiteral(d.args)].filter((x): x is string => x !== null);
     for (const pattern of patterns) handlers.push({ node: method, file: facts.file, line: lineOf(d.index), pattern, kind: 'bus', side });
   }
   for (const d of decorators(safe, 'SubscribeMessage')) {
+    held = true;
     const method = decoratedMethod(facts, d.end, null);
     const event = firstLiteral(d.args);
     if (!method || event === null) continue;
@@ -887,11 +912,13 @@ function collectEvents(ctx: ResolutionContext, facts: FileFacts, dispatches: Dis
   SOCKET_ON.lastIndex = 0;
   while ((m = SOCKET_ON.exec(safe)) !== null) {
     if (shapeOf(m[1]!) !== 'socket' || GENERIC_EVENT.test(m[3]!)) continue;
+    held = true;
     const line = lineOf(m.index);
     const node = handlerNode(ctx, facts, safe.slice(m.index + m[0].length, m.index + m[0].length + 200), line, cache);
     if (!node) continue;
     handlers.push({ node, file: facts.file, line, pattern: m[3]!, kind: 'socket', side });
   }
+  return held;
 }
 
 /** `user.*` matches one segment, `**` any; anything else is exact. */
@@ -1305,11 +1332,9 @@ export async function crossTierEdges(ctx: ResolutionContext, onYield: MaybeYield
   for (const file of ctx.getAllFiles()) {
     if (!JS_FILE.test(file) || isTestPath(file) || isGeneratedFile(file)) continue;
     if ((++scanned & 63) === 0) await onYield();
-    const content = ctx.readFile(file);
-    if (!content) continue;
-    const wantsHttp = routes.length > 0 && HTTP_GATE.test(content);
-    const wantsQueue = QUEUE_GATE.test(content);
-    const wantsEvents = EVENT_GATE.test(content);
+    const wantsHttp = routes.length > 0 && textToScan(ctx, file, SCAN.http, (text) => HTTP_GATE.test(text)) !== null;
+    const wantsQueue = textToScan(ctx, file, SCAN.queue, (text) => QUEUE_GATE.test(text)) !== null;
+    const wantsEvents = textToScan(ctx, file, SCAN.event, (text) => EVENT_GATE.test(text)) !== null;
     if (!wantsHttp && !wantsQueue && !wantsEvents) continue;
     let facts = cache.get(file);
     if (facts === undefined) {
@@ -1317,9 +1342,11 @@ export async function crossTierEdges(ctx: ResolutionContext, onYield: MaybeYield
       cache.set(file, facts);
     }
     if (!facts) continue;
-    if (wantsHttp) collectHttpSites(ctx, facts, httpSites, cache);
-    if (wantsQueue) collectQueue(ctx, facts, producers, consumers, cache);
-    if (wantsEvents) collectEvents(ctx, facts, dispatches, handlers, cache);
+    let empty = 0;
+    if (wantsHttp && !collectHttpSites(ctx, facts, httpSites, cache)) empty |= SCAN.http;
+    if (wantsQueue && !collectQueue(ctx, facts, producers, consumers, cache)) empty |= SCAN.queue;
+    if (wantsEvents && !collectEvents(ctx, facts, dispatches, handlers, cache)) empty |= SCAN.event;
+    if (empty !== 0) ctx.scans?.note(file, empty, ctx.readFile(file) ?? '');
   }
 
   const edges: Edge[] = [];

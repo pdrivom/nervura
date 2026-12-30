@@ -8,11 +8,11 @@
 // Compile cache FIRST: the worker's boot cost is dominated by re-requiring
 // the extraction module graph; the persistent V8 cache (Node ≥22.8) makes
 // that a bytecode load instead of a recompile. Safe no-op when unavailable.
-import '../compile-cache';
+import { enableWorkerCache } from '../compile-cache';
+enableWorkerCache();
 
 import { parentPort } from 'worker_threads';
-import { extractFromSource } from './tree-sitter';
-import { detectLanguage, loadGrammarsForLanguages, resetParser } from './grammars';
+import { detectLanguage, isFileLevelOnlyLanguage, loadGrammarsForLanguages, resetParser } from './grammars';
 import { tryKernelExtractRaw } from './kernel';
 import { commonJsRequireRefs } from './commonjs-requires';
 import { frameworks } from './lazy-frameworks';
@@ -64,11 +64,14 @@ import type { Language, ExtractionResult } from '../types';
 const PARSER_RESET_INTERVAL = 5000;
 const parseCounts = new Map<Language, number>();
 
+// Native-only workers never need a second parser or its WASM heap.
+let loadFallback: (() => Promise<void>) | undefined;
+
 parentPort!.on('message', async (msg: { type: string; id?: number; filePath?: string; content?: string; languages?: Language[]; frameworkNames?: string[]; language?: Language; grammarBuffers?: Record<string, Uint8Array> }) => {
   if (msg.type === 'load-grammars') {
     // Grammar WASM bytes pre-read by the main thread (when provided) make this
     // a memory load instead of a per-spawn disk read — see issue #1231.
-    await loadGrammarsForLanguages(msg.languages!, msg.grammarBuffers);
+    loadFallback = () => loadGrammarsForLanguages(msg.languages!, msg.grammarBuffers);
     parentPort!.postMessage({ type: 'grammars-loaded' });
   } else if (msg.type === 'parse') {
     const { id, filePath, content, frameworkNames } = msg;
@@ -113,7 +116,23 @@ parentPort!.on('message', async (msg: { type: string; id?: number; filePath?: st
           };
         }
       }
-      result ??= extractFromSource(filePath!, content!, language, frameworkNames);
+      if (!result) {
+        const { extractFromSource } = await import('./tree-sitter');
+        const extract = () => extractFromSource(filePath!, content!, language, frameworkNames);
+        // Script blocks try the native parser first. A missing grammar is
+        // forwarded by foldScriptResult, so retry the entire file on fallback.
+        if (loadFallback && (language === 'vue' || language === 'svelte' || language === 'astro' || isFileLevelOnlyLanguage(language))) {
+          result = extract();
+          if (result.errors.some(error => error.code === 'parser_error')) result = undefined;
+        }
+        if (!result) {
+          if (loadFallback) {
+            await loadFallback();
+            loadFallback = undefined;
+          }
+          result = extract();
+        }
+      }
 
       // Periodic parser reset to reclaim WASM heap memory
       const count = (parseCounts.get(language) ?? 0) + 1;

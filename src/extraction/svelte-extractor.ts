@@ -1,6 +1,6 @@
 import { Node, Edge, ExtractionResult, ExtractionError, UnresolvedReference, Language } from '../types';
 import { generateNodeId } from './tree-sitter-helpers';
-import { TreeSitterExtractor } from './tree-sitter';
+import { extractWithGrammar } from './tree-sitter';
 import { isLanguageSupported } from './grammars';
 import { foldScriptResult, sfcFileNode, sfcScriptLanguage, sfcMarkupElements, sfcElementLineRanges, isJavaScriptBlock, type SfcMarkupElement } from './sfc-script';
 
@@ -15,7 +15,7 @@ const SVELTE_RUNES = new Set([
  *
  * Svelte files are multi-language (script + template + style). Rather than
  * parsing the full Svelte grammar, we extract the <script> block content
- * and delegate it to the TypeScript/JavaScript TreeSitterExtractor.
+ * and delegate it to the TypeScript/JavaScript parser.
  *
  * Also extracts function calls from template expressions (`{fn(...)}`) so
  * cross-file call edges are captured even when calls live in markup.
@@ -160,9 +160,6 @@ export class SvelteExtractor {
     return blocks;
   }
 
-  /**
-   * Process a script block by delegating to TreeSitterExtractor
-   */
   private processScriptBlock(
     block: { content: string; startLine: number; isModule: boolean; isTypeScript: boolean },
     componentNodeId: string
@@ -178,9 +175,7 @@ export class SvelteExtractor {
       return;
     }
 
-    // Delegate to TreeSitterExtractor
-    const extractor = new TreeSitterExtractor(this.filePath, block.content, scriptLanguage);
-    const result = extractor.extract();
+    const result = extractWithGrammar(this.filePath, block.content, scriptLanguage);
 
     foldScriptResult(
       result,

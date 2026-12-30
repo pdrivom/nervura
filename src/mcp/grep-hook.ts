@@ -506,7 +506,10 @@ function answerStart(input: Record<string, unknown>, command?: string): string |
   if (typeof input.cwd !== 'string' || !path.isAbsolute(input.cwd)) return null;
   const { notesForSession, transcriptTail } = require('./note-hook') as typeof import('./note-hook');
   const notes = notesForSession(input.cwd, command);
-  if (input.source !== 'compact') return notes;
+  if (input.source !== 'compact') {
+    const { cleanupReminder } = require('./cleanup-reminder') as typeof import('./cleanup-reminder');
+    return [notes, cleanupReminder(input.cwd, input.source)].filter(Boolean).join('\n\n') || null;
+  }
   let opened: string | null = null;
   try {
     const record = transcriptTail(input);

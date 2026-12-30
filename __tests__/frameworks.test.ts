@@ -19,7 +19,19 @@ describe('FrameworkResolver.extract interface', () => {
   });
 });
 
-import { getApplicableFrameworks } from '../src/resolution/frameworks';
+import { getApplicableFrameworks, getFrameworkResolver } from '../src/resolution/frameworks';
+
+it.each([
+  ['react', 'src/routes.tsx', '<Route path="/settings" element={<Settings/>} />'],
+  ['django', 'urls.py', "urlpatterns = [path('news/', news)]"],
+  ['svelte', 'src/routes/user/+page.svelte', ''],
+  ['nuxt', 'pages/admin.vue', ''],
+])('keeps %s route files on the framework extraction path', (name, file, source) => {
+  const fw = getFrameworkResolver(name)!;
+  expect(fw.extract!(file, source).nodes.length).toBeGreaterThan(0);
+  expect(fw.mayExtract!(file, source)).toBe(true);
+  expect(fw.mayExtract!('src/shared/utils.py', '')).toBe(false);
+});
 
 describe('getApplicableFrameworks', () => {
   const pyFw: FrameworkResolver = { name: 'py', languages: ['python'], detect: () => true, resolve: () => null };

@@ -94,6 +94,7 @@ class Router:
 `,
     'app/urls.py': `from app.views import UserList
 
+UserList.unknown_method()
 urlpatterns = [UserList.as_view()]
 `,
   };
@@ -124,7 +125,7 @@ describe('a class method reached through a subclass name', () => {
     expect(callsFrom('samples/Console.dpr').filter((q) => q.endsWith('Get'))).toEqual(['THorseCore::Get']);
   });
 
-  it('Python: walks the class bases', () => {
+  it('Python: finds a grandparent method after a miss on the same subclass', () => {
     expect(callsFrom('app/urls.py')).toEqual(['APIView::as_view']);
   });
 });

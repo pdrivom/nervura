@@ -15,7 +15,8 @@
  */
 
 // Compile cache FIRST — same worker-boot rationale as parse-worker.ts.
-import '../compile-cache';
+import { enableWorkerCache } from '../compile-cache';
+enableWorkerCache();
 
 import { parentPort, threadId } from 'worker_threads';
 import { createDatabase, SqliteDatabase } from '../db/sqlite-adapter';
@@ -40,11 +41,12 @@ type InMessage =
   | { type: 'open'; dbPath: string; projectRoot: string; frameworks?: string[] }
   | { type: 'scans'; scans: ProjectScans }
   | { type: 'recycle'; id: number }
-  | { type: 'resolve'; id: number; refs: UnresolvedReference[] }
+  | { type: 'resolve'; id: number; edgeGeneration: number; refs: UnresolvedReference[] }
   | { type: 'synth'; id: number; pass: string }
   | { type: 'close' };
 
 let dbPath: string | null = null;
+let seenGeneration = -1;
 
 port.on('message', (msg: InMessage) => {
   try {
@@ -58,7 +60,7 @@ port.on('message', (msg: InMessage) => {
         db.pragma('cache_size = -32000');
         const tDb = Date.now();
         queries = new QueryBuilder(db);
-        resolver = new ReferenceResolver(msg.projectRoot, queries);
+        resolver = new ReferenceResolver(msg.projectRoot, queries, { worker: true });
         resolver.initialize(msg.frameworks);
         if (process.env.CODEGRAPH_SYNTH_TIMINGS) console.error(`[pool-timing] worker open: db=${tDb - tOpen}ms init=${Date.now() - tDb}ms`);
         port.postMessage({ type: 'ready' });
@@ -88,9 +90,13 @@ port.on('message', (msg: InMessage) => {
         break;
       }
       case 'resolve': {
-        if (!resolver) throw new Error('resolver-worker: resolve before open');
+        if (!resolver || !queries) throw new Error('resolver-worker: resolve before open');
         const tRes = Date.now();
-        const out = resolver.resolveListForAdmission(msg.refs);
+        // One read snapshot per chunk avoids reopening the WAL for each lookup.
+        const current = resolver;
+        const out = queries.runInTransaction(() =>
+          current.resolveListForAdmission(msg.refs, seenGeneration !== msg.edgeGeneration));
+        seenGeneration = msg.edgeGeneration;
         if (process.env.CODEGRAPH_SYNTH_TIMINGS) console.error(`[pool-timing] worker resolve: ${msg.refs.length} refs in ${Date.now() - tRes}ms`);
         port.postMessage({ type: 'result', id: msg.id, ...out });
         break;

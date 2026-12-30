@@ -4,6 +4,8 @@
  * Handles symbol name matching for reference resolution.
  */
 
+import { getKernel } from '../extraction/kernel/loader';
+import { LRUCache } from './lru-cache';
 import { bindingNames, isControlHead, mayOpenParameterList, type BindingNames, type BindingOffsets } from './js-binding-sites';
 import { firstLineNaming, linesText, nameFollowedBy } from './line-names';
 import { importsBoundTo } from './import-lookup';
@@ -650,14 +652,12 @@ function pythonBaseList(cls: Node, context: ResolutionContext): string | undefin
   return undefined;
 }
 
-/**
- * Whether the base `sup` of Python class `cls` comes from outside the project,
- * so that `decl`, the project class of that name, isn't it. A dotted base is
- * bound through its first word: `enum.Enum` through `import enum`.
- */
-function isPythonBaseFromOutside(cls: Node, sup: string, decl: Node, context: ResolutionContext): boolean {
+/** Resolve the written base once for all same-named declarations. Dotted bases bind through the first word. */
+function pythonLocalBases(cls: Node, sup: string, context: ResolutionContext): Node[] {
   const written = new RegExp(`(?<![\\w.])([\\w.]*\\.)?${escapeRegExp(sup)}\\b`).exec(pythonBaseList(cls, context) ?? '');
-  return isPythonNameFromOutside(written?.[1]?.split('.')[0] ?? sup, cls.filePath, decl, context);
+  const name = written?.[1]?.split('.')[0] ?? sup;
+  return context.getNodesByName(sup).filter(n =>
+    n.language === 'python' && isMethodOwnerKind(n) && !isPythonNameFromOutside(name, cls.filePath, n, context));
 }
 
 /** The project classes a Python class names as its bases, in the order written, read as from the class's own line. */
@@ -783,10 +783,17 @@ function pythonStatementStarts(filePath: string, context: ResolutionContext): bo
   if (!files) { files = new Map(); PYTHON_STATEMENT_STARTS.set(context, files); }
   let starts = files.get(filePath);
   if (starts) return starts;
+  const lines = pythonMemberLines(filePath, context);
+  const native = process.env.CODEGRAPH_KERNEL === '0' ? undefined : getKernel()?.pythonStatementStarts;
+  if (native) {
+    starts = native(lines.join('\n'));
+    files.set(filePath, starts);
+    return starts;
+  }
   starts = [];
   let depth = 0;
   let continued = false;
-  for (const line of pythonMemberLines(filePath, context)) {
+  for (const line of lines) {
     starts.push(depth === 0 && !continued);
     let quote = '';
     for (let i = 0; i < line.length; i++) {
@@ -862,10 +869,10 @@ function pythonAssignment(line: string): { targets: string[]; value: string; aug
  */
 function pythonLineBindings(lines: string[], index: number, statements: boolean[], name: string, sources = false): PythonBinding[] {
   let line = lines[index]!;
-  // Most lines asked about neither spell the name nor import anything.
-  let near = line.includes(name) || line.includes('import');
+  // Most lines asked about neither spell the name nor contain a wildcard import.
+  let near = line.includes(name) || line.includes('*');
   let end = index + 1;
-  if (statements[index]) for (; end < lines.length && !statements[end]; end++) near ||= lines[end]!.includes(name) || lines[end]!.includes('import');
+  if (statements[index]) for (; end < lines.length && !statements[end]; end++) near ||= lines[end]!.includes(name) || lines[end]!.includes('*');
   if (!near) return [];
   if (end > index + 1) line = lines.slice(index, end).join('\n');
   const out: PythonBinding[] = [];
@@ -1053,6 +1060,19 @@ function pythonTopLevelAs(code: string, from: number, to: number): number {
   return at;
 }
 
+/** A module alias and a shadow check ask about the same function-local bindings. */
+function pythonLocalNameBindings(scope: Node, name: string, context: ResolutionContext): PythonBinding[] {
+  return pythonNameScan(context, `scope-bindings\0${scope.id}\0${name}`, () => {
+    const lines = pythonMemberLines(scope.filePath, context);
+    const statements = pythonStatementStarts(scope.filePath, context);
+    const bindings: PythonBinding[] = [];
+    for (const i of pythonOwnLines(scope, scope.filePath, context)) {
+      for (const binding of pythonLineBindings(lines, i, statements, name)) bindings.push(binding);
+    }
+    return bindings;
+  });
+}
+
 /**
  * Whether `name`, read at the ref, is bound by the calling function or one that
  * encloses it (parameter, assignment, loop, `as`, lambda, import) rather than
@@ -1066,7 +1086,7 @@ function pythonBindsLocally(name: string, ref: UnresolvedRef, context: Resolutio
   const scopes = pythonScopesAround(ref, context);
   for (const scope of scopes) {
     const own = pythonOwnLines(scope, ref.filePath, context);
-    const bindings = own.flatMap(i => pythonLineBindings(lines, i, statements, name));
+    const bindings = pythonLocalNameBindings(scope, name, context);
     if (bindings.some(b => b.kind === 'global')) return false;
     const def = own.find(i => /^\s*(?:async\s+)?def\b/.test(lines[i]!));
     let header = scope.signature ?? '';
@@ -1087,11 +1107,9 @@ function pythonBindsLocally(name: string, ref: UnresolvedRef, context: Resolutio
  */
 export function pythonFunctionModuleAlias(name: string, ref: UnresolvedRef, context: ResolutionContext): string | null {
   if (ref.language !== 'python' || !/^\w+$/.test(name)) return null;
-  const lines = pythonMemberLines(ref.filePath, context);
-  const statements = pythonStatementStarts(ref.filePath, context);
   const scopes = pythonScopesAround(ref, context);
   for (const scope of scopes) {
-    const bindings = pythonOwnLines(scope, ref.filePath, context).flatMap(i => pythonLineBindings(lines, i, statements, name));
+    const bindings = pythonLocalNameBindings(scope, name, context);
     if (bindings.length === 0) continue;
     const modules = new Set(bindings.map(b => b.kind === 'import' && b.key.endsWith(':*') ? b.key.slice(0, -2) : ''));
     const [module] = modules;
@@ -1572,12 +1590,25 @@ function pythonNameScan<T>(context: ResolutionContext, key: string, scan: () => 
   return memo.get(key) as T;
 }
 
+/** Every queried name checks the same import and global declaration lines. */
+function pythonDeclarationLines(filePath: string, lines: string[], context: ResolutionContext) {
+  return pythonNameScan(context, `declarations\0${filePath}`, () => {
+    const imports: number[] = [];
+    const globals: number[] = [];
+    for (let i = 0; i < lines.length; i++) {
+      if (/\bimport\b/.test(lines[i]!)) imports.push(i);
+      if (/^\s*global\b/.test(lines[i]!)) globals.push(i);
+    }
+    return { imports, globals };
+  });
+}
+
 function scanPythonImportKeys(name: string, filePath: string, context: ResolutionContext): Set<string> {
   const lines = pythonMemberLines(filePath, context);
   const statements = pythonStatementStarts(filePath, context);
   const keys = new Set<string>();
-  for (let i = 0; i < lines.length; i++) {
-    if (!statements[i] || !/\bimport\b/.test(lines[i]!)) continue;
+  for (const i of pythonDeclarationLines(filePath, lines, context).imports) {
+    if (!statements[i]) continue;
     for (const b of pythonLineBindings(lines, i, statements, name)) if (b.kind === 'import') keys.add(b.key);
   }
   return keys;
@@ -1593,8 +1624,8 @@ function scanPythonGlobalBindings(name: string, filePath: string, context: Resol
   const statements = pythonStatementStarts(filePath, context);
   const scopes = context.getNodesInFile(filePath).filter(n => n.kind === 'class' || n.kind === 'function' || n.kind === 'method');
   const regions = [pythonOwnLines(null, filePath, context)];
-  for (let i = 0; i < lines.length; i++) {
-    if (!/^\s*global\b/.test(lines[i]!) || !pythonLineBindings(lines, i, statements, name).length) continue;
+  for (const i of pythonDeclarationLines(filePath, lines, context).globals) {
+    if (!pythonLineBindings(lines, i, statements, name).length) continue;
     const scope = scopes.filter(n => n.startLine <= i + 1 && n.endLine >= i + 1).sort((a, b) => b.startLine - a.startLine)[0];
     if (scope && scope.kind !== 'class') regions.push(pythonOwnLines(scope, filePath, context));
   }
@@ -4469,9 +4500,11 @@ function goScopesOf(index: GoScopeIndex, name: string): Array<[number, number, G
     // A `case` clause's names, header or body, end at the next clause.
     {
       const clause = /\n[ \t]*(?:case\b|default[ \t]*:)/g;
-      clause.lastIndex = from;
-      for (let m = clause.exec(index.code); m && m.index < to; m = clause.exec(index.code)) {
-        if (goBlockAt(index, m.index + 1)?.[0] === block[0]) { to = m.index; break; }
+      // Bound the search to this block. Most declarations have no following case.
+      const body = index.code.slice(from, to);
+      for (let m = clause.exec(body); m; m = clause.exec(body)) {
+        const pos = from + m.index;
+        if (goBlockAt(index, pos + 1)?.[0] === block[0]) { to = pos; break; }
       }
     }
     if (from < to) scopes.push([from, to, d]);
@@ -16022,6 +16055,7 @@ function jsNameBinding(own: JsFunctionCode, name: string): JsNameBinding {
   const words = JS_BINDING_NAME.test(name);
   const sites = words ? (own.sites ??= jsCodeWordSites(code)).get(name) : undefined;
   const binding: JsNameBinding = { ends: [], nexts: [], plain: Infinity, lists: words ? sites?.lists ?? [] : null, parameterLine: null };
+  if (words && !sites?.declared.length) return binding;
   const declaration = new RegExp(`\\b(?:const|let|var)\\s+${escapeRegExp(name)}(?![\\w$])`, words ? 'y' : 'g');
   const blanks = /\s*/y;
   /** Notes one declaration; true when it declares the name outright, and no later one matters. */
@@ -16085,7 +16119,11 @@ function jsParameterLine(own: JsFunctionCode, name: string, lists: number[] | nu
     // The line the list opens on; a list that opens on a later line than the best found cannot beat it.
     const from = lastAtOrBelow(lineEnds, at) + 1;
     if (from >= best || !mayOpenParameterList(code, at, (own.lists ??= new Map())) || isControlHead(code, at)) continue;
-    best = Math.min(best, firstThrough(from, at));
+    // The word index already placed this name in the list. Plain parameters need no per-name pattern.
+    const simple = /\(\s*[\w$]+(?:\s*,\s*[\w$]+)*\s*\)\s*(?:=>|\{)/y;
+    simple.lastIndex = at;
+    const through = simple.test(code) ? lastAtOrBelow(lineEnds, simple.lastIndex - 1) + 1 : firstThrough(from, at);
+    best = Math.min(best, through);
   }
   return best;
 }
@@ -16138,7 +16176,7 @@ function jsCodeWordSites(code: string): Map<string, JsWordSites> {
       own((word = code.slice(start, end))).declared.push(keywordEnd - keywordLength);
     }
     if ((start === 0 || before >= 128 || before === 40 || before === 44 || before === 46 || isJsBlank(before)) &&
-        open.length > 0 && jsParameterMayFollow(code, end)) {
+        open.length > 0 && jsParameterMayFollow(code, end) && !afterTypeSeparator(code, start)) {
       const lists = own((word ??= code.slice(start, end))).lists;
       const list = open[open.length - 1]!;
       if (lists[lists.length - 1] !== list) lists.push(list);
@@ -16154,6 +16192,12 @@ function jsCodeWordSites(code: string): Map<string, JsWordSites> {
 
 /** ASCII `\s`. Past ASCII, `\s` is left to the patterns. */
 const isJsBlank = (code: number): boolean => code === 32 || (code >= 9 && code <= 13);
+
+/** In (value: ns.Type) neither ns nor Type is a parameter name. Keep rest parameters. */
+function afterTypeSeparator(code: string, start: number): boolean {
+  while (start > 0 && isJsBlank(code.charCodeAt(start - 1))) start--;
+  return code[start - 1] === ':' || (code[start - 1] === '.' && code[start - 2] !== '.');
+}
 
 /** Whether the mention of `name` that ends at `end` is followed as a parameter's name is: `?`, `:`, `=`, `,` or `)`. */
 function jsParameterMayFollow(text: string, end: number): boolean {
@@ -16604,12 +16648,12 @@ function enclosingOpenParen(source: string, at: number): number {
  * arrow.
  */
 function bindsAtSites(source: string, name: string, sites: LocalBindingSites): boolean {
-  const { decl, fn, param } = stickyBindingPatterns(name);
   const own = bindingOffsetsOf(name, source, sites);
   const lists = (sites.lists ??= new Map());
   let from = 0;
   for (const at of own.varDecls) {
     if (at < from) continue;
+    const { decl } = stickyBindingPatterns(name);
     decl.lastIndex = at;
     const m = decl.exec(source);
     if (!m) continue;
@@ -16617,6 +16661,7 @@ function bindsAtSites(source: string, name: string, sites: LocalBindingSites): b
     if (!IMPORT_BINDING_VALUE.test(m[1] ?? '')) return true;
   }
   for (const at of own.fnDecls) {
+    const { fn } = stickyBindingPatterns(name);
     fn.lastIndex = at;
     if (fn.test(source)) return true;
   }
@@ -16627,6 +16672,7 @@ function bindsAtSites(source: string, name: string, sites: LocalBindingSites): b
     if (open < 0 || open === tried) continue;
     tried = open;
     if (!mayOpenParameterList(source, open, lists)) continue;
+    const { param } = stickyBindingPatterns(name);
     param.lastIndex = open;
     if (param.test(source)) return true;
   }
@@ -16725,23 +16771,34 @@ function callReceiverKind(ref: UnresolvedRef, context: ResolutionContext): 'bare
   const { referenceName: name } = ref;
   if (name === '') return null;
   const isName = (code: number): boolean => isWordCode(code) || code === 36;
+  // Whole identifiers cannot overlap. Start near the call even on long minified lines.
+  const whole = (i: number) => !isName(line.charCodeAt(i - 1)) && !isName(line.charCodeAt(i + name.length));
   let at = -1;
-  for (let i = line.indexOf(name); i >= 0 && at < ref.column; ) {
-    const whole = !isName(line.charCodeAt(i - 1)) && !isName(line.charCodeAt(i + name.length));
-    if (whole) at = i;
-    i = line.indexOf(name, i + (whole ? name.length : 1));
+  if (JS_BINDING_NAME.test(name)) {
+    at = line.indexOf(name, ref.column);
+    while (at >= 0 && !whole(at)) at = line.indexOf(name, at + 1);
+  }
+  if (at < 0) {
+    for (let i = line.indexOf(name); i >= 0 && at < ref.column; ) {
+      if (whole(i)) at = i;
+      i = line.indexOf(name, i + (at === i ? name.length : 1));
+    }
   }
   if (at < 0) return null;
-  const before = line.slice(0, at);
+  // Match backwards at the call instead of scanning the entire line for every receiver.
+  const follows = (pattern: RegExp): boolean => {
+    pattern.lastIndex = at;
+    return pattern.test(line);
+  };
   // Only the languages' own words: Java's extractor drops a `parent.` or
   // `cls.` receiver too, and there it is a variable (protobuf's
   // `parent.getFullName()` on the EnumDescriptor an enum value belongs to).
-  if (/(?:^|[^\w$.])super(?:\s*\([^()]*\)|<[^<>]*>)?\s*\.\s*$/.test(before)) return 'super';
-  if (/(?:^|[^\w$.])this\s*\??\.\s*$/.test(before)) return 'self';
+  if (follows(/(?<=(?:^|[^\w$.])super(?:\s*\([^()]*\)|<[^<>]*>)?\s*\.\s*)/y)) return 'super';
+  if (follows(/(?<=(?:^|[^\w$.])this\s*\??\.\s*)/y)) return 'self';
   // A JS `self` the file doesn't bind is the global object, not the instance.
-  if (/(?:^|[^\w$.])self\s*\??\.\s*$/.test(before)) return isBrowserHostGlobal('self', ref, context) ? null : 'self';
-  if (ref.language === 'python' && /(?:^|[^\w$.])cls\s*\.\s*$/.test(before)) return 'self';
-  if (/(?:\.|->|::)\s*$/.test(before)) return null;
+  if (follows(/(?<=(?:^|[^\w$.])self\s*\??\.\s*)/y)) return isBrowserHostGlobal('self', ref, context) ? null : 'self';
+  if (ref.language === 'python' && follows(/(?<=(?:^|[^\w$.])cls\s*\.\s*)/y)) return 'self';
+  if (follows(/(?<=(?:\.|->|::)\s*)/y)) return null;
   return 'bare';
 }
 
@@ -25744,6 +25801,7 @@ export function clearNameMatcherMemos(context: ResolutionContext): void {
   DECLARED_SUPERS.delete(context);
   JAVA_FILE_ANCESTORS.delete(context);
   INHERITED_METHODS.delete(context);
+  ANCESTOR_ORDER.delete(context);
   FILE_METHODS.delete(context);
   MEMBER_SHADOWS.delete(context);
   MEMBER_WALKS.delete(context);
@@ -26290,6 +26348,10 @@ function headTypeArguments(cls: Node, sup: string, context: ResolutionContext): 
  * Base`, and the Java-family heads.
  */
 const DECLARED_SUPERS = new WeakMap<ResolutionContext, Map<string, string[]>>();
+// Wide hierarchies are the most expensive to revisit. Bound the total
+// number of slots instead of discarding every order over a per-class limit.
+const MAX_CACHED_ANCESTORS = 65536;
+const ANCESTOR_ORDER = new WeakMap<ResolutionContext, LRUCache<string, Node[]>>();
 const INHERITED_METHODS = new WeakMap<ResolutionContext, Map<string, Node | null>>();
 
 export function declaredSupertypes(cls: Node, context: ResolutionContext): string[] {
@@ -26365,9 +26427,10 @@ function inheritedClassMethod(classes: Node[], name: string, context: Resolution
   if (classes.length === 0) return null;
   let memo = INHERITED_METHODS.get(context);
   if (!memo) INHERITED_METHODS.set(context, (memo = new Map()));
-  const key = `${classes.map((c) => c.id).join(',')}|${name}|${kind ?? ''}`;
+  const owners = classes.length === 1 ? 'one:' + classes[0]!.id : JSON.stringify(classes.map((c) => c.id));
+  const key = `${owners}|${name}|${kind ?? ''}`;
   if (memo.has(key)) return memo.get(key)!;
-  const found = findInheritedClassMethod(classes, name, context, kind);
+  const found = findInheritedClassMethod(classes, owners, name, context, kind);
   memo.set(key, found);
   return found;
 }
@@ -26401,26 +26464,50 @@ function fileMethodsNamed(file: string, name: string, context: ResolutionContext
   return methods.get(`\0${name.toLowerCase()}`) ?? methods.get(name) ?? [];
 }
 
-function findInheritedClassMethod(classes: Node[], name: string, context: ResolutionContext, kind?: RubyMethodKind): Node | null {
+function findInheritedClassMethod(classes: Node[], owners: string, name: string, context: ResolutionContext, kind?: RubyMethodKind): Node | null {
+  // A miss visits the entire hierarchy. Reuse its breadth-first order for other names.
+  let orders = ANCESTOR_ORDER.get(context);
+  if (!orders) ANCESTOR_ORDER.set(context, (orders = new LRUCache<string, Node[]>(1, {
+    budget: MAX_CACHED_ANCESTORS, of: order => order.length + 1,
+  })));
+  const lookup = (decl: Node) => {
+    const candidates = fileMethodsNamed(decl.filePath, name, context);
+    const belongs = (n: Node) =>
+      n.qualifiedName.slice(0, Math.max(0, n.qualifiedName.lastIndexOf('::'))).split(/::|\./).pop() === decl.name;
+    return kind ? rubyMethodsOfKindFirst(candidates.filter(belongs), kind)[0] : candidates.find(belongs);
+  };
+  const cached = orders.get(owners);
+  if (cached) {
+    for (const decl of cached) {
+      const method = lookup(decl);
+      if (method) return method;
+    }
+    return null;
+  }
+  const order: Node[] = [];
   const seen = new Set<string>(classes.map((c) => c.id));
   let frontier = classes;
   for (let depth = 0; depth < 5 && frontier.length > 0; depth++) {
     const next: Node[] = [];
     for (const cls of frontier) {
       for (const sup of declaredSupertypes(cls, context)) {
-        for (const decl of context.getNodesByName(sup)) {
+        // A base's import binding is the same for every method lookup.
+        const candidates = cls.language === 'python'
+          ? pythonNameScan(context, `local-bases\0${cls.id}\0${sup}`, () => pythonLocalBases(cls, sup, context))
+          : context.getNodesByName(sup);
+        for (const decl of candidates) {
           if (decl.language !== cls.language || !isMethodOwnerKind(decl) || seen.has(decl.id)) continue;
-          if (cls.language === 'python' && isPythonBaseFromOutside(cls, sup, decl, context)) continue;
           seen.add(decl.id);
-          const method = rubyMethodsOfKindFirst(fileMethodsNamed(decl.filePath, name, context).filter((n) =>
-            n.qualifiedName.slice(0, Math.max(0, n.qualifiedName.lastIndexOf('::'))).split(/::|\./).pop() === decl.name), kind)[0];
+          const method = lookup(decl);
           if (method) return method;
+          if (order.length < MAX_CACHED_ANCESTORS) order.push(decl);
           next.push(decl);
         }
       }
     }
     frontier = next;
   }
+  if (order.length < MAX_CACHED_ANCESTORS) orders.set(owners, order);
   return null;
 }
 
@@ -27142,6 +27229,7 @@ function resolveAwaitedCallType(
  * Per name, the bindings jsBindingSites finds.
  */
 interface JsScopeFile extends LocalBindingSites {
+  bindingIndex?: { occurrences(name: string): number[] } | null;
   code: string;
   lineStarts: number[];
   scopes: { start: number; end: number; parent: number }[];
@@ -27154,6 +27242,7 @@ interface JsScopeFile extends LocalBindingSites {
   callees?: Map<number, { callee: Node; index: number } | null>;
   /** Per name, what every `const`/`let`/`var` of the file declares (jsDeclaredNames), read when first asked. */
   declared?: Map<string, JsDeclaredName[]>;
+  castNames?: Set<string>;
 }
 
 /**
@@ -27286,7 +27375,6 @@ function jsBindingSites(name: string, file: JsScopeFile): JsBindingSite[] {
   const { code } = file;
   const own = bindingOffsetsOf(name, code, file);
   const lists = (file.lists ??= new Map());
-  const { decl, fn, param } = stickyBindingPatterns(name);
   const blockOf = (at: number) => {
     const scope = file.scopes[jsScopeAt(file, at)]!;
     return { from: scope.start, to: scope.end };
@@ -27296,6 +27384,7 @@ function jsBindingSites(name: string, file: JsScopeFile): JsBindingSite[] {
   const matched = new Set<number>();
   for (const at of own.varDecls) {
     if (at < resume) continue;
+    const { decl } = stickyBindingPatterns(name);
     decl.lastIndex = at;
     const m = decl.exec(code);
     if (!m) continue;
@@ -27324,17 +27413,32 @@ function jsBindingSites(name: string, file: JsScopeFile): JsBindingSite[] {
     sites.push({ ...blockOf(d.decl), at: d.at, kind: plain ? 'declaration' : 'other', decl: d.decl });
   }
   for (const at of own.fnDecls) {
+    const { fn } = stickyBindingPatterns(name);
     fn.lastIndex = at;
     if (fn.test(code)) sites.push({ ...blockOf(at), at, kind: 'function' });
   }
-  const n = escapeRegExp(name);
-  const paramName = new RegExp(`(?:^\\(|,)\\s*${PARAM_MODIFIERS}(?:\\.\\.\\.)?(${n})(?![\\w$])`);
+  // Amortize building the native index over repeated lookups. Keep very
+  // large files on the bounded, single-name path.
+  if (file.bindingIndex === undefined && file.bindings.size >= 4 && code.length <= 131072) {
+    const Index = process.env.CODEGRAPH_KERNEL === '0' ? undefined : getKernel()?.JsBindingIndex;
+    file.bindingIndex = Index ? new Index(code) : null;
+  }
+  const hits = JS_BINDING_NAME.test(name) ? file.bindingIndex?.occurrences(name) : undefined;
   let tried = -1;
-  for (let at = code.indexOf(name); at !== -1; at = code.indexOf(name, at + 1)) {
-    // A whole name, and no member's (`el.root`), though a rest parameter's (`...root`) is one.
-    if ((at > 0 && /[\w$]/.test(code[at - 1]!)) || /[\w$]/.test(code[at + name.length] ?? '') ||
-        (code[at - 1] === '.' && code.slice(Math.max(0, at - 3), at) !== '...')) continue;
-    const open = enclosingOpenParen(code, at);
+  for (let i = 0, at = -1; ; i += 2) {
+    let open: number;
+    if (hits) {
+      if (i >= hits.length) break;
+      at = hits[i]!;
+      open = hits[i + 1]!;
+    } else {
+      at = code.indexOf(name, at + 1);
+      if (at < 0) break;
+      // Whole names only, excluding member accesses but keeping rest parameters.
+      if ((at > 0 && /[\w$]/.test(code[at - 1]!)) || /[\w$]/.test(code[at + name.length] ?? '') ||
+          (code[at - 1] === '.' && code.slice(Math.max(0, at - 3), at) !== '...')) continue;
+      open = enclosingOpenParen(code, at);
+    }
     // A control-flow head, `if (root) {`, binds nothing.
     if (open >= 0 && /\b(?:if|while|for|switch|with)\s*$/.test(code.slice(Math.max(0, open - 12), open))) continue;
     if (open < 0) {
@@ -27346,10 +27450,13 @@ function jsBindingSites(name: string, file: JsScopeFile): JsBindingSite[] {
     if (open === tried) continue;
     tried = open;
     if (!mayOpenParameterList(code, open, lists)) continue;
+    const { param } = stickyBindingPatterns(name);
     param.lastIndex = open;
     const m = param.exec(code);
     if (!m) continue;
     const end = open + m[0].length;
+    const n = escapeRegExp(name);
+    const paramName = new RegExp(`(?:^\\(|,)\\s*${PARAM_MODIFIERS}(?:\\.\\.\\.)?(${n})(?![\\w$])`);
     const written = paramName.exec(m[0]);
     sites.push({
       ...(code[end - 1] === '{' ? { from: end - 1, to: jsBlockEnd(code, end) } : { from: end, to: jsBodyEnd(code, end) }),
@@ -29133,6 +29240,17 @@ function jsCastValueType(rest: string): string | null {
 function jsCastLocalReading(name: string, ref: UnresolvedRef, context: ResolutionContext): JsBindingReading | null {
   const file = jsScopeFile(ref.filePath, context);
   if (!file) return null;
+  // Most receivers have no cast anywhere. Only resolve shadowing for actual candidates.
+  if (!file.castNames) {
+    file.castNames = new Set();
+    if (/\sas\s+[A-Z]/.test(file.code)) {
+      for (const match of file.code.matchAll(/(?<![\w$])([A-Za-z_$][\w$]*)\s*=/g)) {
+        const eq = match.index! + match[0].length - 1;
+        if (jsCastValueType(file.code.slice(eq, eq + 400))) file.castNames.add(match[1]!);
+      }
+    }
+  }
+  if (!file.castNames.has(name)) return null;
   const site = jsBindingAt(name, file, (file.lineStarts[ref.line - 1] ?? file.code.length) + ref.column);
   if (!site || site.kind !== 'declaration') return null;
   JS_DECLARATION_HEAD.lastIndex = site.at;
@@ -37734,7 +37852,7 @@ function findOwnMethod(nodesInFile: Node[], classNode: Node, methodName: string,
  * class's ancestors are the declarations that file runs with.
  */
 function classStrategyMethod(classNode: Node, methodName: string, context: ResolutionContext, kind?: RubyMethodKind, from?: string): Node | undefined {
-  const own = findOwnMethod(context.getNodesInFile(classNode.filePath), classNode, methodName, kind);
+  const own = findOwnMethod(fileMethodsNamed(classNode.filePath, methodName, context), classNode, methodName, kind);
   if (own) return own;
   if (classNode.language === 'ruby') return rubyAncestorMethod(classNode.qualifiedName, methodName, context, kind, from) ?? undefined;
   if (classNode.language === 'php') return phpAncestorMethod(classNode, methodName, context) ?? undefined;

@@ -151,6 +151,8 @@ export const svelteResolver: FrameworkResolver = {
     return null;
   },
 
+  mayExtract: file => getSvelteKitRouteInfo(file.split(/[/\\]/).pop() || '') === 'page',
+
   extract(filePath, _content) {
     const nodes: Node[] = [];
     const now = Date.now();

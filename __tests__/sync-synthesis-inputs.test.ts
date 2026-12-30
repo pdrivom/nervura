@@ -117,7 +117,7 @@ describe('recording synthesis inputs', () => {
       // A file that leaves the index while the passes run reaches the stage's
       // own list unchecked; publishing must still only keep indexed files.
       stage.db.exec("INSERT INTO temp.synthesis_inputs (file_path) VALUES ('packages/icons'), ('src/App.tsx'), ('src/deleted.ts')");
-      await stage.publish();
+      await stage.publish(stage.readScans());
     } finally { stage.close(); }
     expect(recorded()).toEqual(['src/App.tsx']);
   });

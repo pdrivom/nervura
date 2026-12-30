@@ -34,6 +34,13 @@ vi.setConfig({ testTimeout: 240_000, hookTimeout: 60_000 });
 /** What a case may take. Each took from a minute to never. */
 const ALLOWED_MS = 60_000;
 
+it('masks runs across probe boundaries without crossing non-ASCII separators', () => {
+  const edge = 'a'.repeat(LONGEST_NAME_RUN);
+  const text = ['short', edge, edge + '1', 'tail', edge.repeat(3), edge].join('π');
+  expect(withoutLongRuns(text)).toBe(text.replace(/a{1024,}1?/g, run =>
+    run.length > LONGEST_NAME_RUN ? '\u0001'.repeat(run.length) : run));
+});
+
 const MB = 1024 * 1024;
 
 /** `unit(i)` repeated until the text is `bytes` long, between a head and a tail. */

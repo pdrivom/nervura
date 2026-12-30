@@ -125,9 +125,15 @@ export function getFrameworkResolver(name: string): FrameworkResolver | undefine
  * Detect which frameworks are used in a project
  */
 export function detectFrameworks(context: ResolutionContext): FrameworkResolver[] {
+  // Detection is synchronous. Read the file list once for all detectors,
+  // but give each its own copy and leave subsequent syncs a fresh view.
+  let files: string[] | undefined;
+  const snapshot: ResolutionContext = Object.create(context, {
+    getAllFiles: { value: () => (files ??= context.getAllFiles()).slice() },
+  });
   return FRAMEWORK_RESOLVERS.filter((resolver) => {
     try {
-      return resolver.detect(context);
+      return resolver.detect(snapshot);
     } catch {
       return false;
     }

@@ -249,6 +249,8 @@ export const nextjsResolver: FrameworkResolver = {
     scope: (route, context) => (tablePage(route) ? nextRouteTable(context).roots : null),
   },
 
+  mayExtract: filePath => nextRouteForFile(filePath) !== null,
+
   extract(filePath: string, content: string) {
     const file = nextRouteForFile(filePath);
     if (!file) return { nodes: [], references: [] };

@@ -7,3 +7,5 @@
 # reach the files inside it.
 codegraph-kernel/grammars/** linguist-vendored
 codegraph-kernel/grammars/**/parser.c linguist-generated
+
+src/recall.bin binary

@@ -159,20 +159,20 @@ const IN_NAME_RUN = (() => {
 export function withoutLongRuns(text: string): string {
   let parts: string[] | null = null;
   let copied = 0;
-  let start = -1;
-  for (let i = 0; i <= text.length; i++) {
-    const code = i < text.length ? text.charCodeAt(i) : 0;
-    if (code < 128 && IN_NAME_RUN[code] === 1) {
-      if (start < 0) start = i;
+  // Probe the end of each possible oversized run. A separator rules
+  // out every start through that position, so ordinary text takes few probes.
+  for (let start = 0; start + LONGEST_NAME_RUN < text.length;) {
+    let end = start + LONGEST_NAME_RUN;
+    let probe = end;
+    while (probe >= start && IN_NAME_RUN[text.charCodeAt(probe)] === 1) probe--;
+    if (probe >= start) {
+      start = probe + 1;
       continue;
     }
-    if (start >= 0) {
-      if (i - start > LONGEST_NAME_RUN) {
-        (parts ??= []).push(text.slice(copied, start), RUN_FILL.repeat(i - start));
-        copied = i;
-      }
-      start = -1;
-    }
+    while (++end < text.length && IN_NAME_RUN[text.charCodeAt(end)] === 1) { /* finish the run */ }
+    (parts ??= []).push(text.slice(copied, start), RUN_FILL.repeat(end - start));
+    copied = end;
+    start = end + 1;
   }
   if (!parts) return text;
   parts.push(text.slice(copied));
@@ -210,18 +210,23 @@ export async function readBoundedSource(file: string): Promise<BoundedSource> {
     const chunks: Buffer[] = [];
     let size = 0;
     while (size <= MAX_SOURCE_FILE_SIZE_BYTES) {
-      const chunk = Buffer.allocUnsafe(Math.min(READ_CHUNK_BYTES, MAX_SOURCE_FILE_SIZE_BYTES + 1 - size));
+      // Most files fit the first read. Keep growth bounded even on a short read.
+      const chunk = Buffer.allocUnsafe(Math.min(READ_CHUNK_BYTES, size ? MAX_SOURCE_FILE_SIZE_BYTES + 1 - size : stats.size + 1));
       const { bytesRead } = await handle.read(chunk, 0, chunk.length, size);
       if (!bytesRead) break;
       chunks.push(chunk.subarray(0, bytesRead));
       size += bytesRead;
+      if (size === stats.size) {
+        const after = await handle.stat();
+        if (after.size === size) return { stats: after, bytes: chunks.length === 1 ? chunks[0]! : Buffer.concat(chunks, size) };
+      }
     }
     stats = await handle.stat();
     if (size > MAX_SOURCE_FILE_SIZE_BYTES || stats.size > MAX_SOURCE_FILE_SIZE_BYTES) {
       stats.size = Math.max(size, stats.size);
       return { stats, bytes: null };
     }
-    return { stats, bytes: Buffer.concat(chunks, size) };
+    return { stats, bytes: chunks.length === 1 ? chunks[0]! : Buffer.concat(chunks, size) };
   } finally {
     await handle.close();
   }
@@ -240,18 +245,23 @@ export function readBoundedSourceSync(file: string): BoundedSource {
     const chunks: Buffer[] = [];
     let size = 0;
     while (size <= MAX_SOURCE_FILE_SIZE_BYTES) {
-      const chunk = Buffer.allocUnsafe(Math.min(READ_CHUNK_BYTES, MAX_SOURCE_FILE_SIZE_BYTES + 1 - size));
+      // Most files fit the first read. Keep growth bounded even on a short read.
+      const chunk = Buffer.allocUnsafe(Math.min(READ_CHUNK_BYTES, size ? MAX_SOURCE_FILE_SIZE_BYTES + 1 - size : stats.size + 1));
       const bytesRead = fs.readSync(fd, chunk, 0, chunk.length, size);
       if (!bytesRead) break;
       chunks.push(chunk.subarray(0, bytesRead));
       size += bytesRead;
+      if (size === stats.size) {
+        const after = fs.fstatSync(fd);
+        if (after.size === size) return { stats: after, bytes: chunks.length === 1 ? chunks[0]! : Buffer.concat(chunks, size) };
+      }
     }
     stats = fs.fstatSync(fd);
     if (size > MAX_SOURCE_FILE_SIZE_BYTES || stats.size > MAX_SOURCE_FILE_SIZE_BYTES) {
       stats.size = Math.max(size, stats.size);
       return { stats, bytes: null };
     }
-    return { stats, bytes: Buffer.concat(chunks, size) };
+    return { stats, bytes: chunks.length === 1 ? chunks[0]! : Buffer.concat(chunks, size) };
   } finally {
     fs.closeSync(fd);
   }

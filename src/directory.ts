@@ -126,12 +126,24 @@ export function makeIndexFolder(projectRoot: string): string {
  * worktree's is: nothing else would ever free it. A project on a disk that is
  * not mounted keeps its index, because the folder it was in is missing too.
  */
-function removeIndexesOfGoneProjects(): void {
+export function orphanedIndex(dir: string, project: string): boolean {
+  try {
+    return isGone(project) && fs.statSync(path.dirname(project)).isDirectory()
+      && dir === getCodeGraphDir(project) && fs.lstatSync(dir).isDirectory()
+      && !fs.readdirSync(dir).some(file => file.endsWith('.lock'));
+  } catch { return false; }
+}
+
+export function removeIndexesOfGoneProjects(): string[] {
+  const removed: string[] = [];
   for (const { dir, project } of indexedProjects()) {
+    if (!orphanedIndex(dir, project)) continue;
     try {
-      if (isGone(project) && !isGone(path.dirname(project))) fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmSync(dir, { recursive: true });
+      removed.push(project);
     } catch { /* in use: it stays */ }
   }
+  return removed;
 }
 
 /** Each index folder, with the project it belongs to. None while another account could have put one there. */
@@ -984,12 +996,12 @@ export function listDirectoryContents(projectRoot: string): string[] {
  * Get the total size of the index folder in bytes
  */
 export function getDirectorySize(projectRoot: string): number {
-  const codegraphDir = getCodeGraphDir(projectRoot);
+  return folderBytes(getCodeGraphDir(projectRoot));
+}
 
-  if (!fs.existsSync(codegraphDir)) {
-    return 0;
-  }
-
+/** Logical bytes, excluding links and optionally the repository metadata. */
+export function folderBytes(codegraphDir: string, topLevel?: Map<string, number>): number {
+  if (!fs.lstatSync(codegraphDir, { throwIfNoEntry: false })?.isDirectory()) return 0;
   let totalSize = 0;
 
   function walkDir(dir: string): void {
@@ -997,17 +1009,19 @@ export function getDirectorySize(projectRoot: string): number {
 
     for (const entry of entries) {
       // Skip symlinks to prevent following links outside .codegraph
-      if (entry.isSymbolicLink()) {
+      if (entry.isSymbolicLink() || (topLevel && entry.name === '.git')) {
         continue;
       }
 
       const fullPath = path.join(dir, entry.name);
 
       if (entry.isDirectory()) {
+        const before = totalSize;
         walkDir(fullPath);
+        if (topLevel && dir === codegraphDir) topLevel.set(entry.name, totalSize - before);
       } else {
-        const stats = fs.statSync(fullPath);
-        totalSize += stats.size;
+        const stats = fs.lstatSync(fullPath);
+        if (stats.isFile()) totalSize += stats.size;
       }
     }
   }

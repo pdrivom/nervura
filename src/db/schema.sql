@@ -309,6 +309,14 @@ CREATE TABLE IF NOT EXISTS synthesis_inputs (
     file_path TEXT PRIMARY KEY REFERENCES files(path) ON DELETE CASCADE
 );
 
+-- What the linking passes found a file does not hold (see resolution/scan-memo.ts),
+-- good for the text and the release text_key names.
+CREATE TABLE IF NOT EXISTS synthesis_scans (
+    file_path TEXT PRIMARY KEY REFERENCES files(path) ON DELETE CASCADE,
+    text_key TEXT NOT NULL,
+    known INTEGER NOT NULL
+);
+
 -- Project metadata for version/provenance tracking
 CREATE TABLE IF NOT EXISTS project_metadata (
     key TEXT PRIMARY KEY,

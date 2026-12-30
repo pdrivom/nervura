@@ -67,7 +67,7 @@ const result = (tag = 0): ExtractionResult => ({ nodes: [], edges: [], unresolve
 function makePool(
   size: number,
   behavior: (m: ParseMsg) => Action,
-  opts: Partial<{ recycleInterval: number; parseTimeoutMs: number; expectedParses: number }> = {}
+  opts: Partial<{ recycleInterval: number; parseTimeoutMs: number; expectedParses: number; nativeFirst: boolean }> = {}
 ) {
   let spawned = 0, terminated = 0;
   const pool = new ParseWorkerPool({
@@ -76,6 +76,7 @@ function makePool(
     recycleInterval: opts.recycleInterval,
     parseTimeoutMs: opts.parseTimeoutMs,
     expectedParses: opts.expectedParses,
+    nativeFirst: opts.nativeFirst,
     createWorker: () => { spawned++; return new FakeWorker(behavior, () => { terminated++; }); },
   });
   return { pool, counts: () => ({ spawned, terminated }) };
@@ -177,6 +178,24 @@ describe('ParseWorkerPool', () => {
     await pool.destroy();
   });
 
+  it('does not expand for a single expensive file', async () => {
+    let calls = 0;
+    const { pool } = makePool(8, () => ({ result: result(), parseMs: ++calls === 7 ? 500 : 0.1 }), { expectedParses: 100 });
+    pool.prewarm();
+    await Promise.all(Array.from({ length: 60 }, (_, i) => pool.requestParse(task(`f${i}.ts`))));
+    expect(pool.liveWorkers).toBe(3);
+    await pool.destroy();
+  });
+
+  it('starts fewer native workers and grows when actual parses are slow', async () => {
+    const { pool } = makePool(8, () => ({ result: result(), parseMs: 200 }), { expectedParses: 400, nativeFirst: true });
+    pool.prewarm();
+    expect(pool.liveWorkers).toBe(2);
+    await Promise.all(Array.from({ length: 60 }, (_, i) => pool.requestParse(task(`f${i}.ts`))));
+    expect(pool.liveWorkers).toBe(8);
+    await pool.destroy();
+  });
+
   it('prewarms what the run is worth, not the whole pool', async () => {
     const small = makePool(8, () => ({ result: result() }), { expectedParses: 100 }).pool;
     small.prewarm();
@@ -192,6 +211,13 @@ describe('ParseWorkerPool', () => {
     big.prewarm();
     expect(big.liveWorkers).toBe(8);
     await big.destroy();
+  });
+
+  it('leaves room to grow on a medium project', async () => {
+    const { pool } = makePool(8, () => ({ result: result() }), { expectedParses: 500 });
+    pool.prewarm();
+    expect(pool.liveWorkers).toBe(5);
+    await pool.destroy();
   });
 
   it('prewarms the whole pool when the run gave no count', async () => {
@@ -215,6 +241,19 @@ describe('ParseWorkerPool', () => {
     expect(pool.liveWorkers).toBe(3);
     await Promise.all(Array.from({ length: 100 }, (_, i) => pool.requestParse(task(`f${i}.ts`))));
     expect(pool.liveWorkers).toBe(8);
+    await pool.destroy();
+  });
+
+  it('counts only potential WASM parses towards recycling', async () => {
+    const bytes = new Uint8Array();
+    const kernelBuffers = { meta: bytes, nodes: bytes, edges: bytes, refs: bytes, arena: bytes };
+    const { pool, counts } = makePool(1, msg => ({
+      result: msg.filePath.endsWith('.ts') ? { ...result(), kernelBuffers } : result(),
+    }), { recycleInterval: 2 });
+    for (const file of ['a.vue', 'b.ts', 'c.ts']) await pool.requestParse(task(file));
+    expect(counts().terminated).toBe(0);
+    await pool.requestParse(task('d.vue'));
+    expect(counts().terminated).toBe(1);
     await pool.destroy();
   });
 

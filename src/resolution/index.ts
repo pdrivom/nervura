@@ -40,6 +40,7 @@ import { gateTypeParameter, clearTypeParameterMemos } from './type-parameters';
 import { gateDartLocal, clearDartLocalScopeMemos } from './dart-local-scope';
 import { preferPythonImplementation, clearPythonOverloadMemos } from './python-overloads';
 import { clearCppTypeAliasMemos } from './cpp-type-aliases';
+import { createSymbolIndex, lookupSymbol, recordSymbol } from './symbol-index';
 import { adoptProjectScans, readProjectScans, type ProjectScans } from './project-scans';
 import { clearCppIncluderMemos } from './cpp-includers';
 import { clearCMacroRenames } from './c-macro-renames';
@@ -160,8 +161,8 @@ function resolveCacheLimit(): number {
  * passes each read the whole project, one after another, so a cache that
  * counts files read every file from disk again for every pass once a project
  * had more files than it held. That resolver is dropped after the passes.
- * Every other one keeps the count alone: an index has one in each worker, and
- * a server keeps its own for as long as it runs.
+ * Index workers have a smaller text budget each. A long-lived server
+ * keeps the file count limit alone.
  */
 const SYNTHESIS_TEXT_PER_ENTRY = 12_800;
 
@@ -499,6 +500,8 @@ export class ReferenceResolver {
   private namedInFile = new WeakMap<Node[], Map<string, Node[]>>();
   /** How often each file outside nodeCache was asked for a name's nodes since the caches were cleared. */
   private namedLookups = new Map<string, number>();
+  private symbols?: ProjectScans['symbols'];
+  private sources?: ProjectScans['sources'];
   private fileCache: LRUCache<string, string | null>; // per-file content cache
   private importMappingCache: LRUCache<string, ImportMapping[]>;
   private reExportCache: LRUCache<string, ReExport[]>;
@@ -524,8 +527,8 @@ export class ReferenceResolver {
   // batch k+1 fans out — the #1320 ordering), so a plain cache would freeze an
   // early batch's emptier answer and change later batches' outcomes. Within
   // one batch the edge state is fixed by that same ordering, so entries are
-  // tagged with a generation that advances at every batch entry point
-  // (resolveBatchYielding / resolveListForAdmission) — a stale-gen entry is
+  // tagged with a generation that advances on each sequential batch and
+  // whenever workers can see new supertype edges. A stale entry is
   // recomputed, making the memo behavior-identical to no memo at every point
   // in time. On the Swift compiler the unmemoized walk ran 971k times for
   // 565s of combined worker time (~581µs each, recursion-multiplied).
@@ -601,7 +604,7 @@ export class ReferenceResolver {
   // what they say now with what the index was resolved by (#2977).
   private moduleConfigFiles = new Set<string>();
 
-  constructor(projectRoot: string, queries: QueryBuilder, options: { forSynthesis?: boolean } = {}) {
+  constructor(projectRoot: string, queries: QueryBuilder, options: { forSynthesis?: boolean; worker?: boolean } = {}) {
     this.projectRoot = projectRoot;
     this.queries = queries;
 
@@ -612,7 +615,9 @@ export class ReferenceResolver {
     this.nodeCache = new LRUCache(limit);
     this.fileCache = new LRUCache(
       contentLimit,
-      options.forSynthesis ? { budget: limit * SYNTHESIS_TEXT_PER_ENTRY, of: (text) => text?.length ?? 0 } : undefined
+      options.forSynthesis || options.worker
+        ? { budget: limit * SYNTHESIS_TEXT_PER_ENTRY / (options.worker ? 4 : 1), of: (text) => text?.length ?? 0 }
+        : undefined
     );
     this.importMappingCache = new LRUCache(limit);
     this.reExportCache = new LRUCache(limit);
@@ -804,7 +809,8 @@ export class ReferenceResolver {
    * multi-million-node index the DISTINCT scan is a solid multi-second block
    * (measured up to 28s inside `codegraph sync` on the Linux kernel index),
    * long enough to matter to the #850 watchdog on slower hardware. Same
-   * result, same memory — only the event loop keeps turning.
+   * names. A bounded fresh index can also locate cached declarations
+   * after framework passes have finished rewriting nodes.
    */
   async warmCachesYielding(onYield: MaybeYield): Promise<void> {
     if (this.cachesWarmed) return;
@@ -813,9 +819,26 @@ export class ReferenceResolver {
 
     const names = new Set<string>();
     let scanned = 0;
-    for (const name of this.queries.iterateNodeNames()) {
-      names.add(name);
-      if ((++scanned & 8191) === 0) await onYield();
+    const index = this.sources && createSymbolIndex(this.queries.getNodeAndEdgeCount().nodes);
+    if (index) {
+      const files = new Map<string, number>();
+      for (const [name, qualified, path] of this.queries.iterateSymbolKeys()) {
+        let file = files.get(path);
+        if (!file) {
+          file = index.files.push(path);
+          files.set(path, file);
+        }
+        names.add(name);
+        recordSymbol(index.names, name, file);
+        recordSymbol(index.qualified, qualified, file);
+        if ((++scanned & 8191) === 0) await onYield();
+      }
+      this.symbols = index;
+    } else {
+      for (const name of this.queries.iterateNodeNames()) {
+        names.add(name);
+        if ((++scanned & 8191) === 0) await onYield();
+      }
     }
     this.knownNames = names;
 
@@ -829,6 +852,9 @@ export class ReferenceResolver {
 
   /** Take another thread's reads of the whole project instead of making them here. */
   adoptProjectScans(scans: ProjectScans): void {
+    this.sources = scans.sources;
+    this.symbols = scans.symbols;
+    if (scans.noPackages) this.workspacePackages = null;
     adoptProjectScans(this.context, scans, this.fileExistsMemo);
   }
 
@@ -912,6 +938,7 @@ export class ReferenceResolver {
     this.phpWebRoots = null;
     this.installedNames.clear();
     this.knownNames = null;
+    this.symbols = undefined;
     this.knownLowerNames = null;
     this.knownFiles = null;
     this.goModules = null;
@@ -963,6 +990,11 @@ export class ReferenceResolver {
     return this.goModules;
   }
 
+  private snapshot(filePath: string): Buffer | undefined {
+    const bytes = this.sources?.get(filePath);
+    return bytes && Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  }
+
   /** `readFile` through the LRU content cache (null = read failed, also cached). */
   private readFileCached(filePath: string): string | null {
     if (this.fileCache.has(filePath)) {
@@ -974,7 +1006,7 @@ export class ReferenceResolver {
       // for example). Reject anything extraction would not accept before UTF-8
       // decoding can multiply a large binary blob into gigabytes of V8 heap.
       // Read for names, never for a megabyte of hex (see withoutLongRuns).
-      const source = readSourceText(fullPath);
+      const source = this.snapshot(filePath)?.toString('utf8') ?? readSourceText(fullPath);
       const content = source === null ? null : withoutLongRuns(source);
       this.fileCache.set(filePath, content);
       return content;
@@ -1004,6 +1036,8 @@ export class ReferenceResolver {
 
   private fileContainsNow(filePath: string, needle: string): boolean {
     if (this.fileCache.has(filePath)) return this.fileCache.get(filePath)?.includes(needle) ?? false;
+    const bytes = this.snapshot(filePath);
+    if (bytes) return bytes.includes(needle);
     const fullPath = path.join(this.projectRoot, filePath);
     try {
       const stats = fs.statSync(fullPath);
@@ -1018,16 +1052,22 @@ export class ReferenceResolver {
   private scanFile(filePath: string): string | null {
     if (this.fileCache.has(filePath)) return this.fileCache.get(filePath) ?? null;
     try {
-      const source = readSourceText(path.join(this.projectRoot, filePath), 'latin1');
+      const source = this.snapshot(filePath)?.toString('latin1') ?? readSourceText(path.join(this.projectRoot, filePath), 'latin1');
       return source === null ? null : withoutLongRuns(source);
     } catch {
       return null;
     }
   }
 
-  /**
-   * Create the resolution context
-   */
+  private loadFileNodes(filePath: string): Node[] {
+    const nodes = this.queries.getNodesByFile(filePath);
+    // References arrive in file order. The caller id is often already here.
+    for (const node of nodes) this.nodeByIdCache.set(node.id, node);
+    const visible = withoutObjectDataMembers(nodes);
+    this.nodeCache.set(filePath, visible);
+    return visible;
+  }
+
   private createContext(): ResolutionContext {
     return {
       // A C or C++ `#include` the import resolver can't place is linked by the
@@ -1058,10 +1098,7 @@ export class ReferenceResolver {
       isDeclaredPackage: (source, fromFile) => this.isDeclaredOutsidePackage(source, fromFile),
       isIndexedFile: (filePath) => this.isIndexedFile(filePath),
       getNodesInFile: (filePath: string) => {
-        if (!this.nodeCache.has(filePath)) {
-          this.nodeCache.set(filePath, withoutObjectDataMembers(this.queries.getNodesByFile(filePath)));
-        }
-        return this.nodeCache.get(filePath)!;
+        return this.nodeCache.get(filePath) ?? this.loadFileNodes(filePath);
       },
 
       fileHasExportedNode: (filePath: string) => {
@@ -1087,8 +1124,7 @@ export class ReferenceResolver {
             return withoutObjectDataMembers(this.queries.getNodesByFileAndName(filePath, name));
           }
           this.namedLookups.delete(filePath);
-          cached = withoutObjectDataMembers(this.queries.getNodesByFile(filePath));
-          this.nodeCache.set(filePath, cached);
+          cached = this.loadFileNodes(filePath);
         }
         let byName = this.namedInFile.get(cached);
         if (!byName) {
@@ -1109,7 +1145,8 @@ export class ReferenceResolver {
         if (cached !== undefined) return cached;
         // Over half the names asked for are no node's: the loaded set answers those.
         if (this.knownNames !== null && !this.knownNames.has(name)) return [];
-        const result = withoutObjectDataMembers(this.queries.getNodesByName(name));
+        const result = (this.symbols && lookupSymbol(this.symbols, name, 'name', path => this.nodeCache.get(path)))
+          ?? withoutObjectDataMembers(this.queries.getNodesByName(name));
         this.nameCache.set(name, result);
         return result;
       },
@@ -1122,11 +1159,7 @@ export class ReferenceResolver {
         const key = `${language} ${typeName}::${methodName}`;
         const cached = this.methodMatchCache.get(key);
         if (cached !== undefined) return cached;
-        let candidates = this.nameCache.get(methodName);
-        if (candidates === undefined) {
-          candidates = withoutObjectDataMembers(this.queries.getNodesByName(methodName));
-          this.nameCache.set(methodName, candidates);
-        }
+        const candidates = this.context.getNodesByName(methodName);
         const want = `${typeName}::${methodName}`;
         let matches: Node[];
         if (typeName.includes('::') || methodName.includes(':')) {
@@ -1182,7 +1215,8 @@ export class ReferenceResolver {
       getNodesByQualifiedName: (qualifiedName: string) => {
         const cached = this.qualifiedNameCache.get(qualifiedName);
         if (cached !== undefined) return cached;
-        const result = withoutObjectDataMembers(this.queries.getNodesByQualifiedNameExact(qualifiedName));
+        const result = (this.symbols && lookupSymbol(this.symbols, qualifiedName, 'qualifiedName', path => this.nodeCache.get(path)))
+          ?? withoutObjectDataMembers(this.queries.getNodesByQualifiedNameExact(qualifiedName));
         this.qualifiedNameCache.set(qualifiedName, result);
         return result;
       },
@@ -1257,9 +1291,7 @@ export class ReferenceResolver {
 
       getProjectRoot: () => this.projectRoot,
 
-      getAllFiles: () => {
-        return this.queries.getAllFilePaths();
-      },
+      getAllFiles: () => this.knownFiles ? [...this.knownFiles] : this.queries.getAllFilePaths(),
 
       listDirectories: (relativePath: string) => {
         const target = relativePath === '.' || relativePath === ''
@@ -2856,7 +2888,7 @@ export class ReferenceResolver {
     dumpNameMatcherProfile(label);
   }
 
-  resolveListForAdmission(refs: UnresolvedReference[]): {
+  resolveListForAdmission(refs: UnresolvedReference[], edgesChanged = true): {
     resolved: ResolvedRef[];
     unresolved: UnresolvedRef[];
     deferredChain: UnresolvedRef[];
@@ -2864,7 +2896,7 @@ export class ReferenceResolver {
     byMethod: Record<string, number>;
   } {
     this.warmCaches();
-    this.advanceSupertypeGeneration();
+    if (edgesChanged) this.advanceSupertypeGeneration();
     const resolved: ResolvedRef[] = [];
     const unresolved: UnresolvedRef[] = [];
     const byMethod: Record<string, number> = {};
@@ -3034,7 +3066,12 @@ export class ReferenceResolver {
       if (p && parallel.shareFrameworks) {
         const scans = this.projectScans();
         if (process.env.CODEGRAPH_SYNTH_TIMINGS) console.error(`[pool-timing] project scans: ${scans.cpp ? 'shared' : 'none'}`);
-        if (scans.cpp) p.shareScans(scans);
+        if (this.sources) {
+          scans.sources = this.sources;
+          if (this.context.getWorkspacePackages?.() === null) scans.noPackages = true;
+        }
+        if (this.symbols) scans.symbols = this.symbols;
+        if (scans.cpp || scans.sources || scans.symbols) p.shareScans(scans);
       }
       p?.ready().then(
         () => {
@@ -3050,7 +3087,10 @@ export class ReferenceResolver {
     };
     const startBeforeFirstBatch = parallel ? poolStartBeforeFirstBatch(total, parallel.shareFrameworks === true) : null;
     if (startBeforeFirstBatch) {
-      pool = createPool(Date.now(), startBeforeFirstBatch === 'up-front' ? 'ref-count' : 'near-gate');
+      // A fourth cold resolver duplicates file scans before a near-gate run can amortize it.
+      pool = startBeforeFirstBatch === 'near-gate'
+        ? createPool(Date.now(), 'near-gate', 3)
+        : createPool(Date.now(), 'ref-count');
       if (pool && startBeforeFirstBatch === 'up-front') await poolStartSettled(pool.ready());
     }
     // Adaptive engagement bar (see the batch-loop hook): projected remaining
@@ -3090,11 +3130,12 @@ export class ReferenceResolver {
     // 255k-ref repo, all of it previously spent with the pool idle).
     // Sequential batches stay lazy: they run on the main thread at settle
     // time, where an early start would only contend with the persist.
+    let edgeGeneration = 0;
     const beginBatch = (batch: UnresolvedReference[]): InFlight => {
       if (pool && poolReady && ResolverPool.worthParallel(batch.length)) {
         return {
           mode: 'pool',
-          settled: pool.resolveBatch(batch).then(
+          settled: pool.resolveBatch(batch, edgeGeneration).then(
             (out) => ({ ok: true as const, out }),
             (err: unknown) => ({ ok: false as const, err })
           ),
@@ -3303,8 +3344,10 @@ export class ReferenceResolver {
       const edges = this.createEdges(result.resolved);
       lp('createEdges', tLp);
       const readEdge = edges.some((e) => RESOLUTION_READ_EDGE_KINDS.includes(e.kind));
-      if (readEdge) nextInFlight = null;
-      else if (!nextInFlight && nextBatch.length > 0) nextInFlight = beginBatch(nextBatch);
+      if (readEdge) {
+        edgeGeneration++;
+        nextInFlight = null;
+      } else if (!nextInFlight && nextBatch.length > 0) nextInFlight = beginBatch(nextBatch);
       tLp = Date.now();
       for (let i = 0; i < edges.length; i += PERSIST_CHUNK) {
         this.queries.insertEdges(edges.slice(i, i + PERSIST_CHUNK));
@@ -3536,8 +3579,10 @@ export class ReferenceResolver {
     const stage = new SynthesisStage(dbPath);
     try {
       const fresh = new ReferenceResolver(this.projectRoot, stage.queries, { forSynthesis: true });
+      const scans = stage.readScans();
+      fresh.context.scans = scans;
       const count = await synthesizeCallbackEdges(stage.queries, fresh.context, onProgress, null, backpressure);
-      await stage.publish(backpressure);
+      await stage.publish(scans, backpressure);
       return count;
     } finally {
       stage.close();

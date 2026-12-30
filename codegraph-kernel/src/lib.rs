@@ -51,6 +51,7 @@ mod scala;
 mod stack;
 mod swift;
 mod textscan;
+mod bindings;
 mod textutil;
 mod python;
 mod tsjs;

@@ -46,6 +46,7 @@ import { crossTierEdges, hasCrossTierPattern, hasTestRequestPattern, testRequest
 import { hasTauriPattern, tauriEdges } from './tauri-synthesizer';
 import { anchoredScan, enclosingFn, makeLineAt, releaseLineAtTexts } from './synth-utils';
 import { eventEmitterEdges } from './event-emitter-synthesizer';
+import { SCAN, textToScan } from './scan-memo';
 import { resolveImportPath } from './import-resolver';
 import { cppSpecializationArguments, crossesCodeBoundary, goRefQualification, isManualMockHiddenFrom, isManualMockPath, jsCodeBindsName } from './name-matcher';
 import { goStdlibMethods } from './go-stdlib-methods';
@@ -74,6 +75,7 @@ const JSX_TAG_RE = /<([A-Z][A-Za-z0-9_]*)(?=[\s/><])/g;
 const MAX_JSX_CHILDREN = 30;
 // A wrapper around a component — `styled(ActionButton)`, `memo(Button)`,
 // `forwardRef(Render)` — renders it without a tag (`wrappedComponentName`).
+const hasMarkup = (text: string): boolean => text.includes('</') || text.includes('/>');
 const WRAPPER_CALL_RE = /\b(?:styled|memo|forwardRef)\s*\(\s*[A-Z]/;
 // Vue SFC templates: kebab-case child components (<el-button> → ElButton) and
 // event bindings (@click="fn" / v-on:click="fn"). PascalCase children (<VPNav/>)
@@ -1688,10 +1690,7 @@ async function interfaceOverrideEdges(queries: QueryBuilder, ctx: ResolutionCont
   const methodsOf = (classId: string): Node[] => {
     const hit = methodsMemo.get(classId);
     if (hit) return hit;
-    const methods = queries
-      .getOutgoingEdges(classId, ['contains'])
-      .map((e) => queries.getNodeById(e.target))
-      .filter((n): n is Node => !!n && n.kind === 'method');
+    const methods = queries.getContainedMethods(classId);
     methodsMemo.set(classId, methods);
     return methods;
   };
@@ -2563,11 +2562,10 @@ async function reactJsxChildEdges(ctx: ResolutionContext, onYield: MaybeYield): 
   for (const file of ctx.getAllFiles()) {
     if ((++scannedFiles & 15) === 0) await onYield();
     if ((++scanned & 255) === 0) await onYield(); // #1091: yield mid-scan on huge graphs
-    const content = ctx.readFile(file);
-    if (!content) continue;
-    const hasTags = content.includes('</') || content.includes('/>');
+    const content = textToScan(ctx, file, SCAN.markup, (text) => hasMarkup(text) || WRAPPER_CALL_RE.test(text));
+    if (!content) continue; // JSX-file gate
+    const hasTags = hasMarkup(content);
     const wraps = WRAPPER_CALL_RE.test(content);
-    if (!hasTags && !wraps) continue; // JSX-file gate
     // File-level language gate, not merely a project-level one: mixed C/JS
     // monorepos must not interpret `"<Foo/>"` inside C as JSX (#1560). A
     // TypeScript `.ts` file holds no JSX either: a `<Name>` there is a type
@@ -2997,6 +2995,10 @@ function constantEventName(expr: string, file: string, ctx: ResolutionContext, m
   return value;
 }
 
+/** Where native code sends an event from, and where JavaScript listens to one. */
+const RN_NATIVE_FILE = /\.(?:mm?|swift|java|kt)$/;
+const RN_LISTENER_FILE = /\.(?:[jt]sx?|[mc]js)$/;
+
 async function rnEventEdges(ctx: ResolutionContext, onYield: MaybeYield): Promise<Edge[]> {
   let scannedFiles = 0;
   const constants = new Map<string, string | null>();
@@ -3006,8 +3008,12 @@ async function rnEventEdges(ctx: ResolutionContext, onYield: MaybeYield): Promis
   const nativeDispatchersByEvent = new Map<string, Set<string>>();
   const jsHandlersByEvent = new Map<string, Map<string, string>>();
 
-  for (const file of ctx.getAllFiles()) {
+  // Every bridge edge needs both a native sender and a JS listener.
+  const files = ctx.getAllFiles();
+  if (!files.some(f => RN_NATIVE_FILE.test(f)) || !files.some(f => RN_LISTENER_FILE.test(f))) return [];
+  for (const file of files) {
     if ((++scannedFiles & 15) === 0) await onYield();
+    if (!RN_NATIVE_FILE.test(file)) continue;
     const content = ctx.readFile(file);
     if (!content) continue;
 
@@ -3076,107 +3082,109 @@ async function rnEventEdges(ctx: ResolutionContext, onYield: MaybeYield): Promis
         }
       }
     }
+  }
+  // An edge runs from native code to a listener. With no event sent there is
+  // none to find, and most JavaScript projects have no native file at all.
+  if (nativeDispatchersByEvent.size === 0) return [];
 
+  for (const file of files) {
+    if ((++scannedFiles & 15) === 0) await onYield();
     // JS subscribers (.addListener("X", handler)). Restrict to JS-family
     // files so a native file's `addListener:` (the ObjC method) doesn't
     // get mistaken for a JS subscription — they're entirely different
     // things despite sharing a name.
-    if (
-      file.endsWith('.js') ||
-      file.endsWith('.jsx') ||
-      file.endsWith('.ts') ||
-      file.endsWith('.tsx') ||
-      file.endsWith('.mjs') ||
-      file.endsWith('.cjs')
-    ) {
-      // Match BOTH the named-handler form (`.addListener('x', fn)`) and
-      // an unnamed-handler form (`.addListener('x', listener)` where
-      // `listener` is a parameter — common in RN wrapper APIs like
-      // RNFirebase's `messaging().onMessageReceived(listener)`). For the
-      // unnamed case we attribute the subscription to the ENCLOSING JS
-      // function (the abstraction layer), giving a reachability-correct
-      // hop even when the actual user-side handler lives one call up.
-      const ADDLISTENER_ANY = /\.(?:on|once|addListener)\(\s*['"]([^'"]+)['"]\s*,\s*([A-Za-z_][\w.]*)/g;
-      // The inline form: `.addListener('x', (data) => {…})` / `function () {…}`.
-      const ADDLISTENER_INLINE =
-        /\.(?:on|once|addListener)\(\s*['"]([^'"]+)['"]\s*,\s*(?:async\s*)?(?:\([^)]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>|function\s*\()/g;
-      ADDLISTENER_ANY.lastIndex = 0;
-      let m: RegExpExecArray | null;
-      while ((m = ADDLISTENER_ANY.exec(content))) {
-        const event = m[1];
-        const arg = m[2];
-        if (!event || !arg) continue;
-        const bareName = arg.includes('.') ? arg.slice(arg.lastIndexOf('.') + 1) : arg;
-        // Try a named-symbol match first (matches the in-language semantic).
-        const namedHandler = ctx
-          .getNodesByName(bareName)
-          .find((n) => n.kind === 'function' || n.kind === 'method');
-        let targetId: string | null = namedHandler?.id ?? null;
-        if (!targetId) {
-          // Fall back to the enclosing function — the subscribe-wrapper
-          // pattern means the event fires THROUGH this function on its
-          // way to user code. Reachability-correct attribution.
-          const enclosing = enclosingFn(nodesInFile, lineOf(m.index));
-          targetId = enclosing?.id ?? null;
-        }
-        if (!targetId) {
-          // Broader fallback for JS object-literal API shape
-          // (`const Foo = { watchX(...) { … addListener(...) … } }`):
-          // method shorthand inside an object literal isn't extracted
-          // as a method node, so enclosingFn returns null. Attribute to
-          // the smallest enclosing `constant` / `variable` node — that's
-          // the API surface a downstream caller would `import` and
-          // invoke. Reachability-correct.
-          const line = lineOf(m.index);
-          let smallest: typeof nodesInFile[number] | null = null;
-          for (const n of nodesInFile) {
-            if (n.kind !== 'constant' && n.kind !== 'variable') continue;
-            const end = n.endLine ?? n.startLine;
-            if (n.startLine <= line && end >= line) {
-              if (!smallest || n.startLine >= smallest.startLine) smallest = n;
-            }
-          }
-          targetId = smallest?.id ?? null;
-        }
-        if (!targetId) continue;
-        const map = jsHandlersByEvent.get(event) ?? new Map<string, string>();
-        map.set(targetId, `${file}:${lineOf(m.index)}`);
-        jsHandlersByEvent.set(event, map);
-      }
-      // Inline listeners — the shape a React component registers inside a
-      // `useEffect`: `nativeEmitter.addListener('onCaptureComplete', (data) =>
-      // { … router.push('/review') })`. There is no handler symbol to name,
-      // so the subscription is attributed to the enclosing function exactly
-      // as the unnamed-argument form above is: the native event lands in that
-      // component, and its body is where a reader looks next. This channel
-      // only — the in-language synthesizer keeps its named-handler policy.
-      ADDLISTENER_INLINE.lastIndex = 0;
-      while ((m = ADDLISTENER_INLINE.exec(content))) {
-        const event = m[1];
-        if (!event) continue;
+    if (!RN_LISTENER_FILE.test(file)) continue;
+    const content = ctx.readFile(file);
+    if (!content) continue;
+    const nodesInFile = ctx.getNodesInFile(file);
+    const lineOf = makeLineAt(content, 1);
+    // Match BOTH the named-handler form (`.addListener('x', fn)`) and
+    // an unnamed-handler form (`.addListener('x', listener)` where
+    // `listener` is a parameter — common in RN wrapper APIs like
+    // RNFirebase's `messaging().onMessageReceived(listener)`). For the
+    // unnamed case we attribute the subscription to the ENCLOSING JS
+    // function (the abstraction layer), giving a reachability-correct
+    // hop even when the actual user-side handler lives one call up.
+    const ADDLISTENER_ANY = /\.(?:on|once|addListener)\(\s*['"]([^'"]+)['"]\s*,\s*([A-Za-z_][\w.]*)/g;
+    // The inline form: `.addListener('x', (data) => {…})` / `function () {…}`.
+    const ADDLISTENER_INLINE =
+      /\.(?:on|once|addListener)\(\s*['"]([^'"]+)['"]\s*,\s*(?:async\s*)?(?:\([^)]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>|function\s*\()/g;
+    ADDLISTENER_ANY.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = ADDLISTENER_ANY.exec(content))) {
+      const event = m[1];
+      const arg = m[2];
+      if (!event || !arg) continue;
+      const bareName = arg.includes('.') ? arg.slice(arg.lastIndexOf('.') + 1) : arg;
+      // Try a named-symbol match first (matches the in-language semantic).
+      const namedHandler = ctx
+        .getNodesByName(bareName)
+        .find((n) => n.kind === 'function' || n.kind === 'method');
+      let targetId: string | null = namedHandler?.id ?? null;
+      if (!targetId) {
+        // Fall back to the enclosing function — the subscribe-wrapper
+        // pattern means the event fires THROUGH this function on its
+        // way to user code. Reachability-correct attribution.
         const enclosing = enclosingFn(nodesInFile, lineOf(m.index));
-        if (!enclosing) continue;
-        const map = jsHandlersByEvent.get(event) ?? new Map<string, string>();
-        if (!map.has(enclosing.id)) map.set(enclosing.id, `${file}:${lineOf(m.index)}`);
-        jsHandlersByEvent.set(event, map);
+        targetId = enclosing?.id ?? null;
       }
-      // A constant event name: the listener lands where a literal one would —
-      // the named handler when it is a node, else the enclosing function.
-      RN_JS_LISTEN_CONST_RE.lastIndex = 0;
-      while ((m = RN_JS_LISTEN_CONST_RE.exec(content))) {
-        const event = constantEventName(m[1]!, file, ctx, constants);
-        if (!event) continue;
-        const arg = m[2]!;
-        const bare = /^[A-Za-z_$][\w$.]*$/.test(arg) ? arg.slice(arg.lastIndexOf('.') + 1) : null;
+      if (!targetId) {
+        // Broader fallback for JS object-literal API shape
+        // (`const Foo = { watchX(...) { … addListener(...) … } }`):
+        // method shorthand inside an object literal isn't extracted
+        // as a method node, so enclosingFn returns null. Attribute to
+        // the smallest enclosing `constant` / `variable` node — that's
+        // the API surface a downstream caller would `import` and
+        // invoke. Reachability-correct.
         const line = lineOf(m.index);
-        // The handler this file names — never a same-named function elsewhere.
-        const named = bare ? nodesNamed(ctx, file, bare).find((n) => (n.kind === 'function' || n.kind === 'method') && n.name === bare) : undefined;
-        const target = named ?? enclosingFn(nodesInFile, line);
-        if (!target) continue;
-        const map = jsHandlersByEvent.get(event) ?? new Map<string, string>();
-        if (!map.has(target.id)) map.set(target.id, `${file}:${line}`);
-        jsHandlersByEvent.set(event, map);
+        let smallest: typeof nodesInFile[number] | null = null;
+        for (const n of nodesInFile) {
+          if (n.kind !== 'constant' && n.kind !== 'variable') continue;
+          const end = n.endLine ?? n.startLine;
+          if (n.startLine <= line && end >= line) {
+            if (!smallest || n.startLine >= smallest.startLine) smallest = n;
+          }
+        }
+        targetId = smallest?.id ?? null;
       }
+      if (!targetId) continue;
+      const map = jsHandlersByEvent.get(event) ?? new Map<string, string>();
+      map.set(targetId, `${file}:${lineOf(m.index)}`);
+      jsHandlersByEvent.set(event, map);
+    }
+    // Inline listeners — the shape a React component registers inside a
+    // `useEffect`: `nativeEmitter.addListener('onCaptureComplete', (data) =>
+    // { … router.push('/review') })`. There is no handler symbol to name,
+    // so the subscription is attributed to the enclosing function exactly
+    // as the unnamed-argument form above is: the native event lands in that
+    // component, and its body is where a reader looks next. This channel
+    // only — the in-language synthesizer keeps its named-handler policy.
+    ADDLISTENER_INLINE.lastIndex = 0;
+    while ((m = ADDLISTENER_INLINE.exec(content))) {
+      const event = m[1];
+      if (!event) continue;
+      const enclosing = enclosingFn(nodesInFile, lineOf(m.index));
+      if (!enclosing) continue;
+      const map = jsHandlersByEvent.get(event) ?? new Map<string, string>();
+      if (!map.has(enclosing.id)) map.set(enclosing.id, `${file}:${lineOf(m.index)}`);
+      jsHandlersByEvent.set(event, map);
+    }
+    // A constant event name: the listener lands where a literal one would —
+    // the named handler when it is a node, else the enclosing function.
+    RN_JS_LISTEN_CONST_RE.lastIndex = 0;
+    while ((m = RN_JS_LISTEN_CONST_RE.exec(content))) {
+      const event = constantEventName(m[1]!, file, ctx, constants);
+      if (!event) continue;
+      const arg = m[2]!;
+      const bare = /^[A-Za-z_$][\w$.]*$/.test(arg) ? arg.slice(arg.lastIndexOf('.') + 1) : null;
+      const line = lineOf(m.index);
+      // The handler this file names — never a same-named function elsewhere.
+      const named = bare ? nodesNamed(ctx, file, bare).find((n) => (n.kind === 'function' || n.kind === 'method') && n.name === bare) : undefined;
+      const target = named ?? enclosingFn(nodesInFile, line);
+      if (!target) continue;
+      const map = jsHandlersByEvent.get(event) ?? new Map<string, string>();
+      if (!map.has(target.id)) map.set(target.id, `${file}:${line}`);
+      jsHandlersByEvent.set(event, map);
     }
   }
 
@@ -3889,14 +3897,19 @@ async function objectRegistryEdges(ctx: ResolutionContext, onYield: MaybeYield):
     if ((++scannedFiles & 15) === 0) await onYield();
     if ((++scanned & 255) === 0) await onYield(); // #1091: yield mid-scan on huge graphs
     if (!REGISTRY_JS_EXT.test(file)) continue;
-    const content = ctx.readFile(file);
     // Cheap pre-filter: a computed member access BY NAME (`ident[ident`) — the dispatch shape.
-    if (!content || !/[\w$]\s*\[\s*[A-Za-z_$]/.test(content)) continue;
+    const content = textToScan(ctx, file, SCAN.registry, (text) => /[\w$]\s*\[\s*[A-Za-z_$]/.test(text));
+    if (!content) continue;
+    // Up to the registries found, only this text is read: a file that ends there ends there until it is edited.
+    const nothing = (): void => ctx.scans?.note(file, SCAN.registry, content);
     // Skip minified/generated bundles (draco, three.min, base64…): their pervasive `h[x](...)`
     // calls + single-letter `{a:b}` literals are a false-positive minefield. Average line
     // length is the reliable tell — real source ~30–80, minified in the hundreds/thousands.
     const newlines = (content.match(/\n/g)?.length ?? 0) + 1;
-    if (content.length / newlines > 200) continue;
+    if (content.length / newlines > 200) {
+      nothing();
+      continue;
+    }
     const safe = stripCommentsForRegex(content, /\.(?:jsx?|mjs|cjs)$/.test(file) ? 'javascript' : 'typescript');
 
     // 1. Dispatch sites: `(new )?<ref>[<ident-key>]` followed by a call or a chained method.
@@ -3908,7 +3921,10 @@ async function objectRegistryEdges(ctx: ResolutionContext, onYield: MaybeYield):
       const cm = /\]\s*\([^)]*\)\s*\.\s*([A-Za-z_$][\w$]*)/.exec(win) || /\]\s*\.\s*([A-Za-z_$][\w$]*)/.exec(win);
       dispatches.push({ ref: dm[1]!, line: lineOf(dm.index), chained: cm ? cm[1]! : null });
     }
-    if (!dispatches.length) continue;
+    if (!dispatches.length) {
+      nothing();
+      continue;
+    }
     // Normalize a leading `this.` so a class FIELD-INITIALIZER registry (`commands = {…}`)
     // matches a `this.commands[k]` dispatch, not just the constructor form `this.commands = {…}`.
     const norm = (r: string) => r.replace(/^this\./, '');
@@ -3928,7 +3944,10 @@ async function objectRegistryEdges(ctx: ResolutionContext, onYield: MaybeYield):
         registries.set(lhs, { names, line: lineOf(am.index) });
       }
     }
-    if (!registries.size) continue;
+    if (!registries.size) {
+      nothing();
+      continue;
+    }
 
     // 3. Link each dispatcher → each registered handler's callable entry.
     const nodesInFile = ctx.getNodesInFile(file);
@@ -4041,8 +4060,8 @@ async function piniaStoreEdges(ctx: ResolutionContext, onYield: MaybeYield): Pro
   for (const file of ctx.getAllFiles()) {
     if ((++scannedFiles & 15) === 0) await onYield();
     if (!PINIA_CONSUMER_EXT.test(file)) continue;
-    const content = ctx.readFile(file);
-    if (!content || !content.includes('defineStore')) continue;
+    const content = textToScan(ctx, file, SCAN.storeFactory, (text) => text.includes('defineStore'));
+    if (!content) continue;
     PINIA_FACTORY_RE.lastIndex = 0;
     let m: RegExpExecArray | null;
     while ((m = PINIA_FACTORY_RE.exec(content))) factoryFile.set(m[1]!, file);
@@ -4054,8 +4073,8 @@ async function piniaStoreEdges(ctx: ResolutionContext, onYield: MaybeYield): Pro
   for (const file of ctx.getAllFiles()) {
     if ((++scannedFiles & 15) === 0) await onYield();
     if (!PINIA_CONSUMER_EXT.test(file)) continue;
-    const content = ctx.readFile(file);
-    if (!content || !content.includes('Store')) continue;
+    const content = textToScan(ctx, file, SCAN.storeUse, (text) => text.includes('Store'));
+    if (!content) continue;
     const safe = stripCommentsForRegex(content, /\.(?:jsx?|mjs|cjs)$/.test(file) ? 'javascript' : 'typescript');
 
     // 2. Bind store vars in this file: `const <var> = <known-factory>(...)`.
@@ -4203,8 +4222,8 @@ async function vuexDispatchEdges(ctx: ResolutionContext, onYield: MaybeYield): P
   for (const file of ctx.getAllFiles()) {
     if ((++scannedFiles & 15) === 0) await onYield();
     if (!PINIA_CONSUMER_EXT.test(file)) continue;
-    const content = ctx.readFile(file);
-    if (!content || (!content.includes('dispatch(') && !content.includes('commit('))) continue;
+    const content = textToScan(ctx, file, SCAN.vuex, (text) => text.includes('dispatch(') || text.includes('commit('));
+    if (!content) continue;
     const safe = stripCommentsForRegex(content, /\.(?:jsx?|mjs|cjs)$/.test(file) ? 'javascript' : 'typescript');
     const nodesInFile = ctx.getNodesInFile(file);
     const fallback = nodesInFile.find((n) => n.kind === 'component'); // .vue top-level
@@ -5633,12 +5652,22 @@ export async function synthesizeCallbackEdges(
     const found = new Set<string>();
     const tagModules = new Map<string, Set<string>>();
     for (const file of ctx.getAllFiles()) {
-      const content = ctx.readFile(file);
-      if (content !== null && hasSynthesisPattern(file, content)) {
+      if (ctx.scans?.has(file, SCAN.plainInput)) {
         found.add(file);
-        if (/\bimport\s*\(/.test(content)) for (const read of lazyValueModules(file, ctx)) found.add(read);
-        if (JSX_INPUT_FILE.test(file) && (content.includes('</') || content.includes('/>'))) {
-          for (const read of importedTagModules(ctx, file, content, tagModules)) found.add(read);
+        await yieldToLoop();
+        continue;
+      }
+      const content = ctx.scans?.has(file, SCAN.notInput) ? null : ctx.readFile(file);
+      if (content !== null) {
+        if (hasSynthesisPattern(file, content)) {
+          found.add(file);
+          const loads = /\bimport\s*\(/.test(content);
+          const tags = JSX_INPUT_FILE.test(file) && hasMarkup(content);
+          if (loads) for (const read of lazyValueModules(file, ctx)) found.add(read);
+          if (tags) for (const read of importedTagModules(ctx, file, content, tagModules)) found.add(read);
+          if (!loads && !tags) ctx.scans?.note(file, SCAN.plainInput, content);
+        } else {
+          ctx.scans?.note(file, SCAN.notInput, content);
         }
       }
       await yieldToLoop();

@@ -122,6 +122,7 @@ describe('the batch loop over a pool', () => {
     let running = 0;
     let most = 0;
     let fannedOut = 0;
+    const generations = new Set<number>();
     const atPark: number[] = [];
     const atRecycle: number[] = [];
     vi.spyOn(ResolverPool, 'tryCreate').mockReturnValue({
@@ -129,7 +130,8 @@ describe('the batch loop over a pool', () => {
       shareScans: () => undefined,
       destroy: async () => undefined,
       recycleWorkers: async () => { atRecycle.push(running); },
-      resolveBatch: (batch: UnresolvedReference[]) => {
+      resolveBatch: (batch: UnresolvedReference[], generation: number) => {
+        generations.add(generation);
         fannedOut += batch.length;
         running++;
         most = Math.max(most, running);
@@ -150,6 +152,7 @@ describe('the batch loop over a pool', () => {
 
     // The pool was up before the first batch: nothing resolves on the main thread.
     expect(fannedOut).toBe(refs.length);
+    expect([...generations]).toEqual([0]);
     expect(most).toBe(2);
     expect(atPark.length).toBeGreaterThan(0);
     expect(atPark.filter((n) => n > 0)).toEqual([]);

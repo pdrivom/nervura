@@ -140,16 +140,13 @@ describe('nervura status during an index rebuild (#2913)', () => {
       const edgeCount = (): number => (db.prepare('SELECT COUNT(*) AS n FROM edges').get() as { n: number }).n;
       const before = edgeCount();
       const queries = new QueryBuilder(db);
-      // The endpoint read is private; hook it as the issue's reproduction did.
-      const hooked = queries as unknown as { getExistingNodeIds: (ids: readonly string[]) => Set<string> };
-      const readEndpoints = hooked.getExistingNodeIds.bind(queries);
       let status: Record<string, unknown> | undefined;
-      hooked.getExistingNodeIds = (endpointIds) => {
-        const existing = readEndpoints(endpointIds);
+      // Pin the read snapshot explicitly now that the write joins both endpoints.
+      expect(() => queries.runInTransaction(() => {
+        expect(db.prepare('SELECT id FROM nodes WHERE id IN (?, ?)').all(ids[0], ids[1])).toHaveLength(2);
         status = statusJson(dir);
-        return existing;
-      };
-      expect(() => queries.insertEdges([{ source: ids[0]!, target: ids[1]!, kind: 'references' }])).not.toThrow();
+        queries.insertEdges([{ source: ids[0]!, target: ids[1]!, kind: 'references' }]);
+      })).not.toThrow();
       expect(status?.rebuildInProgress).toBe(true);
       expect(edgeCount()).toBe(before + 1);
     } finally {
