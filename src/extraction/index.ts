@@ -9,7 +9,7 @@ import * as fsp from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
 import * as crypto from 'crypto';
-import { git, gitAsync, gitStatus, gitStatusAsync } from '../git';
+import { getGitHeadSha, git, gitAsync, gitStatus, gitStatusAsync, changeArgs as statusArgs, statusOptions, type GitSnapshot } from '../git';
 import {
   Language,
   FileRecord,
@@ -609,9 +609,9 @@ function readGitExcludeExtraPatterns(rootDir: string): string {
  * same way the indexer skips them (#1728). Each one is a path, not a pattern:
  * see {@link ScopeIgnore}.
  */
-function listGitIgnoredDirectories(rootDir: string, sink?: string[]): string[] {
+function listGitIgnoredDirectories(rootDir: string, sink?: string[], listing?: string): string[] {
   try {
-    const out = git(['-C', rootDir, 'ls-files', '-z', '-o', '-i', '--exclude-standard', '--directory'],
+    const out = listing ?? git(['-C', rootDir, ...ignoredArgs],
       {
         encoding: 'utf8',
         timeout: 60_000,
@@ -1219,7 +1219,7 @@ export class ScopeIgnore {
  * LinkedWorktreeProbe). The scanner's needs no such check and makes no file
  * call per path.
  */
-export function buildScopeIgnore(rootDir: string, embeddedRoots?: Iterable<string>, ignoredEntries?: string[]): ScopeIgnore {
+export function buildScopeIgnore(rootDir: string, embeddedRoots?: Iterable<string>, ignoredEntries?: string[], ignoredListing?: string): ScopeIgnore {
   const roots = embeddedRoots ? [...embeddedRoots] : discoverEmbeddedRepoRoots(rootDir);
   const include = loadIncludeMatcher(rootDir);
   // The root matcher has defaults + root `.gitignore` + info/exclude +
@@ -1232,7 +1232,7 @@ export function buildScopeIgnore(rootDir: string, embeddedRoots?: Iterable<strin
     loadExcludeMatcher(rootDir),
     include,
     include ? includeStaticRoots(loadIncludePatterns(rootDir)) : [],
-    new Set(listGitIgnoredDirectories(rootDir, ignoredEntries)),
+    new Set(listGitIgnoredDirectories(rootDir, ignoredEntries, ignoredListing)),
     // The scanner hands in the embedded roots it found, and filters a list
     // git made, which holds no worktree's files. Everyone else (the watcher,
     // a scoped sync) is handed single paths and has to ask.
@@ -1464,6 +1464,7 @@ function isGitlinkEntry(entry: string): boolean {
   return entry.slice(2, 8) === '160000';
 }
 
+const ignoredArgs = ['ls-files', '-z', '-o', '-i', '--exclude-standard', '--directory'];
 const untrackedArgs = ['ls-files', '-z', '-o', '--exclude-standard'];
 
 /**
@@ -1643,7 +1644,7 @@ function gitRepoPrefix(dir: string): string {
  * embedded (nested, non-submodule) git repos. Returns null on failure
  * (non-git project) so callers can fall back to a filesystem walk.
  */
-function getGitVisibleFiles(rootDir: string, onManifestEvidence?: (evidence: ManifestEvidence) => void, listing?: { root: string; tracked: string; untracked: string }): Set<string> | null {
+function getGitVisibleFiles(rootDir: string, onManifestEvidence?: (evidence: ManifestEvidence) => void, listing?: { root: string; tracked: string; untracked: string; ignored: string }): Set<string> | null {
   try {
     // Check if the project directory is gitignored by a parent repo.
     // When rootDir lives inside a parent git repo that ignores it,
@@ -1672,7 +1673,7 @@ function getGitVisibleFiles(rootDir: string, onManifestEvidence?: (evidence: Man
     // not the parent's: the parent's .gitignore hides the child repo from git,
     // not from the index. (#514)
     const ignoredEntries: string[] | undefined = onManifestEvidence ? [] : undefined;
-    const ig = buildScopeIgnore(rootDir, embeddedRoots, ignoredEntries);
+    const ig = buildScopeIgnore(rootDir, embeddedRoots, ignoredEntries, listing?.ignored);
     // What git's listings say about the package manifests the workspace walk
     // reads, taken from the lists this scan made anyway: every file git
     // lists, before any scope rule, and what it ignores. A full sync compares
@@ -1782,16 +1783,7 @@ const INDEXED_SPARSE_CHECKOUT_KEY = 'indexed_sparse_checkout';
 
 const COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
-/** HEAD's commit sha, or null in a non-git repo or one with no commits yet. */
-export function getGitHeadSha(rootDir: string): string | null {
-  try {
-    return git(['rev-parse', 'HEAD'], {
-      cwd: rootDir, encoding: 'utf-8', timeout: 5000, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
-    }).trim() || null;
-  } catch {
-    return null;
-  }
-}
+export { getGitHeadSha } from '../git';
 
 /**
  * NUL-delimited status/path pairs for every path committed
@@ -1845,8 +1837,7 @@ export function canTrustGitFastPath(rootDir: string, sinceCommit?: string | null
 
 // List untracked files individually, including those in new directories (#1213).
 // Restrict subdirectory projects to their own files (#1636).
-const statusArgs = (prefix: string) => ['--porcelain', '--no-renames', '-z', '-uall', ...(prefix ? ['--', '.'] : [])];
-const statusOptions = (cwd: string) => ({ cwd, timeout: 10000, maxBuffer: 50 * 1024 * 1024, stdio: 'pipe' as const });
+
 
 /**
  * `repoPrefix` is where `repoDir` sits in its repository ({@link gitRepoPrefix}):
@@ -1866,7 +1857,7 @@ function collectGitStatus(repoDir: string, prefix: string, out: GitChanges, isSo
   // `repoDir`-relative `rel` at each recursion level mirrors getGitVisibleFiles'
   // ScopeIgnore: every embedded repo is judged by ITS OWN rules, never the
   // parent's, and a project below its repository's root by its own. (#766)
-  const ig = buildDefaultIgnore(repoDir);
+  let ig: Ignore | undefined;
 
   // One classifier for both candidate sources below, so a committed change is
   // filtered by exactly the rules a working-tree change is (#766, #999, #1829).
@@ -1884,7 +1875,7 @@ function collectGitStatus(repoDir: string, prefix: string, out: GitChanges, isSo
 
     // Added (`??`) / modified files inside an excluded dir must not enter the
     // index — match against the `repoDir`-relative path, same as the full scan. (#766)
-    if (ig.ignores(rel)) return;
+    if ((ig ??= buildDefaultIgnore(repoDir)).ignores(rel)) return;
     // User `codegraph.json` `exclude` (#999) is project-root-relative, so it's
     // matched against the full path — sync must not re-add a tracked file the
     // full index now keeps out. Deletions above stay unfiltered so a file that
@@ -2025,12 +2016,13 @@ export async function scanDirectoryAsync(
   if (fs.existsSync(path.join(rootDir, '.git'))) {
     const opts = { cwd: rootDir, timeout: 30_000, maxBuffer: 50 * 1024 * 1024 };
     try {
-      const [root, tracked, untracked] = await Promise.all([
+      const [root, tracked, untracked, ignored] = await Promise.all([
         gitAsync(['rev-parse', '--show-toplevel'], opts),
         gitAsync(['ls-files', '-z', '-s', '-t', '--recurse-submodules'], opts),
         gitAsync(untrackedArgs, opts),
+        gitAsync(ignoredArgs, { ...opts, timeout: 60_000 }),
       ]);
-      listing = { root: root.trim(), tracked, untracked };
+      listing = { root: root.trim(), tracked, untracked, ignored };
     } catch { /* Retry with the compatibility path. */ }
   }
   const gitFiles = getGitVisibleFiles(rootDir, onManifestEvidence, listing);
@@ -4367,8 +4359,8 @@ export class ExtractionOrchestrator {
   }
 
   /** Capture before file reads. In-flight/failed full writes must not claim freshness. */
-  async beginGitIndexState(full: boolean) {
-    const head = getGitHeadSha(this.rootDir) ?? '';
+  async beginGitIndexState(full: boolean, initial?: GitSnapshot) {
+    const head = initial?.head ?? getGitHeadSha(this.rootDir) ?? '';
     const stamp = this.queries.getMetadata(INDEXED_AT_COMMIT_KEY) ?? '';
     const prior = full ? [] : this.indexedDirtyPaths(stamp);
     const sparse = full ? sparseCheckoutStamp(this.rootDir) : '';
@@ -4377,7 +4369,9 @@ export class ExtractionOrchestrator {
       this.queries.setMetadata('indexed_dirty_paths', '');
     };
     if (full) invalidate();
-    const status = full ? await this.gitChangesAsync() : getGitChangedFiles(this.rootDir);
+    const early = initial && await initial.status;
+    const status = early != null ? readGitChanges(this.rootDir, null, early)
+      : full ? await this.gitChangesAsync() : getGitChangedFiles(this.rootDir);
     const dirty = status ? [...new Set([
       ...prior ?? [], ...status.added, ...status.modified, ...status.deleted,
     ])] : null;

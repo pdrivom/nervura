@@ -63,3 +63,35 @@ export function gitAsync(args: string[], options: GitOptions): Promise<string> {
     }, (error, output) => error ? reject(error) : resolve(output));
   });
 }
+
+/** HEAD's commit sha, or null in a non-git repo or one with no commits yet. */
+export function getGitHeadSha(rootDir: string): string | null {
+  try {
+    return git(['rev-parse', 'HEAD'], {
+      cwd: rootDir, encoding: 'utf-8', timeout: 5000, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
+    }).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+export const changeArgs = (prefix: string) => ['--porcelain', '--no-renames', '-z', '-uall', ...(prefix ? ['--', '.'] : [])];
+export const statusOptions = (cwd: string) => ({ cwd, timeout: 10000, maxBuffer: 50 * 1024 * 1024, stdio: 'pipe' as const });
+
+export interface GitSnapshot {
+  head: string;
+  status: Promise<string | null>;
+}
+
+/** Start the root checkout snapshot before loading the indexing engine.
+ * Read HEAD first so a concurrent commit remains visible to the next sync. */
+export function startGitSnapshot(root: string): GitSnapshot | undefined {
+  try {
+    const head = getGitHeadSha(root) ?? '';
+    const options = statusOptions(root);
+    const args = statusArgs(changeArgs(''), git(filterConfig, options));
+    return { head, status: gitAsync(args, options).catch(() => null) };
+  } catch {
+    return undefined;
+  }
+}

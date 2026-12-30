@@ -6,6 +6,7 @@
  */
 
 import * as fs from 'fs';
+import { startGitSnapshot, type GitSnapshot } from './git';
 import { enableWorkerCache, flushWorkerCache } from './compile-cache';
 import * as path from 'path';
 import {
@@ -209,6 +210,7 @@ export class CodeGraph {
   private fileLock: FileLock;
   // Only recreate() hands us an acquired lock, for the first indexAll() call.
   private hasRebuildLock: boolean;
+  private initialSnapshot?: GitSnapshot;
 
   // File watcher for auto-sync on file changes
   private watcher: FileWatcher | null = null;
@@ -487,6 +489,8 @@ export class CodeGraph {
     // Fresh CLI and API installs now have a private home. Let parser and
     // resolver workers reuse the engine bytecode compiled by this thread.
     if (options.index) enableWorkerCache();
+    const snapshot = options.index && fs.existsSync(path.join(resolvedRoot, '.git'))
+      ? startGitSnapshot(resolvedRoot) : undefined;
 
     // Initialize database
     const dbPath = getDatabasePath(resolvedRoot);
@@ -497,6 +501,7 @@ export class CodeGraph {
 
     // Run initial indexing if requested
     if (options.index) {
+      instance.initialSnapshot = snapshot;
       flushWorkerCache();
       await instance.indexAll({ onProgress: options.onProgress });
     }
@@ -786,7 +791,8 @@ export class CodeGraph {
         walValve.start();
       }
       try {
-        const initialState = this.orchestrator.beginGitIndexState(true);
+        const initialState = this.orchestrator.beginGitIndexState(true, freshDb ? this.initialSnapshot : undefined);
+        this.initialSnapshot = undefined;
         const before = this.queries.getNodeAndEdgeCount();
         // Mark the index as in-flight BEFORE any writes: a run killed
         // mid-index (OOM, SIGKILL, the #850 liveness watchdog) leaves this
