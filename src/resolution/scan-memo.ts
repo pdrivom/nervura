@@ -53,8 +53,6 @@ export interface KnownFile {
 export const scanKey = (contentHash: string): string => `${CodeGraphPackageVersion}:${contentHash}`;
 
 export class ScanMemo {
-  /** Files whose text on disk was compared with the index's, and whether it is the same. */
-  private readonly asIndexed = new Map<string, boolean>();
   private readonly changed = new Set<string>();
 
   constructor(private readonly files: Map<string, KnownFile>) {}
@@ -71,12 +69,8 @@ export class ScanMemo {
   note(file: string, scan: number, text: string): void {
     const entry = this.files.get(file);
     if (!entry || (entry.known & scan) === scan) return;
-    let same = this.asIndexed.get(file);
-    if (same === undefined) {
-      same = createHash('sha256').update(text).digest('hex') === entry.contentHash;
-      this.asIndexed.set(file, same);
-    }
-    if (!same) return;
+    // The resolver may evict and reread the same path between passes.
+    if (createHash('sha256').update(text).digest('hex') !== entry.contentHash) return;
     entry.known |= scan;
     this.changed.add(file);
   }

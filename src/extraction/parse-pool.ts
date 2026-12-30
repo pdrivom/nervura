@@ -200,6 +200,7 @@ export interface ParseWorkerPoolOptions {
    * some; left out, it grows to `size` as work queues.
    */
   expectedParses?: number;
+  nativeFirst?: boolean;
   /**
    * Pre-read grammar WASM bytes keyed by language, forwarded to every worker's
    * `load-grammars` message so a spawn/respawn loads grammars from memory
@@ -234,6 +235,7 @@ export class ParseWorkerPool {
   private readonly languages: Language[];
   private readonly maxSize: number;
   private readonly expectedParses?: number;
+  private readonly initialParseMs: number;
   private readonly recycleInterval: number;
   private readonly parseTimeoutMs: number;
   private readonly createWorker: () => ParsePoolWorker;
@@ -246,6 +248,8 @@ export class ParseWorkerPool {
     this.grammarBuffers = opts.grammarBuffers;
     this.maxSize = Math.max(1, Math.min(opts.size, MAX_PARSE_POOL_SIZE));
     this.expectedParses = opts.expectedParses;
+    // Native parses need fewer cold workers. Actual samples take over after startup.
+    this.initialParseMs = opts.nativeFirst ? 0.35 : TYPICAL_PARSE_MS;
     this.recycleInterval = opts.recycleInterval ?? DEFAULT_RECYCLE_INTERVAL;
     this.parseTimeoutMs = opts.parseTimeoutMs ?? DEFAULT_PARSE_TIMEOUT_MS;
     this.loadSettleMs = opts.loadSettleMs ?? GRAMMAR_LOAD_SETTLE_MS;
@@ -287,7 +291,7 @@ export class ParseWorkerPool {
   private wantedSize(): number {
     if (this.expectedParses === undefined) return this.maxSize;
     const left = Math.max(0, this.expectedParses - this.parsesDone);
-    const each = this.parsesMeasured >= PARSES_TO_MEASURE ? this.parseMsMeasured / this.parsesMeasured : TYPICAL_PARSE_MS;
+    const each = this.parsesMeasured >= PARSES_TO_MEASURE ? this.parseMsMeasured / this.parsesMeasured : this.initialParseMs;
     return workersWorthStarting(left * each, this.maxSize);
   }
 

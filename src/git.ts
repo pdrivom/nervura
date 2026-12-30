@@ -79,7 +79,25 @@ export function getGitHeadSha(rootDir: string): string | null {
 export const changeArgs = (prefix: string) => ['--porcelain', '--no-renames', '-z', '-uall', ...(prefix ? ['--', '.'] : [])];
 export const statusOptions = (cwd: string) => ({ cwd, timeout: 10000, maxBuffer: 50 * 1024 * 1024, stdio: 'pipe' as const });
 
+export const ignoredArgs = ['ls-files', '-z', '-o', '-i', '--exclude-standard', '--directory'];
+export const untrackedArgs = ['ls-files', '-z', '-o', '--exclude-standard'];
+
+/** Overlap root listings with engine loading. On failure the scanner retries synchronously. */
+export async function gitListing(rootDir: string) {
+  const opts = { cwd: rootDir, timeout: 30_000, maxBuffer: 50 * 1024 * 1024 };
+  try {
+    const [root, tracked, untracked, ignored] = await Promise.all([
+      gitAsync(['rev-parse', '--show-toplevel'], opts),
+      gitAsync(['ls-files', '-z', '-s', '-t', '--recurse-submodules'], opts),
+      gitAsync(untrackedArgs, opts),
+      gitAsync(ignoredArgs, { ...opts, timeout: 60_000 }),
+    ]);
+    return { root: root.trim(), tracked, untracked, ignored };
+  } catch { return undefined; }
+}
+
 export interface GitSnapshot {
+  listing?: ReturnType<typeof gitListing>;
   head: string;
   status: Promise<string | null>;
   blobs?: Promise<Map<string, string> | null>;
@@ -104,7 +122,7 @@ export function startGitSnapshot(root: string): GitSnapshot | undefined {
         }
         return ids;
       }).catch(() => null) : undefined;
-    return { head, status, blobs, recheck: [] };
+    return { head, status, listing: gitListing(root), blobs, recheck: [] };
   } catch {
     return undefined;
   }

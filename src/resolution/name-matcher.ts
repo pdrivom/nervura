@@ -16121,7 +16121,11 @@ function jsParameterLine(own: JsFunctionCode, name: string, lists: number[] | nu
     // The line the list opens on; a list that opens on a later line than the best found cannot beat it.
     const from = lastAtOrBelow(lineEnds, at) + 1;
     if (from >= best || !mayOpenParameterList(code, at, (own.lists ??= new Map())) || isControlHead(code, at)) continue;
-    best = Math.min(best, firstThrough(from, at));
+    // The word index already placed this name in the list. Plain parameters need no per-name pattern.
+    const simple = /\(\s*[\w$]+(?:\s*,\s*[\w$]+)*\s*\)\s*(?:=>|\{)/y;
+    simple.lastIndex = at;
+    const through = simple.test(code) ? lastAtOrBelow(lineEnds, simple.lastIndex - 1) + 1 : firstThrough(from, at);
+    best = Math.min(best, through);
   }
   return best;
 }
@@ -16763,23 +16767,34 @@ function callReceiverKind(ref: UnresolvedRef, context: ResolutionContext): 'bare
   const { referenceName: name } = ref;
   if (name === '') return null;
   const isName = (code: number): boolean => isWordCode(code) || code === 36;
+  // Whole identifiers cannot overlap. Start near the call even on long minified lines.
+  const whole = (i: number) => !isName(line.charCodeAt(i - 1)) && !isName(line.charCodeAt(i + name.length));
   let at = -1;
-  for (let i = line.indexOf(name); i >= 0 && at < ref.column; ) {
-    const whole = !isName(line.charCodeAt(i - 1)) && !isName(line.charCodeAt(i + name.length));
-    if (whole) at = i;
-    i = line.indexOf(name, i + (whole ? name.length : 1));
+  if (JS_BINDING_NAME.test(name)) {
+    at = line.indexOf(name, ref.column);
+    while (at >= 0 && !whole(at)) at = line.indexOf(name, at + 1);
+  }
+  if (at < 0) {
+    for (let i = line.indexOf(name); i >= 0 && at < ref.column; ) {
+      if (whole(i)) at = i;
+      i = line.indexOf(name, i + (at === i ? name.length : 1));
+    }
   }
   if (at < 0) return null;
-  const before = line.slice(0, at);
+  // Match backwards at the call instead of scanning the entire line for every receiver.
+  const follows = (pattern: RegExp): boolean => {
+    pattern.lastIndex = at;
+    return pattern.test(line);
+  };
   // Only the languages' own words: Java's extractor drops a `parent.` or
   // `cls.` receiver too, and there it is a variable (protobuf's
   // `parent.getFullName()` on the EnumDescriptor an enum value belongs to).
-  if (/(?:^|[^\w$.])super(?:\s*\([^()]*\)|<[^<>]*>)?\s*\.\s*$/.test(before)) return 'super';
-  if (/(?:^|[^\w$.])this\s*\??\.\s*$/.test(before)) return 'self';
+  if (follows(/(?<=(?:^|[^\w$.])super(?:\s*\([^()]*\)|<[^<>]*>)?\s*\.\s*)/y)) return 'super';
+  if (follows(/(?<=(?:^|[^\w$.])this\s*\??\.\s*)/y)) return 'self';
   // A JS `self` the file doesn't bind is the global object, not the instance.
-  if (/(?:^|[^\w$.])self\s*\??\.\s*$/.test(before)) return isBrowserHostGlobal('self', ref, context) ? null : 'self';
-  if (ref.language === 'python' && /(?:^|[^\w$.])cls\s*\.\s*$/.test(before)) return 'self';
-  if (/(?:\.|->|::)\s*$/.test(before)) return null;
+  if (follows(/(?<=(?:^|[^\w$.])self\s*\??\.\s*)/y)) return isBrowserHostGlobal('self', ref, context) ? null : 'self';
+  if (ref.language === 'python' && follows(/(?<=(?:^|[^\w$.])cls\s*\.\s*)/y)) return 'self';
+  if (follows(/(?<=(?:\.|->|::)\s*)/y)) return null;
   return 'bare';
 }
 

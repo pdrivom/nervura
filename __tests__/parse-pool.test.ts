@@ -67,7 +67,7 @@ const result = (tag = 0): ExtractionResult => ({ nodes: [], edges: [], unresolve
 function makePool(
   size: number,
   behavior: (m: ParseMsg) => Action,
-  opts: Partial<{ recycleInterval: number; parseTimeoutMs: number; expectedParses: number }> = {}
+  opts: Partial<{ recycleInterval: number; parseTimeoutMs: number; expectedParses: number; nativeFirst: boolean }> = {}
 ) {
   let spawned = 0, terminated = 0;
   const pool = new ParseWorkerPool({
@@ -76,6 +76,7 @@ function makePool(
     recycleInterval: opts.recycleInterval,
     parseTimeoutMs: opts.parseTimeoutMs,
     expectedParses: opts.expectedParses,
+    nativeFirst: opts.nativeFirst,
     createWorker: () => { spawned++; return new FakeWorker(behavior, () => { terminated++; }); },
   });
   return { pool, counts: () => ({ spawned, terminated }) };
@@ -174,6 +175,15 @@ describe('ParseWorkerPool', () => {
     const { pool, counts } = makePool(8, () => ({ result: result() }));
     await pool.requestParse(task('only.ts'));
     expect(counts().spawned).toBe(1); // just the eager warm worker
+    await pool.destroy();
+  });
+
+  it('starts fewer native workers and grows when actual parses are slow', async () => {
+    const { pool } = makePool(8, () => ({ result: result(), parseMs: 200 }), { expectedParses: 400, nativeFirst: true });
+    pool.prewarm();
+    expect(pool.liveWorkers).toBe(2);
+    await Promise.all(Array.from({ length: 60 }, (_, i) => pool.requestParse(task(`f${i}.ts`))));
+    expect(pool.liveWorkers).toBe(8);
     await pool.destroy();
   });
 

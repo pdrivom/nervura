@@ -9,7 +9,7 @@ import * as fsp from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
 import * as crypto from 'crypto';
-import { matchesGitBlob, getGitHeadSha, git, gitAsync, gitStatus, gitStatusAsync, changeArgs as statusArgs, statusOptions, type GitSnapshot } from '../git';
+import { matchesGitBlob, getGitHeadSha, git, gitListing, ignoredArgs, untrackedArgs, gitStatus, gitStatusAsync, changeArgs as statusArgs, statusOptions, type GitSnapshot } from '../git';
 import {
   Language,
   FileRecord,
@@ -22,9 +22,9 @@ import { QueryBuilder, NodeIdentity } from '../db/queries';
 import { applyFrameworkExtractors, extractFromSource } from './tree-sitter';
 import { ParseWorkerPool, parseWindowSize, resolveParsePoolSize, resolveParseTimeoutMs } from './parse-pool';
 import { StoreWriter, StoreBundle, finalizeStoreBundle } from './store-writer';
-import { materializeKernelResult } from './kernel';
+import { kernelRoutes, materializeKernelResult } from './kernel';
 import { detectGeneratedFile } from './generated-detection';
-import { detectLanguage, isSourceFile, isLanguageSupported, isFileLevelOnlyLanguage, initGrammars, loadGrammarsForLanguages, readGrammarWasmBytes, isMpegTransportStream, hasMpegTsExtension, MPEG_TS_SNIFF_BYTES, hasGrammarLoadFailure } from './grammars';
+import { detectLanguage, isSourceFile, isLanguageSupported, isFileLevelOnlyLanguage, initGrammars, loadGrammarsForLanguages, expandGrammarLanguages, readGrammarWasmBytes, isMpegTransportStream, hasMpegTsExtension, MPEG_TS_SNIFF_BYTES, hasGrammarLoadFailure } from './grammars';
 import { loadExtensionOverrides, loadIncludeIgnoredPatterns, loadExcludePatterns, loadIncludePatterns, PROJECT_CONFIG_FILENAME } from '../project-config';
 import { isCodeGraphDataDir } from '../directory';
 import { logDebug, logWarn } from '../errors';
@@ -1464,9 +1464,6 @@ function isGitlinkEntry(entry: string): boolean {
   return entry.slice(2, 8) === '160000';
 }
 
-const ignoredArgs = ['ls-files', '-z', '-o', '-i', '--exclude-standard', '--directory'];
-const untrackedArgs = ['ls-files', '-z', '-o', '--exclude-standard'];
-
 /**
  * Collect git-visible files (tracked + untracked, .gitignore-respected) from the
  * git repository rooted at `repoDir`, adding each to `files` with `prefix`
@@ -2004,27 +2001,13 @@ export async function scanDirectoryAsync(
   onProgress?: (current: number, file: string) => void,
   stats?: ScanSkipStats,
   /** Given what git's listings say about the package manifests (git repositories only; see ManifestEvidence). */
-  onManifestEvidence?: (evidence: ManifestEvidence) => void
+  onManifestEvidence?: (evidence: ManifestEvidence) => void,
+  pending?: GitSnapshot['listing']
 ): Promise<string[]> {
   // Custom extension → language overrides from the project's codegraph.json.
   const overrides = loadExtensionOverrides(rootDir);
 
-  // Submodule expansion and untracked paths require separate Git calls.
-  // Overlap them at the repository root. Older Git and nested projects
-  // retain the synchronous scan, including the fallback without recursion.
-  let listing;
-  if (fs.existsSync(path.join(rootDir, '.git'))) {
-    const opts = { cwd: rootDir, timeout: 30_000, maxBuffer: 50 * 1024 * 1024 };
-    try {
-      const [root, tracked, untracked, ignored] = await Promise.all([
-        gitAsync(['rev-parse', '--show-toplevel'], opts),
-        gitAsync(['ls-files', '-z', '-s', '-t', '--recurse-submodules'], opts),
-        gitAsync(untrackedArgs, opts),
-        gitAsync(ignoredArgs, { ...opts, timeout: 60_000 }),
-      ]);
-      listing = { root: root.trim(), tracked, untracked, ignored };
-    } catch { /* Retry with the compatibility path. */ }
-  }
+  const listing = fs.existsSync(path.join(rootDir, '.git')) ? await (pending ?? gitListing(rootDir)) : undefined;
   const gitFiles = getGitVisibleFiles(rootDir, onManifestEvidence, listing);
   if (gitFiles) {
     const files: string[] = [];
@@ -2665,7 +2648,7 @@ export class ExtractionOrchestrator {
         total: 0,
         currentFile: file,
       });
-    }, skipStats, (evidence) => { this.manifestEvidence = evidence; });
+    }, skipStats, (evidence) => { this.manifestEvidence = evidence; }, storeWriterOpts?.snapshot?.listing);
     if (process.env.CODEGRAPH_SYNTH_TIMINGS) console.error(`[phase-timing] scan: ${Date.now() - tScan}ms (${files.length} files)`);
     /** Only meaningful when nothing was indexable — see IndexResult (#1502). */
     const skipSummary = (): Pick<IndexResult, 'filesSkippedUnsupported' | 'topUnsupportedExtensions'> => {
@@ -2718,13 +2701,17 @@ export class ExtractionOrchestrator {
       // worker, so spawns/respawns load grammars from memory instead of
       // re-reading them from disk (#1231: on an HDD, respawn re-reads amplify
       // the very I/O contention that caused the respawn).
-      const grammarBuffers = await readGrammarWasmBytes(neededLanguages);
+      // Script blocks try the native parser too. On a deferred parse the worker loads WASM from disk.
+      const nativeFirst = expandGrammarLanguages(neededLanguages).every(lang =>
+        isFileLevelOnlyLanguage(lang) || lang === 'vue' || lang === 'svelte' || lang === 'astro' || kernelRoutes(lang));
+      const grammarBuffers = nativeFirst ? undefined : await readGrammarWasmBytes(neededLanguages);
       pool = new ParseWorkerPool({
         languages: neededLanguages,
         size: poolSize,
         // CODEGRAPH_PARSE_WORKERS names the pool outright; otherwise it starts at
         // what this many files are worth.
         expectedParses: process.env.CODEGRAPH_PARSE_WORKERS ? undefined : files.length,
+        nativeFirst,
         workerScriptPath: parseWorkerPath,
         recycleInterval: WORKER_RECYCLE_INTERVAL,
         parseTimeoutMs: PARSE_TIMEOUT_MS,

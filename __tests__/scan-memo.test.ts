@@ -32,6 +32,7 @@ describe('ScanMemo', () => {
     const memo = new ScanMemo(new Map([['a.ts', { contentHash: sha('text'), known: 0 }]]));
     expect(memo.has('a.ts', SCAN.registry)).toBe(false);
     memo.note('a.ts', SCAN.registry, 'text');
+    memo.note('a.ts', SCAN.markup, 'edited between passes');
     expect([memo.has('a.ts', SCAN.registry), memo.has('a.ts', SCAN.markup)]).toEqual([true, false]);
     expect([...memo.unsaved()]).toEqual([{ file: 'a.ts', key: scanKey(sha('text')), known: SCAN.registry }]);
   });
