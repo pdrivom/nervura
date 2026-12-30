@@ -2324,7 +2324,7 @@ export function extractImportMappings(
     // whole SFC (markup + styles included) is safe.
     return extractJSImports(content);
   } else if (language === 'python') {
-    return extractPythonImports(stripCommentsForRegex(content, 'python'));
+    return extractPythonImports(content);
   } else if (language === 'go') {
     return extractGoImports(content);
   } else if (language === 'java' || language === 'kotlin') {

@@ -69,3 +69,38 @@ impl JsBindingIndex {
         self.words.get(&name).cloned().unwrap_or_default()
     }
 }
+
+// Statement boundaries for Python binding resolution on already stripped text.
+// Delimiters in quoted strings do not extend a statement to the next line.
+#[napi]
+pub fn python_statement_starts(code: String) -> Vec<bool> {
+    let mut depth = 0usize;
+    let mut continued = false;
+    let mut starts = Vec::new();
+    for line in code.split('\n') {
+        starts.push(depth == 0 && !continued);
+        let mut quote = None;
+        let mut bytes = line.bytes();
+        while let Some(c) = bytes.next() {
+            if let Some(q) = quote {
+                if c == b'\\' {
+                    bytes.next();
+                } else if c == q {
+                    quote = None;
+                }
+                continue;
+            }
+            match c {
+                b'"' | b'\'' => quote = Some(c),
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+        }
+        // ECMAScript whitespace includes BOM and excludes NEXT LINE.
+        continued = line
+            .trim_end_matches(|c: char| c == '\u{feff}' || (c != '\u{85}' && c.is_whitespace()))
+            .ends_with('\\');
+    }
+    starts
+}

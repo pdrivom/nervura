@@ -34,3 +34,9 @@ it.runIf(kernel !== null)('indexes whole names and enclosing lists at UTF-16 off
     }
   }
 });
+
+it.runIf(kernel !== null)('tracks multiline Python bindings across quotes, continuations and unmatched closers', () => {
+  const starts = kernel!.pythonStatementStarts!;
+  expect(starts('from x import (\n a,\n b)\nprint(")")\n] stray\n')).toEqual([true, false, false, true, true, true]);
+  expect(starts("s = '😀(\\\'['\nx = \\\uFEFF\n  1\ny = \\\u0085\n2")).toEqual([true, true, false, true, true]);
+});

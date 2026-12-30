@@ -1,10 +1,11 @@
-import { getKernel } from '../extraction/kernel/loader';
 /**
  * Name Matcher
  *
  * Handles symbol name matching for reference resolution.
  */
 
+import { getKernel } from '../extraction/kernel/loader';
+import { LRUCache } from './lru-cache';
 import { bindingNames, isControlHead, mayOpenParameterList, type BindingNames, type BindingOffsets } from './js-binding-sites';
 import { firstLineNaming, linesText, nameFollowedBy } from './line-names';
 import { importsBoundTo } from './import-lookup';
@@ -784,10 +785,17 @@ function pythonStatementStarts(filePath: string, context: ResolutionContext): bo
   if (!files) { files = new Map(); PYTHON_STATEMENT_STARTS.set(context, files); }
   let starts = files.get(filePath);
   if (starts) return starts;
+  const lines = pythonMemberLines(filePath, context);
+  const native = process.env.CODEGRAPH_KERNEL === '0' ? undefined : getKernel()?.pythonStatementStarts;
+  if (native) {
+    starts = native(lines.join('\n'));
+    files.set(filePath, starts);
+    return starts;
+  }
   starts = [];
   let depth = 0;
   let continued = false;
-  for (const line of pythonMemberLines(filePath, context)) {
+  for (const line of lines) {
     starts.push(depth === 0 && !continued);
     let quote = '';
     for (let i = 0; i < line.length; i++) {
@@ -26321,9 +26329,10 @@ function headTypeArguments(cls: Node, sup: string, context: ResolutionContext): 
  * Base`, and the Java-family heads.
  */
 const DECLARED_SUPERS = new WeakMap<ResolutionContext, Map<string, string[]>>();
-// Keep exceptionally broad hierarchies out of the per-owner cache.
-const MAX_CACHED_ANCESTORS = 128;
-const ANCESTOR_ORDER = new WeakMap<ResolutionContext, Map<string, Node[]>>();
+// Wide hierarchies are the most expensive to revisit. Bound the total
+// number of slots instead of discarding every order over a per-class limit.
+const MAX_CACHED_ANCESTORS = 65536;
+const ANCESTOR_ORDER = new WeakMap<ResolutionContext, LRUCache<string, Node[]>>();
 const INHERITED_METHODS = new WeakMap<ResolutionContext, Map<string, Node | null>>();
 
 export function declaredSupertypes(cls: Node, context: ResolutionContext): string[] {
@@ -26399,7 +26408,7 @@ function inheritedClassMethod(classes: Node[], name: string, context: Resolution
   if (classes.length === 0) return null;
   let memo = INHERITED_METHODS.get(context);
   if (!memo) INHERITED_METHODS.set(context, (memo = new Map()));
-  const owners = JSON.stringify(classes.map((c) => c.id));
+  const owners = classes.length === 1 ? 'one:' + classes[0]!.id : JSON.stringify(classes.map((c) => c.id));
   const key = `${owners}|${name}|${kind ?? ''}`;
   if (memo.has(key)) return memo.get(key)!;
   const found = findInheritedClassMethod(classes, owners, name, context, kind);
@@ -26439,7 +26448,9 @@ function fileMethodsNamed(file: string, name: string, context: ResolutionContext
 function findInheritedClassMethod(classes: Node[], owners: string, name: string, context: ResolutionContext, kind?: RubyMethodKind): Node | null {
   // A miss visits the entire hierarchy. Reuse its breadth-first order for other names.
   let orders = ANCESTOR_ORDER.get(context);
-  if (!orders) ANCESTOR_ORDER.set(context, (orders = new Map()));
+  if (!orders) ANCESTOR_ORDER.set(context, (orders = new LRUCache<string, Node[]>(1, {
+    budget: MAX_CACHED_ANCESTORS, of: order => order.length + 1,
+  })));
   const lookup = (decl: Node) => {
     const candidates = fileMethodsNamed(decl.filePath, name, context);
     const belongs = (n: Node) =>
